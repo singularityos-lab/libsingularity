@@ -8642,3 +8642,755 @@ window.game-overlay.shown .game-overlay-stage {
     padding: 6px 8px;
     border-radius: 12px;
 }
+
+window.car-home {
+    background-color: #0b0c0f;
+    color: white;
+}
+
+.car-rail {
+    background-color: alpha(white, 0.04);
+    padding: 20px 12px;
+    min-width: 104px;
+}
+
+.car-clock {
+    font-size: 24px;
+    font-weight: 700;
+    color: white;
+    margin-bottom: 18px;
+}
+
+.singularity button.car-rail-button {
+    min-width: 72px;
+    min-height: 72px;
+    margin: 6px 4px;
+    border-radius: 20px;
+    background: none;
+    box-shadow: none;
+    color: alpha(white, 0.72);
+}
+
+.singularity button.car-rail-button image {
+    -gtk-icon-size: 32px;
+}
+
+.singularity button.car-rail-button:checked {
+    background-color: alpha(white, 0.12);
+    color: white;
+}
+
+.singularity button.car-rail-button.car-voice {
+    background-color: @accent_bg_color;
+    color: @accent_fg_color;
+    border-radius: 999px;
+}
+
+.car-pages {
+    padding: 20px;
+}
+
+.car-dashboard > .car-nav-card {
+    margin-right: 20px;
+}
+
+.car-side > .car-card + .car-card {
+    margin-top: 20px;
+}
+
+.car-card,
+.home-card {
+    background-color: #1a1c21;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: inset 0 1px alpha(white, 0.06);
+}
+
+.car-card-heading,
+.home-card-heading {
+    font-size: 15px;
+    font-weight: 700;
+    color: alpha(white, 0.6);
+    margin-bottom: 10px;
+}
+
+.glance-title {
+    font-size: 26px;
+    font-weight: 700;
+    color: white;
+}
+
+.glance-subtitle {
+    font-size: 17px;
+    color: alpha(white, 0.62);
+    margin-top: 6px;
+}
+
+.singularity button.car-pill,
+.singularity button.home-pill {
+    border-radius: 999px;
+    padding: 12px 24px;
+    font-size: 17px;
+    font-weight: 600;
+    margin-top: 18px;
+}
+
+.car-nav-card {
+    background-image: linear-gradient(160deg, #1f3a5f, #142337 70%);
+}
+
+.car-nav-maneuver {
+    -gtk-icon-size: 96px;
+    color: white;
+    margin-right: 24px;
+}
+
+.car-nav-distance {
+    font-size: 56px;
+    font-weight: 800;
+    color: white;
+}
+
+.car-nav-instruction {
+    font-size: 24px;
+    font-weight: 600;
+    color: alpha(white, 0.9);
+}
+
+.car-nav-street {
+    font-size: 20px;
+    color: alpha(white, 0.66);
+    margin-top: 16px;
+}
+
+.car-nav-trip {
+    border-top: 1px solid alpha(white, 0.12);
+    padding-top: 16px;
+}
+
+.car-nav-arrival,
+.car-nav-remaining {
+    font-size: 22px;
+    font-weight: 700;
+    color: white;
+}
+
+.car-guidance {
+    background-color: #1f3a5f;
+    border-radius: 20px;
+    margin: 20px 20px 0 20px;
+    padding: 14px 22px;
+    box-shadow: 0 8px 24px alpha(black, 0.45);
+}
+
+.car-guidance-maneuver {
+    -gtk-icon-size: 40px;
+    color: white;
+    margin-right: 16px;
+}
+
+.car-guidance-distance {
+    font-size: 26px;
+    font-weight: 800;
+    color: white;
+    margin-right: 18px;
+}
+
+.car-guidance-instruction {
+    font-size: 20px;
+    color: alpha(white, 0.88);
+}
+
+.glance-media-art {
+    margin-right: 22px;
+}
+
+.glance-media-source {
+    font-size: 14px;
+    font-weight: 700;
+    color: alpha(white, 0.55);
+}
+
+.glance-media-title {
+    font-size: 22px;
+    font-weight: 700;
+    color: white;
+}
+
+.glance-media-artist {
+    font-size: 17px;
+    color: alpha(white, 0.66);
+}
+
+.glance-media-controls {
+    margin-top: 12px;
+}
+
+.singularity button.glance-round,
+.singularity button.car-round {
+    min-width: 56px;
+    min-height: 56px;
+    border-radius: 999px;
+    padding: 0;
+    margin-right: 12px;
+    background-color: alpha(white, 0.1);
+    color: white;
+}
+
+.singularity button.glance-round image,
+.singularity button.car-round image {
+    -gtk-icon-size: 24px;
+}
+
+.singularity button.glance-round.glance-media-play {
+    background-color: white;
+    color: #0b0c0f;
+}
+
+.singularity button.glance-round.glance-media-play image {
+    color: #0b0c0f;
+}
+
+.car-nav-destination {
+    font-size: 17px;
+    font-weight: 700;
+    color: alpha(white, 0.7);
+}
+
+.glance-media-full {
+    padding: 24px 48px;
+}
+
+.glance-media-full .glance-media-art {
+    margin-right: 56px;
+}
+
+.glance-media-full .glance-media-title {
+    font-size: 40px;
+}
+
+.glance-media-full .glance-media-artist {
+    font-size: 24px;
+}
+
+.glance-media-full progressbar.glance-media-progress {
+    margin: 22px 0 8px 0;
+}
+
+.glance-media-full progressbar.glance-media-progress > trough,
+.glance-media-full progressbar.glance-media-progress > trough > progress {
+    min-height: 6px;
+    border-radius: 999px;
+}
+
+.glance-media-full .glance-round {
+    min-width: 72px;
+    min-height: 72px;
+    margin-right: 20px;
+}
+
+.car-message {
+    padding: 10px 0;
+}
+
+.car-message + .car-message {
+    border-top: 1px solid alpha(white, 0.08);
+}
+
+.car-message-icon {
+    -gtk-icon-size: 32px;
+    margin-right: 14px;
+}
+
+.car-message-title {
+    font-size: 17px;
+    font-weight: 700;
+    color: white;
+}
+
+.car-message-body {
+    font-size: 15px;
+    color: alpha(white, 0.66);
+}
+
+.car-page {
+    padding: 12px 24px;
+}
+
+.car-dialer-number {
+    font-size: 48px;
+    font-weight: 700;
+    color: white;
+    min-height: 64px;
+}
+
+.car-dialer-actions {
+    margin-top: 24px;
+}
+
+.singularity button.car-key {
+    min-width: 96px;
+    min-height: 72px;
+    margin: 6px;
+    border-radius: 20px;
+    font-size: 28px;
+    font-weight: 600;
+    background-color: #1a1c21;
+    color: white;
+}
+
+.singularity button.car-call-accept {
+    background-color: #2fa84f;
+    color: white;
+}
+
+.singularity button.car-call-end {
+    background-color: #d63a3a;
+    color: white;
+}
+
+.singularity button.car-call-mute.active {
+    background-color: white;
+    color: #0b0c0f;
+}
+
+.car-call {
+    background-color: #0b0c0f;
+}
+
+.car-call-avatar {
+    -gtk-icon-size: 112px;
+    color: alpha(white, 0.8);
+    margin-bottom: 18px;
+}
+
+.car-call-who {
+    font-size: 40px;
+    font-weight: 800;
+    color: white;
+}
+
+.car-call-state {
+    font-size: 22px;
+    color: alpha(white, 0.66);
+    margin-top: 6px;
+}
+
+.car-call-actions {
+    margin-top: 32px;
+}
+
+.car-call-actions .car-round {
+    min-width: 88px;
+    min-height: 88px;
+    margin: 0 18px;
+}
+
+.car-call-actions .car-round image {
+    -gtk-icon-size: 36px;
+}
+
+.car-apps flowboxchild {
+    padding: 14px;
+    border-radius: 20px;
+}
+
+.car-app-icon {
+    -gtk-icon-size: 96px;
+}
+
+.car-app-name {
+    font-size: 17px;
+    font-weight: 600;
+    color: white;
+    margin-top: 10px;
+}
+
+window.car-home.car-small .car-rail {
+    min-width: 76px;
+    padding: 10px 6px;
+}
+
+window.car-home.car-small .car-clock {
+    font-size: 17px;
+    margin-bottom: 6px;
+}
+
+window.car-home.car-small button.car-rail-button {
+    min-width: 56px;
+    min-height: 52px;
+    margin: 3px 2px;
+}
+
+window.car-home.car-small button.car-rail-button image {
+    -gtk-icon-size: 24px;
+}
+
+window.car-home.car-small .car-pages {
+    padding: 10px;
+}
+
+window.car-home.car-small .car-card {
+    padding: 14px;
+}
+
+window.car-home.car-small .car-dashboard > .car-nav-card {
+    margin-right: 10px;
+}
+
+window.car-home.car-small .car-side > .car-card + .car-card {
+    margin-top: 10px;
+}
+
+window.car-home.car-small .car-nav-maneuver {
+    -gtk-icon-size: 56px;
+    margin-right: 12px;
+}
+
+window.car-home.car-small .car-nav-distance {
+    font-size: 34px;
+}
+
+window.car-home.car-small .car-nav-instruction {
+    font-size: 17px;
+}
+
+window.car-home.car-small .car-nav-street,
+window.car-home.car-small .car-nav-arrival,
+window.car-home.car-small .car-nav-remaining {
+    font-size: 15px;
+}
+
+window.car-home.car-small .glance-media-title {
+    font-size: 16px;
+}
+
+window.car-home.car-small .glance-media-artist,
+window.car-home.car-small .car-message-title {
+    font-size: 14px;
+}
+
+window.car-home.car-small .car-message-body {
+    font-size: 13px;
+}
+
+window.car-home.car-small button.glance-round {
+    min-width: 40px;
+    min-height: 40px;
+    margin-right: 8px;
+}
+
+window.car-home.car-small button.car-key {
+    min-width: 64px;
+    min-height: 48px;
+    font-size: 22px;
+    margin: 3px;
+}
+
+window.car-home.car-small .car-dialer-number,
+window.car-home.car-small .car-call-who {
+    font-size: 30px;
+}
+
+window.car-home.car-small .car-call-avatar {
+    -gtk-icon-size: 64px;
+}
+
+window.car-home.car-small .car-call-actions .car-round {
+    min-width: 64px;
+    min-height: 64px;
+}
+
+window.car-home.car-small .car-messages {
+    padding-top: 10px;
+}
+
+window.car-home.car-large .car-rail {
+    min-width: 136px;
+}
+
+window.car-home.car-large .car-clock {
+    font-size: 32px;
+}
+
+window.car-home.car-large button.car-rail-button {
+    min-width: 96px;
+    min-height: 96px;
+}
+
+window.car-home.car-large button.car-rail-button image {
+    -gtk-icon-size: 44px;
+}
+
+window.car-home.car-large .car-pages {
+    padding: 28px;
+}
+
+window.car-home.car-large .car-card {
+    padding: 36px;
+}
+
+window.car-home.car-large .car-nav-maneuver {
+    -gtk-icon-size: 140px;
+}
+
+window.car-home.car-large .car-nav-distance {
+    font-size: 84px;
+}
+
+window.car-home.car-large .car-nav-instruction {
+    font-size: 34px;
+}
+
+window.car-home.car-large .car-nav-street,
+window.car-home.car-large .car-nav-arrival,
+window.car-home.car-large .car-nav-remaining {
+    font-size: 28px;
+}
+
+window.car-home.car-large .glance-media-title {
+    font-size: 30px;
+}
+
+window.car-home.car-large .glance-media-artist,
+window.car-home.car-large .car-message-title {
+    font-size: 22px;
+}
+
+window.car-home.car-large .car-message-body {
+    font-size: 19px;
+}
+
+window.car-home.car-large button.glance-round {
+    min-width: 76px;
+    min-height: 76px;
+}
+
+window.smart-home {
+    background-color: #0d0d10;
+    color: white;
+}
+
+.home-page {
+    padding: 36px 48px 28px 48px;
+}
+
+.home-greeting {
+    font-size: 40px;
+    font-weight: 700;
+    color: white;
+}
+
+.home-date {
+    font-size: 20px;
+    color: alpha(white, 0.62);
+    margin-top: 4px;
+}
+
+.home-clock {
+    font-size: 64px;
+    font-weight: 700;
+    color: white;
+}
+
+.home-section {
+    font-size: 19px;
+    font-weight: 700;
+    color: alpha(white, 0.88);
+    margin: 22px 0 10px 0;
+}
+
+.home-scenes > button + button,
+.home-rooms > button + button {
+    margin-left: 12px;
+}
+
+.home-rooms {
+    margin: 18px 0 14px 0;
+}
+
+.singularity button.home-pill {
+    margin-top: 0;
+    background-color: alpha(white, 0.08);
+    color: white;
+}
+
+.singularity button.home-pill image {
+    margin-right: 10px;
+}
+
+.singularity button.home-room:checked,
+.singularity button.home-room:checked label {
+    background-color: white;
+    color: #0d0d10;
+}
+
+.home-body > .home-main {
+    margin-right: 28px;
+}
+
+.singularity flowbox.home-devices > flowboxchild {
+    padding: 0;
+    margin: 0 14px 14px 0;
+    background: none;
+    border-radius: 20px;
+}
+
+.singularity button.home-device {
+    min-height: 112px;
+    min-width: 170px;
+    padding: 18px;
+    border-radius: 20px;
+    background-color: #1a1c21;
+    box-shadow: inset 0 1px alpha(white, 0.06);
+    color: white;
+}
+
+.home-device-icon {
+    -gtk-icon-size: 32px;
+    color: alpha(white, 0.7);
+}
+
+.home-device-name {
+    font-size: 17px;
+    font-weight: 700;
+}
+
+.home-device-state {
+    font-size: 15px;
+    color: alpha(white, 0.6);
+}
+
+.singularity button.home-device.on,
+.singularity button.home-device.on .home-device-name {
+    background-color: #f2efe6;
+    color: #15161a;
+}
+
+.singularity button.home-device.on .home-device-icon {
+    color: #e6a23c;
+}
+
+.singularity button.home-device.on .home-device-state {
+    color: alpha(#15161a, 0.62);
+}
+
+.singularity button.home-device.offline {
+    opacity: 0.5;
+}
+
+.home-side {
+    min-width: 380px;
+}
+
+.home-side > .home-card + .home-card {
+    margin-top: 18px;
+}
+
+.home-camera {
+    padding: 0;
+    min-height: 210px;
+}
+
+.home-camera-label {
+    margin: 14px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background-color: alpha(black, 0.55);
+    font-size: 15px;
+    font-weight: 700;
+    color: white;
+}
+
+.home-live-dot {
+    min-width: 10px;
+    min-height: 10px;
+    border-radius: 999px;
+    background-color: #e5484d;
+    margin-right: 8px;
+}
+
+.home-climate-now {
+    font-size: 52px;
+    font-weight: 800;
+    color: white;
+}
+
+.home-climate-target {
+    font-size: 17px;
+    font-weight: 600;
+    color: #f0a05a;
+}
+
+.home-climate-steps > button + button {
+    margin-top: 10px;
+}
+
+.home-doorbell {
+    background-color: #0d0d10;
+    padding: 36px 48px;
+}
+
+.home-doorbell-title {
+    font-size: 34px;
+    font-weight: 800;
+    color: white;
+    margin-bottom: 22px;
+}
+
+.home-doorbell-picture {
+    border-radius: 20px;
+}
+
+.home-doorbell-actions {
+    margin-top: 26px;
+}
+
+.home-doorbell-actions > button + button {
+    margin-left: 16px;
+}
+
+.home-night {
+    background-color: black;
+}
+
+.home-night-clock {
+    font-size: 160px;
+    font-weight: 300;
+    color: alpha(white, 0.42);
+}
+
+.home-night-date {
+    font-size: 26px;
+    color: alpha(white, 0.28);
+}
+
+window.smart-home.home-compact .home-page {
+    padding: 20px 28px 16px 28px;
+}
+
+window.smart-home.home-compact .home-clock {
+    font-size: 44px;
+}
+
+window.smart-home.home-compact .home-greeting {
+    font-size: 28px;
+}
+
+window.smart-home.home-compact .home-side {
+    min-width: 300px;
+}
+
+window.car-home.car-large .car-nav-destination,
+window.car-home.car-large .car-card-heading {
+    font-size: 24px;
+}
+
+window.car-home.car-large .glance-media-source {
+    font-size: 18px;
+}
+
+window.car-home.car-small .car-nav-destination,
+window.car-home.car-small .car-card-heading {
+    font-size: 13px;
+}

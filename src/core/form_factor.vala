@@ -5,7 +5,9 @@ namespace Singularity {
         TABLET,
         PHONE,
         TV,
-        WATCH;
+        WATCH,
+        CAR,
+        HOME;
 
         public string to_id() {
             switch (this) {
@@ -13,6 +15,8 @@ namespace Singularity {
                 case PHONE: return "phone";
                 case TV: return "tv";
                 case WATCH: return "watch";
+                case CAR: return "car";
+                case HOME: return "home";
                 default: return "desktop";
             }
         }
@@ -24,12 +28,14 @@ namespace Singularity {
                 case "phone": kind = PHONE; return true;
                 case "tv": kind = TV; return true;
                 case "watch": kind = WATCH; return true;
+                case "car": kind = CAR; return true;
+                case "home": kind = HOME; return true;
                 default: kind = DESKTOP; return false;
             }
         }
 
         public bool is_touch_first() {
-            return this == TABLET || this == PHONE || this == WATCH;
+            return this == TABLET || this == PHONE || this == WATCH || this == CAR || this == HOME;
         }
 
         public bool is_handheld() {
@@ -41,7 +47,7 @@ namespace Singularity {
         }
 
         public static FormFactorKind[] all() {
-            return { DESKTOP, TABLET, PHONE, TV, WATCH };
+            return { DESKTOP, TABLET, PHONE, TV, WATCH, CAR, HOME };
         }
     }
 
