@@ -244,7 +244,11 @@ namespace Singularity.Animation {
             if (tick_id == 0) tick_id = widget.add_tick_callback(on_tick);
             if (unrealize_id == 0) {
                 unrealize_id = widget.unrealize.connect(() => {
-                    if (state == AnimationState.PLAYING) skip();
+                    if (state != AnimationState.PLAYING) return;
+                    Idle.add(() => {
+                        if (state == AnimationState.PLAYING) skip();
+                        return Source.REMOVE;
+                    });
                 });
             }
         }
