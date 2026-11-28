@@ -125,6 +125,31 @@ namespace Singularity.Home {
         }
     }
 
+    public class Bridge : Object {
+        public string id { get; construct; }
+        public string kind { get; construct; }
+        public string address { get; construct; }
+        public string status { get; construct; }
+
+        public Bridge(string id, string kind, string address, string status) {
+            Object(id: id, kind: kind, address: address, status: status);
+        }
+
+        public bool connected {
+            get { return status == "connected"; }
+        }
+
+        public string status_label {
+            owned get {
+                if (status == "connected") return _("Connected");
+                if (status == "connecting") return _("Connecting");
+                if (status == "rejected") return _("The access token was refused");
+                if (status.has_prefix("offline")) return _("Not reachable");
+                return status;
+            }
+        }
+    }
+
     public class Hub : Object {
         public const string NAME = "dev.sinty.Home1";
         public const string PATH = "/dev/sinty/Home1";
@@ -142,7 +167,7 @@ namespace Singularity.Home {
         public bool available { get { return owner != ""; } }
 
         public signal void changed();
-        public signal void doorbell(Device camera, string snapshot);
+        public signal void doorbell(Device? camera, string snapshot);
 
         public static Hub get_default() {
             if (instance == null) instance = new Hub();
@@ -183,6 +208,16 @@ namespace Singularity.Home {
             return null;
         }
 
+        public Device? door_for(Device? camera) {
+            Device? fallback = null;
+            foreach (var d in devices) {
+                if (d.kind != DeviceKind.LOCK || !d.reachable) continue;
+                if (camera != null && camera.room != "" && d.room == camera.room && d.on) return d;
+                if (fallback == null && d.on) fallback = d;
+            }
+            return fallback;
+        }
+
         public async void set_device(Device device, HashTable<string, Variant> attrs) throws Error {
             if (bus == null || owner == "") throw new IOError.NOT_CONNECTED(_("The home hub is not running"));
             var builder = new VariantBuilder(new VariantType("a{sv}"));
@@ -202,6 +237,43 @@ namespace Singularity.Home {
             yield bus.call(NAME, PATH, IFACE, "ActivateScene", new Variant("(s)", scene.id), null, DBusCallFlags.NONE, 10000);
         }
 
+        private void ensure() throws Error {
+            if (bus == null || owner == "") throw new IOError.NOT_CONNECTED(_("The home hub is not running"));
+        }
+
+        public async GenericArray<Bridge> list_bridges() throws Error {
+            ensure();
+            var reply = yield bus.call(NAME, PATH, IFACE, "ListBridges", null, new VariantType("(a(ssss))"), DBusCallFlags.NONE, 10000);
+            var list = new GenericArray<Bridge>();
+            var iter = reply.get_child_value(0).iterator();
+            string id, kind, address, status;
+            while (iter.next("(ssss)", out id, out kind, out address, out status)) list.add(new Bridge(id, kind, address, status));
+            return list;
+        }
+
+        public async string add_bridge(string kind, string address, string token) throws Error {
+            ensure();
+            var reply = yield bus.call(NAME, PATH, IFACE, "AddBridge", new Variant("(sss)", kind, address, token),
+                new VariantType("(s)"), DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 30000);
+            return reply.get_child_value(0).get_string();
+        }
+
+        public async void remove_bridge(string id) throws Error {
+            ensure();
+            yield bus.call(NAME, PATH, IFACE, "RemoveBridge", new Variant("(s)", id), null, DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 30000);
+        }
+
+        public async void commission(string bridge, string code) throws Error {
+            ensure();
+            yield bus.call(NAME, PATH, IFACE, "Commission", new Variant("(ss)", bridge, code), null, DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, 300000);
+        }
+
+        public async void move_device(Device device, string room) throws Error {
+            var attrs = new HashTable<string, Variant>(str_hash, str_equal);
+            attrs["room"] = new Variant.string(room);
+            yield set_device(device, attrs);
+        }
+
         private void appeared(string name_owner) {
             owner = name_owner;
             if (changed_id == 0) {
@@ -210,8 +282,8 @@ namespace Singularity.Home {
                 });
                 doorbell_id = bus.signal_subscribe(null, IFACE, "Doorbell", PATH, null, DBusSignalFlags.NONE, (c, sender, p, i, m, args) => {
                     if (sender != owner) return;
-                    var camera = device(args.get_child_value(0).get_string());
-                    if (camera != null) doorbell(camera, args.get_child_value(1).get_string());
+                    string id = args.get_child_value(0).get_string();
+                    doorbell(id != "" ? device(id) : null, args.get_child_value(1).get_string());
                 });
             }
             load.begin();
