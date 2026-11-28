@@ -59,6 +59,7 @@ namespace Singularity {
         public const string OUTPUTS_KEY = "output-form-factors";
         public const string OUTPUTS_ENV = "SINTY_OUTPUT_FORM_FACTORS";
         public const string SHELL_MONITOR_KEY = "shell-monitor";
+        public const string PROJECTION_PREFIX = "sinty-projection:";
 
         private const double WATCH_MAX_INCHES = 2.2;
         private const double PHONE_MAX_INCHES = 7.5;
@@ -178,11 +179,25 @@ namespace Singularity {
             if (_settings != null && _settings.settings_schema.has_key(SHELL_MONITOR_KEY)) {
                 wanted = _settings.get_string(SHELL_MONITOR_KEY);
             }
+            Gdk.Monitor? first = null;
             for (uint i = 0; i < n; i++) {
                 var m = (Gdk.Monitor) monitors.get_item(i);
+                if (is_projection(m)) continue;
                 if (wanted != "" && m.get_connector() == wanted) return m;
+                if (first == null) first = m;
             }
-            return (Gdk.Monitor) monitors.get_item(0);
+            return first ?? (Gdk.Monitor) monitors.get_item(0);
+        }
+
+        public static bool is_projection(Gdk.Monitor monitor) {
+            return (monitor.get_description() ?? "").has_prefix(PROJECTION_PREFIX);
+        }
+
+        public static bool projected_kind(Gdk.Monitor monitor, out FormFactorKind kind) {
+            kind = FormFactorKind.DESKTOP;
+            string description = monitor.get_description() ?? "";
+            if (!description.has_prefix(PROJECTION_PREFIX)) return false;
+            return FormFactorKind.try_parse(description.substring(PROJECTION_PREFIX.length), out kind);
         }
 
         private static bool is_internal_connector(string connector) {
@@ -215,8 +230,9 @@ namespace Singularity {
 
         public FormFactorKind for_monitor(Gdk.Monitor? monitor) {
             watch_monitors();
+            FormFactorKind chosen = kind;
+            if (monitor != null && projected_kind(monitor, out chosen)) return chosen;
             if (monitor == null || is_main(monitor)) return kind;
-            FormFactorKind chosen;
             if (FormFactorKind.try_parse(output_preference(monitor.get_connector() ?? ""), out chosen)) return chosen;
             return detect(monitor);
         }
