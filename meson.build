@@ -677,6 +677,7 @@ if get_option('system')
     'src/system/telephony.vala',
     'src/system/navigation_status.vala',
     'src/system/home_hub.vala',
+    'src/system/car_link.vala',
     'src/system/nm_client.vala',
     'src/system/nm_import.vala',
     'src/system/nm_dynamic_internet_backend.vala',
