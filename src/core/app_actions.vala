@@ -18,7 +18,7 @@ namespace Singularity {
                     if (!(e is DBusError.SERVICE_UNKNOWN) && !(e is DBusError.NAME_HAS_NO_OWNER)) throw e;
                     if (!start) return;
                 }
-                var info = ShareTargets.find_app_info(app_id);
+                var info = AppLookup.find(app_id);
                 if (info == null) {
                     warning("%s is not running and has no desktop entry", app_id);
                     return;

@@ -53,7 +53,7 @@ namespace Singularity {
             foreach (string path in Runtime.find_data_files("singularity/capabilities", ".ini")) {
                 var cap = ContractProvider.from_file(path);
                 if (cap == null || table.has_key(cap.interface_name)) continue;
-                if (ShareTargets.find_app_info(cap.app_id) == null) continue;
+                if (AppLookup.find(cap.app_id) == null) continue;
                 table[cap.interface_name] = cap;
             }
         }
@@ -68,7 +68,7 @@ namespace Singularity {
         }
 
         public static bool has_app(string app_id) {
-            return ShareTargets.find_app_info(app_id) != null;
+            return AppLookup.find(app_id) != null;
         }
 
         public static async Variant call(string interface_name, string method, Variant? parameters, VariantType? reply_type, int timeout_ms = 30000) throws Error {
@@ -95,7 +95,7 @@ namespace Singularity {
         }
 
         private static async void start_app(DBusConnection bus, ContractProvider cap) throws Error {
-            var info = ShareTargets.find_app_info(cap.app_id);
+            var info = AppLookup.find(cap.app_id);
             if (info == null) throw new IOError.NOT_FOUND(_("%s is not installed").printf(cap.app_id));
             bool resumed = false;
             SourceFunc resume = start_app.callback;

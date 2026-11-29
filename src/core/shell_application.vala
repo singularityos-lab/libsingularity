@@ -35,7 +35,9 @@ namespace Singularity {
             // guards inside keep them pinned for the lifetime of the shell.
             Singularity.Style.StyleManager.pin_brand_themes();
             Singularity.FrameProbe.install();
+#if !SINGULARITY_PORTABLE
             Singularity.Text.SpellIntegration.install(this);
+#endif
             Singularity.Accessibility.AccessibilityManager.get_default().manage_screen_reader();
         }
     }

@@ -517,12 +517,16 @@ namespace Singularity.Startup {
             }
         }
 
+#if !SINGULARITY_PORTABLE
         [CCode (cname = "malloc_trim", cheader_filename = "malloc.h")]
         private static extern int malloc_trim(size_t pad);
+#endif
 
         private void release_startup_memory() {
             Idle.add_full(Priority.LOW, () => {
+#if !SINGULARITY_PORTABLE
                 malloc_trim(0);
+#endif
                 observer.mark("memory-trimmed");
                 return Source.REMOVE;
             });

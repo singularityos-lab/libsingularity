@@ -179,11 +179,7 @@ namespace Singularity {
         }
 
         public static AppInfo? find_app_info(string app_id) {
-            string wanted = app_id + ".desktop";
-            foreach (var info in AppInfo.get_all()) {
-                if (info.get_id() == wanted) return info;
-            }
-            return null;
+            return AppLookup.find(app_id);
         }
 
         public static async void activate_app_action(string app_id, string action, Variant parameter) {

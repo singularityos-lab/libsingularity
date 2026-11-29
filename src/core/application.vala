@@ -261,7 +261,9 @@ namespace Singularity {
             Singularity.Style.StyleManager.get_default().load_theme();
             observer.mark("theme-loaded");
             Singularity.Accessibility.AccessibilityManager.get_default();
+#if !SINGULARITY_PORTABLE
             Singularity.Text.SpellIntegration.install(this);
+#endif
             observer.mark("services-ready");
 
             string fallback_accent = "blue";

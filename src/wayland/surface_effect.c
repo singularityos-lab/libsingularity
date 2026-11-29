@@ -6,14 +6,13 @@
 #include <stdbool.h>
 #include <math.h>
 #include <string.h>
-#include <wayland-client.h>
 #include <gmodule.h>
 
 #ifdef GDK_WINDOWING_WAYLAND
+#include <wayland-client.h>
 #include <gdk/wayland/gdkwayland.h>
-#endif
-
 #include "singularity-blur-unstable-v1-client-protocol.h"
+#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
 

@@ -3,13 +3,12 @@
 #include "snap_button.h"
 
 #include <string.h>
-#include <wayland-client.h>
 
 #ifdef GDK_WINDOWING_WAYLAND
+#include <wayland-client.h>
 #include <gdk/wayland/gdkwayland.h>
-#endif
-
 #include "singularity-snap-unstable-v1-client-protocol.h"
+#endif
 
 #ifdef GDK_WINDOWING_WAYLAND
 
