@@ -637,6 +637,7 @@ libsingularity_sources = files(
   'src/remote/session.vala',
   'src/remote/rfb.vala',
   'src/remote/display.vala',
+  'src/remote/guest.vala',
   'src/parental/parental_policy.vala',
   'src/parental/parental_store.vala',
   'src/parental/usage_store.vala',
@@ -661,7 +662,7 @@ parental_c_args = [
   '-DSINGULARITY_PARENTAL_DIR="@0@"'.format(parental_policy_dir),
 ]
 
-libsingularity_vala_args = ['--vapidir', meson.current_source_dir() / 'src/vapi', '--pkg', 'gdkextra', '--pkg', 'scenerender']
+libsingularity_vala_args = ['--vapidir', meson.current_source_dir() / 'src/vapi', '--pkg', 'gdkextra', '--pkg', 'scenerender', '--pkg', 'posix']
 if iride_lib.found()
   libsingularity_vala_args += ['-D', 'IRIDE']
 endif
