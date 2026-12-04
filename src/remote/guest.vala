@@ -8,14 +8,28 @@ namespace Singularity.Remote {
         BUFFER = 5,
         FORGET = 6,
         SCENE = 7,
+        APPS = 8,
         POINTER = 16,
         SCROLL = 17,
         KEY = 18,
         CLOSE_REQUEST = 19,
-        DONE = 20;
+        DONE = 20,
+        LAUNCH = 21;
 
         public const int SIZE = 32;
         public const uint FRAMES_ATTACHED = 1;
+        public const uint MOST_APPS = 1024;
+        public const uint64 MOST_APP_BYTES = 256 * 1024 * 1024;
+    }
+
+    public class GuestApp : Object {
+        public string package_name { get; construct; }
+        public string label { get; construct; }
+        public Bytes icon { get; construct; }
+
+        public GuestApp (string package_name, string label, Bytes icon) {
+            Object (package_name: package_name, label: label, icon: icon);
+        }
     }
 
     public class GuestLink : Object {
@@ -23,6 +37,7 @@ namespace Singularity.Remote {
         public bool connected { get; private set; }
 
         public signal void head_opened (GuestSession session);
+        public signal void apps_changed (GenericArray<GuestApp> apps);
         public signal void closed (Error? error);
 
         private Socket? socket;
@@ -47,6 +62,25 @@ namespace Singularity.Remote {
 
         public void stop () {
             finish (null);
+        }
+
+        public void launch (string package_name) {
+            if (socket == null) return;
+            var name = package_name.data;
+            int padded = (name.length + 3) & ~3;
+            var record = new uint8[GuestMessage.SIZE + padded];
+            put (record, 0, GuestMessage.LAUNCH);
+            put (record, 2, name.length);
+            Memory.copy (&record[GuestMessage.SIZE], name, name.length);
+            try {
+                socket.send (record);
+            } catch (Error e) {
+                finish (e);
+            }
+        }
+
+        private static void put (uint8[] record, int index, uint value) {
+            for (int b = 0; b < 4; b++) record[index * 4 + b] = (uint8) (value >> (b * 8));
         }
 
         internal void send (uint[] fields) {
@@ -175,6 +209,13 @@ namespace Singularity.Remote {
                     var session = sessions[head];
                     if (session != null) session.show (field (record, 2), (int) field (record, 3), (int) field (record, 4));
                     return GuestMessage.SIZE;
+                case GuestMessage.APPS:
+                    int fd = take_descriptor ();
+                    if (fd >= 0) {
+                        uint64 size = field (record, 3) | ((uint64) field (record, 4) << 32);
+                        read_apps (fd, field (record, 2), size);
+                    }
+                    return GuestMessage.SIZE;
                 case GuestMessage.CLOSE:
                     GuestSession session;
                     if (sessions.unset (head, out session)) session.end (null);
@@ -182,6 +223,63 @@ namespace Singularity.Remote {
                 default:
                     return GuestMessage.SIZE;
             }
+        }
+
+        private void read_apps (int fd, uint count, uint64 size) {
+            var apps = new GenericArray<GuestApp> ();
+            if (size == 0 || size > GuestMessage.MOST_APP_BYTES || count > GuestMessage.MOST_APPS) {
+                Posix.close (fd);
+                apps_changed (apps);
+                return;
+            }
+            void* mapping = Posix.mmap (null, (size_t) size, Posix.PROT_READ, Posix.MAP_SHARED, fd, 0);
+            Posix.close (fd);
+            if (mapping == Posix.MAP_FAILED) {
+                warning ("the list of apps could not be mapped");
+                return;
+            }
+            unowned uint8[] listed = (uint8[]) mapping;
+            listed.length = (int) size;
+            int at = 0;
+            for (uint i = 0; i < count && at + 4 <= listed.length; i++) {
+                uint length = field (listed[at:at + 4], 0);
+                int start = at + 4;
+                if (length > listed.length - start) break;
+                var app = parse_app (listed[start:start + (int) length]);
+                if (app != null) apps.add (app);
+                at = start + (((int) length + 3) & ~3);
+            }
+            Posix.munmap (mapping, (size_t) size);
+            apps_changed (apps);
+        }
+
+        private static GuestApp? parse_app (uint8[] description) {
+            int first = index_of_zero (description, 0);
+            if (first <= 0) return null;
+            int second = index_of_zero (description, first + 1);
+            if (second < 0) return null;
+            var package_name = ((string) description[0:first]).make_valid (first);
+            int label_length = second - first - 1;
+            var label = ((string) description[first + 1:second]).make_valid (label_length);
+            if (!valid_package (package_name)) return null;
+            return new GuestApp (package_name, label.strip () != "" ? label : package_name,
+                new Bytes (description[second + 1:description.length]));
+        }
+
+        private static int index_of_zero (uint8[] data, int from) {
+            for (int i = from; i < data.length; i++) {
+                if (data[i] == 0) return i;
+            }
+            return -1;
+        }
+
+        public static bool valid_package (string name) {
+            if (name.length == 0 || name.length > 255) return false;
+            for (int i = 0; i < name.length; i++) {
+                char c = name[i];
+                if (!(c.isalnum () || c == '.' || c == '_')) return false;
+            }
+            return name[0] != '.' && !name.has_suffix (".");
         }
 
         private int take_descriptor () {
