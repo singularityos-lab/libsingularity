@@ -5,12 +5,17 @@ namespace Singularity.Remote {
         FRAME = 2,
         CLOSE = 3,
         TITLE = 4,
+        BUFFER = 5,
+        FORGET = 6,
+        SCENE = 7,
         POINTER = 16,
         SCROLL = 17,
         KEY = 18,
-        CLOSE_REQUEST = 19;
+        CLOSE_REQUEST = 19,
+        DONE = 20;
 
         public const int SIZE = 32;
+        public const uint FRAMES_ATTACHED = 1;
     }
 
     public class GuestLink : Object {
@@ -105,16 +110,59 @@ namespace Singularity.Remote {
             uint head = field (record, 1);
             switch (field (record, 0)) {
                 case GuestMessage.OPEN:
-                    int fd = descriptors.is_empty () ? -1 : descriptors.pop_head ();
+                    bool drawn = (field (record, 5) & GuestMessage.FRAMES_ATTACHED) != 0;
+                    int fd = drawn ? take_descriptor () : -1;
                     var session = sessions[head];
                     bool fresh = session == null;
                     if (fresh) {
                         session = new GuestSession (this, head);
                         sessions[head] = session;
                     }
-                    session.open ((int) field (record, 2), (int) field (record, 3), (int) field (record, 4), fd);
+                    session.open ((int) field (record, 2), (int) field (record, 3), (int) field (record, 4), fd, !drawn);
                     if (fresh && session.active) head_opened (session);
                     return GuestMessage.SIZE;
+                case GuestMessage.BUFFER:
+                    int fd = take_descriptor ();
+                    var session = sessions[head];
+                    if (session != null) {
+                        session.add_buffer (field (record, 2), fd);
+                    } else if (fd >= 0) {
+                        Posix.close (fd);
+                    }
+                    return GuestMessage.SIZE;
+                case GuestMessage.FORGET:
+                    var session = sessions[head];
+                    if (session != null) session.forget_buffer (field (record, 2));
+                    return GuestMessage.SIZE;
+                case GuestMessage.SCENE:
+                    uint count = field (record, 3);
+                    if (count > 64) {
+                        finish (new SessionError.FAILED ("a scene of %u planes".printf (count)));
+                        return 0;
+                    }
+                    int total = GuestMessage.SIZE * (1 + (int) count);
+                    if (record.length < total) return 0;
+                    var layers = new GuestLayer[count];
+                    for (int i = 0; i < count; i++) {
+                        var at = record[GuestMessage.SIZE * (i + 1):GuestMessage.SIZE * (i + 2)];
+                        layers[i] = GuestLayer () {
+                            buffer = field (at, 0),
+                            fourcc = field (at, 1),
+                            x = (int) field (at, 2),
+                            y = (int) field (at, 3),
+                            width = field (at, 4),
+                            height = field (at, 5),
+                            stride = field (at, 6),
+                            offset = field (at, 7)
+                        };
+                    }
+                    var session = sessions[head];
+                    if (session != null) {
+                        session.show_scene (field (record, 2), layers);
+                    } else {
+                        send ({ GuestMessage.DONE, head, field (record, 2) });
+                    }
+                    return total;
                 case GuestMessage.TITLE:
                     int length = (int) field (record, 2);
                     int total = GuestMessage.SIZE + ((length + 3) & ~3);
@@ -136,6 +184,10 @@ namespace Singularity.Remote {
             }
         }
 
+        private int take_descriptor () {
+            return descriptors.is_empty () ? -1 : descriptors.pop_head ();
+        }
+
         private void finish (Error? error) {
             if (socket == null) return;
             if (source != null) source.destroy ();
@@ -153,6 +205,83 @@ namespace Singularity.Remote {
         }
     }
 
+    internal struct GuestLayer {
+        public uint buffer;
+        public uint fourcc;
+        public int x;
+        public int y;
+        public uint width;
+        public uint height;
+        public uint stride;
+        public uint offset;
+    }
+
+    internal class GuestBuffer : Object {
+        public int fd;
+
+        public GuestBuffer (int fd) {
+            this.fd = fd;
+        }
+
+        ~GuestBuffer () {
+            if (fd >= 0) Posix.close (fd);
+        }
+    }
+
+    internal class GuestScene : Object {
+        public uint serial;
+        public int held;
+        public bool owed;
+        public weak GuestSession? session;
+    }
+
+    internal class GuestHold : Object {
+        public GuestScene scene;
+        public GuestBuffer? buffer;
+
+        public static void release (void* data) {
+            var hold = (GuestHold) data;
+            MainContext.@default ().invoke (() => {
+                hold.scene.held--;
+                hold.buffer = null;
+                if (hold.scene.session != null) hold.scene.session.settle ();
+                hold.unref ();
+                return Source.REMOVE;
+            });
+        }
+    }
+
+    internal class GuestFrame : Object, Gdk.Paintable {
+        public int width;
+        public int height;
+        public Gdk.Texture[] textures = {};
+        public Graphene.Rect[] places = {};
+
+        public int get_intrinsic_width () {
+            return width;
+        }
+
+        public int get_intrinsic_height () {
+            return height;
+        }
+
+        public Gdk.PaintableFlags get_flags () {
+            return Gdk.PaintableFlags.STATIC_SIZE;
+        }
+
+        public void snapshot (Gdk.Snapshot target, double w, double h) {
+            var snapshot = (Gtk.Snapshot) target;
+            if (width <= 0 || height <= 0) return;
+            float sx = (float) (w / width), sy = (float) (h / height);
+            var filter = RemoteDisplay.filter_for (sx);
+            for (int i = 0; i < textures.length; i++) {
+                var place = places[i];
+                var rect = Graphene.Rect ().init (place.origin.x * sx, place.origin.y * sy, place.size.width * sx, place.size.height * sy);
+                snapshot.append_scaled_texture (textures[i], filter, rect);
+            }
+        }
+    }
+
     public class GuestSession : RemoteSession {
         public uint head { get; construct; }
         public string app_id { get; private set; default = ""; }
@@ -164,6 +293,10 @@ namespace Singularity.Remote {
         private int buffer_size;
         private Framebuffer framebuffer = new Framebuffer ();
         private Gee.HashMap<uint, uint> keycodes = new Gee.HashMap<uint, uint> ();
+        private bool layered;
+        private Gee.HashMap<uint, GuestBuffer> buffers = new Gee.HashMap<uint, GuestBuffer> ();
+        private Queue<GuestScene> scenes = new Queue<GuestScene> ();
+        private bool warned;
 
         internal GuestSession (GuestLink link, uint head) {
             Object (host: link.path, port: (int) head, head: head);
@@ -207,8 +340,18 @@ namespace Singularity.Remote {
             if (active) link.send ({ GuestMessage.CLOSE_REQUEST, head });
         }
 
-        internal void open (int w, int h, int pitch, int fd) {
+        internal void open (int w, int h, int pitch, int fd, bool layers) {
             unmap ();
+            layered = layers;
+            if (layered && w > 0 && h > 0) {
+                width = w;
+                height = h;
+                if (!active) {
+                    active = true;
+                    ready ();
+                }
+                return;
+            }
             if (fd < 0 || w <= 0 || h <= 0 || pitch < w * 4) {
                 if (fd >= 0) Posix.close (fd);
                 return;
@@ -256,8 +399,68 @@ namespace Singularity.Remote {
             }
         }
 
+        internal void add_buffer (uint id, int fd) {
+            if (fd < 0) return;
+            buffers[id] = new GuestBuffer (fd);
+        }
+
+        internal void forget_buffer (uint id) {
+            buffers.unset (id);
+        }
+
+        internal void show_scene (uint serial, GuestLayer[] layers) {
+            var scene = new GuestScene () { serial = serial, session = this };
+            var next = new GuestFrame () { width = width, height = height };
+            var display = Gdk.Display.get_default ();
+            foreach (var layer in layers) {
+                var buffer = buffers[layer.buffer];
+                if (buffer == null || layer.width == 0 || layer.height == 0) continue;
+                var builder = new Gdk.DmabufTextureBuilder ();
+                builder.display = display;
+                builder.width = layer.width;
+                builder.height = layer.height;
+                builder.fourcc = layer.fourcc;
+                builder.modifier = 0;
+                builder.premultiplied = true;
+                builder.n_planes = 1;
+                builder.set_fd (0, buffer.fd);
+                builder.set_stride (0, layer.stride);
+                builder.set_offset (0, layer.offset);
+                var hold = new GuestHold () { scene = scene, buffer = buffer };
+                hold.ref ();
+                Gdk.Texture? made = null;
+                try {
+                    made = builder.build (GuestHold.release, hold);
+                } catch (Error e) {
+                    hold.unref ();
+                    if (!warned) warning ("head %u: %s", head, e.message);
+                    warned = true;
+                    continue;
+                }
+                scene.held++;
+                next.textures += made;
+                next.places += Graphene.Rect ().init (layer.x, layer.y, layer.width, layer.height);
+            }
+            scenes.push_tail (scene);
+            paintable = next;
+            scene.owed = true;
+            frame ();
+            settle ();
+        }
+
+        internal void settle () {
+            while (scenes.length > 1 && scenes.peek_head ().held == 0) scenes.pop_head ();
+            var newest = scenes.peek_tail ();
+            if (newest == null || scenes.length > 1 || !newest.owed || !active || link == null) return;
+            newest.owed = false;
+            link.send ({ GuestMessage.DONE, head, newest.serial });
+        }
+
         internal void end (Error? error) {
             unmap ();
+            paintable = null;
+            buffers.clear ();
+            scenes.clear ();
             if (!active) return;
             active = false;
             closed (error);

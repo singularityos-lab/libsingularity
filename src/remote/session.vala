@@ -94,6 +94,7 @@ namespace Singularity.Remote {
         public bool can_resize { get; protected set; }
         public bool active { get; protected set; }
         public Gdk.Texture? texture { get; protected set; }
+        public Gdk.Paintable? paintable { get; protected set; }
         public int width { get; protected set; }
         public int height { get; protected set; }
 

@@ -202,11 +202,20 @@ namespace Singularity.Remote {
             });
         }
 
+        internal static Gsk.ScalingFilter filter_for (double scale) {
+            if ((scale - 1).abs () < 0.001) return Gsk.ScalingFilter.NEAREST;
+            return scale < 1 ? Gsk.ScalingFilter.TRILINEAR : Gsk.ScalingFilter.LINEAR;
+        }
+
         protected override void snapshot (Gtk.Snapshot snapshot) {
-            if (_session == null || _session.texture == null) return;
+            if (_session == null) return;
             var tex = _session.texture;
+            var paintable = _session.paintable;
+            if (tex == null && paintable == null) return;
             double w = get_width (), h = get_height ();
-            double tw = tex.width, th = tex.height;
+            double tw = paintable != null ? paintable.get_intrinsic_width () : tex.width;
+            double th = paintable != null ? paintable.get_intrinsic_height () : tex.height;
+            if (tw <= 0 || th <= 0) return;
             if (_fit) {
                 double f = get_scale_factor ();
                 scale = double.min (w / tw, h / th);
@@ -218,10 +227,15 @@ namespace Singularity.Remote {
             off_y = Math.floor ((h - th * scale) / 2);
             if (off_x < 0) off_x = 0;
             if (off_y < 0) off_y = 0;
+            if (paintable != null) {
+                snapshot.save ();
+                snapshot.translate (Graphene.Point ().init ((float) off_x, (float) off_y));
+                paintable.snapshot (snapshot, tw * scale, th * scale);
+                snapshot.restore ();
+                return;
+            }
             var rect = Graphene.Rect ().init ((float) off_x, (float) off_y, (float) (tw * scale), (float) (th * scale));
-            var filter = scale < 1 ? Gsk.ScalingFilter.TRILINEAR : Gsk.ScalingFilter.LINEAR;
-            if ((scale - 1).abs () < 0.001) filter = Gsk.ScalingFilter.NEAREST;
-            snapshot.append_scaled_texture (tex, filter, rect);
+            snapshot.append_scaled_texture (tex, filter_for (scale), rect);
         }
     }
 }
