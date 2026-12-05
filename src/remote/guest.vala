@@ -9,12 +9,17 @@ namespace Singularity.Remote {
         FORGET = 6,
         SCENE = 7,
         APPS = 8,
+        INSTALLED = 10,
+        MICROPHONE = 11,
         POINTER = 16,
         SCROLL = 17,
         KEY = 18,
         CLOSE_REQUEST = 19,
         DONE = 20,
-        LAUNCH = 21;
+        LAUNCH = 21,
+        INSTALL = 22,
+        RESIZE = 23,
+        ALLOW_MICROPHONE = 24;
 
         public const int SIZE = 32;
         public const uint FRAMES_ATTACHED = 1;
@@ -30,6 +35,30 @@ namespace Singularity.Remote {
         public GuestApp (string package_name, string label, Bytes icon) {
             Object (package_name: package_name, label: label, icon: icon);
         }
+
+        /**
+         * Reads a description of an app: its package and its label, each
+         * ended by a zero byte, then its icon. Returns null when it is not
+         * one or the package is not a valid Android package name.
+         */
+        public static GuestApp? parse (uint8[] description) {
+            int first = index_of_zero (description, 0);
+            if (first <= 0) return null;
+            int second = index_of_zero (description, first + 1);
+            if (second < 0) return null;
+            var package_name = ((string) description[0:first]).make_valid (first);
+            var label = ((string) description[first + 1:second]).make_valid (second - first - 1);
+            if (!GuestLink.valid_package (package_name)) return null;
+            return new GuestApp (package_name, label.strip () != "" ? label : package_name,
+                new Bytes (description[second + 1:description.length]));
+        }
+
+        private static int index_of_zero (uint8[] data, int from) {
+            for (int i = from; i < data.length; i++) {
+                if (data[i] == 0) return i;
+            }
+            return -1;
+        }
     }
 
     public class GuestLink : Object {
@@ -38,6 +67,14 @@ namespace Singularity.Remote {
 
         public signal void head_opened (GuestSession session);
         public signal void apps_changed (GenericArray<GuestApp> apps);
+        public signal void installed (bool done, string message);
+
+        /**
+         * Emitted when the guest starts or stops recording; answer with
+         * `allow_microphone`, as the host's microphone stays closed until
+         * the guest is allowed to hear it.
+         */
+        public signal void microphone_wanted (bool recording);
         public signal void closed (Error? error);
 
         private Socket? socket;
@@ -77,6 +114,27 @@ namespace Singularity.Remote {
             } catch (Error e) {
                 finish (e);
             }
+        }
+
+        /**
+         * Asks the guest to install the Android package open as `fd`; the
+         * outcome comes as `installed`. The descriptor stays the caller's.
+         */
+        public void install (int fd) throws Error {
+            if (socket == null) throw new IOError.NOT_CONNECTED ("the guest is not running");
+            var record = new uint8[GuestMessage.SIZE];
+            put (record, 0, GuestMessage.INSTALL);
+            var passed = new UnixFDList ();
+            passed.append (fd);
+            OutputVector[] vectors = { OutputVector () { buffer = record, size = record.length } };
+            SocketControlMessage[] messages = { new UnixFDMessage.with_fd_list (passed) };
+            socket.send_message (null, vectors, messages, SocketMsgFlags.NONE);
+        }
+
+        /** Lets the guest hear the host's microphone, or stops it. */
+        public void allow_microphone (bool allowed) {
+            if (socket == null) return;
+            send ({ GuestMessage.ALLOW_MICROPHONE, 0, allowed ? 1u : 0u });
         }
 
         private static void put (uint8[] record, int index, uint value) {
@@ -216,6 +274,16 @@ namespace Singularity.Remote {
                         read_apps (fd, field (record, 2), size);
                     }
                     return GuestMessage.SIZE;
+                case GuestMessage.MICROPHONE:
+                    microphone_wanted (field (record, 2) == 1);
+                    return GuestMessage.SIZE;
+                case GuestMessage.INSTALLED:
+                    int length = (int) field (record, 3);
+                    int total = GuestMessage.SIZE + ((length + 3) & ~3);
+                    if (record.length < total) return 0;
+                    var said = ((string) record[GuestMessage.SIZE:GuestMessage.SIZE + length]).make_valid (length);
+                    installed (field (record, 2) == 1, said);
+                    return total;
                 case GuestMessage.CLOSE:
                     GuestSession session;
                     if (sessions.unset (head, out session)) session.end (null);
@@ -245,32 +313,12 @@ namespace Singularity.Remote {
                 uint length = field (listed[at:at + 4], 0);
                 int start = at + 4;
                 if (length > listed.length - start) break;
-                var app = parse_app (listed[start:start + (int) length]);
+                var app = GuestApp.parse (listed[start:start + (int) length]);
                 if (app != null) apps.add (app);
                 at = start + (((int) length + 3) & ~3);
             }
             Posix.munmap (mapping, (size_t) size);
             apps_changed (apps);
-        }
-
-        private static GuestApp? parse_app (uint8[] description) {
-            int first = index_of_zero (description, 0);
-            if (first <= 0) return null;
-            int second = index_of_zero (description, first + 1);
-            if (second < 0) return null;
-            var package_name = ((string) description[0:first]).make_valid (first);
-            int label_length = second - first - 1;
-            var label = ((string) description[first + 1:second]).make_valid (label_length);
-            if (!valid_package (package_name)) return null;
-            return new GuestApp (package_name, label.strip () != "" ? label : package_name,
-                new Bytes (description[second + 1:description.length]));
-        }
-
-        private static int index_of_zero (uint8[] data, int from) {
-            for (int i = from; i < data.length; i++) {
-                if (data[i] == 0) return i;
-            }
-            return -1;
         }
 
         public static bool valid_package (string name) {
@@ -438,9 +486,16 @@ namespace Singularity.Remote {
             if (active) link.send ({ GuestMessage.CLOSE_REQUEST, head });
         }
 
+        public override void request_size (int w, int h) {
+            if (!active || !can_resize || w <= 0 || h <= 0) return;
+            if (w == width && h == height) return;
+            link.send ({ GuestMessage.RESIZE, head, (uint) w, (uint) h });
+        }
+
         internal void open (int w, int h, int pitch, int fd, bool layers) {
             unmap ();
             layered = layers;
+            can_resize = true;
             if (layered && w > 0 && h > 0) {
                 width = w;
                 height = h;

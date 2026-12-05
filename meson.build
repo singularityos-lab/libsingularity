@@ -928,6 +928,7 @@ if get_option('system')
     'src/system/utilization.vala',
     'src/system/fan_control_manager.vala',
     'src/system/permission_store.vala',
+    'src/system/device_access.vala',
     'src/system/background_apps.vala',
     'src/system/portal_permissions.vala',
     'src/system/sandbox/sandbox_backend.vala',

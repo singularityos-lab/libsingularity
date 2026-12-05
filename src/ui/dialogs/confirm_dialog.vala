@@ -169,6 +169,15 @@ namespace Singularity.Widgets {
             }
         }
 
+        /**
+         * The label of the Cancel button, for a refusal that reads better
+         * named, such as "Don't Allow". Escape still presses it.
+         */
+        public string cancel_label {
+            get { return _cancel_btn.label; }
+            set { _cancel_btn.label = value; }
+        }
+
         public bool closes_on_primary { get; set; default = true; }
 
         private void respond(Response r) {
