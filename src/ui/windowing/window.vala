@@ -154,6 +154,28 @@ namespace Singularity.Widgets {
 
         public bool floating_bubbles { get { return !_force_ssd && !_legacy_titlebar; } }
         public bool content_window_controls { get; set; default = false; }
+
+        private Gdk.RGBA? _band_color = null;
+
+        private static double _band_luminance (Gdk.RGBA color) {
+            return 0.2126 * _linear (color.red) + 0.7152 * _linear (color.green) + 0.0722 * _linear (color.blue);
+        }
+
+        private static double _linear (double channel) {
+            return channel <= 0.04045 ? channel / 12.92 : Math.pow ((channel + 0.055) / 1.055, 2.4);
+        }
+
+        public Gdk.RGBA? band_color {
+            get { return _band_color; }
+            set {
+                if (_band_color == null && value == null) return;
+                if (_band_color != null && value != null && _band_color.equal (value)) return;
+                _band_color = value;
+                if (value != null && _band_luminance (value) < 0.4) add_css_class ("singularity-band-dark");
+                else remove_css_class ("singularity-band-dark");
+                if (_content_bin != null) _content_bin.queue_draw ();
+            }
+        }
         private WindowHandle? _flat_drag_handle  = null;
         private Button?       _flat_close_btn    = null;
         [CCode (cname = "singularity_window_set_border_widget", cheader_filename = "wayland/surface_effect.h")]

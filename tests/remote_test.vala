@@ -121,5 +121,54 @@ void main (string[] args) {
         assert (session.height == 64);
     });
 
+    Test.add_func ("/remote/edge-color", () => {
+        uint width = 64;
+        uint stride = width * 4;
+        uint offset = 16;
+        var pixels = new uint8[offset + stride * 4];
+        for (uint row = 0; row < 4; row++) {
+            for (uint x = 0; x < width; x++) {
+                uint at = offset + row * stride + x * 4;
+                pixels[at] = 0x20;
+                pixels[at + 1] = 0x40;
+                pixels[at + 2] = 0xc0;
+                pixels[at + 3] = 0xff;
+            }
+        }
+        pixels[offset + 2 * stride + 3 * 4] = 0xff;
+        int fd = edge_file (pixels);
+        var abgr = Singularity.Remote.EdgeColor.sample (fd, 0x34324241, width, 4, stride, offset, 2);
+        assert (abgr != null);
+        assert ((int) Math.round (abgr.red * 255) == 0x20);
+        assert ((int) Math.round (abgr.green * 255) == 0x40);
+        assert ((int) Math.round (abgr.blue * 255) == 0xc0);
+        var argb = Singularity.Remote.EdgeColor.sample (fd, 0x34325258, width, 4, stride, offset, 2);
+        assert (argb != null);
+        assert ((int) Math.round (argb.red * 255) == 0xc0);
+        assert ((int) Math.round (argb.blue * 255) == 0x20);
+        assert (Singularity.Remote.EdgeColor.sample (fd, 0x36314752, width, 4, stride, offset, 2) == null);
+        for (uint x = 0; x < width / 2; x++) pixels[offset + 2 * stride + x * 4] = 0xf0;
+        Posix.close (fd);
+        fd = edge_file (pixels);
+        assert (Singularity.Remote.EdgeColor.sample (fd, 0x34324241, width, 4, stride, offset, 2) == null);
+        for (uint x = 0; x < width; x++) pixels[offset + 2 * stride + x * 4 + 3] = 0x80;
+        Posix.close (fd);
+        fd = edge_file (pixels);
+        assert (Singularity.Remote.EdgeColor.sample (fd, 0x34324241, width, 4, stride, offset, 2) == null);
+        Posix.close (fd);
+    });
+
     Test.run ();
+}
+
+int edge_file (uint8[] pixels) {
+    string path = Path.build_filename (Environment.get_tmp_dir (), "edge-color-%d".printf (Posix.getpid ()));
+    try {
+        FileUtils.set_data (path, pixels);
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+    int fd = Posix.open (path, Posix.O_RDONLY);
+    FileUtils.unlink (path);
+    return fd;
 }

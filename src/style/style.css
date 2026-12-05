@@ -4662,6 +4662,18 @@ button.flat.singularity-hover-btn image {
     -gtk-icon-size: 12px;
     color: @hover_btn_fg;
 }
+.singularity-band-dark .singularity-hover-btn,
+.singularity-band-dark button.singularity-hover-btn,
+.singularity-band-dark button.flat.singularity-hover-btn {
+    background-color: alpha(white, 0.16);
+    border-color: alpha(white, 0.22);
+    color: white;
+}
+.singularity-band-dark .singularity-hover-btn image,
+.singularity-band-dark button.singularity-hover-btn image,
+.singularity-band-dark button.flat.singularity-hover-btn image {
+    color: white;
+}
 .singularity-hover-btn label,
 button.singularity-hover-btn label,
 button.flat.singularity-hover-btn label {

@@ -431,6 +431,14 @@ namespace Singularity.Remote {
     public class GuestSession : RemoteSession {
         public uint head { get; construct; }
         public string app_id { get; private set; default = ""; }
+        public Gdk.RGBA? top_color { get; private set; default = null; }
+
+        private const int64 EDGE_INTERVAL = 200000;
+        private const int EDGE_ROW = 2;
+        private uint edge_source = 0;
+        private int64 edge_sampled = 0;
+        private GuestBuffer? edge_buffer = null;
+        private GuestLayer edge_layer;
 
         private weak GuestLink link;
         private void* mapping = null;
@@ -564,6 +572,7 @@ namespace Singularity.Remote {
         internal void show_scene (uint serial, GuestLayer[] layers) {
             var scene = new GuestScene () { serial = serial, session = this };
             var next = new GuestFrame () { width = width, height = height };
+            edge_buffer = null;
             var display = Gdk.Display.get_default ();
             foreach (var layer in layers) {
                 var buffer = buffers[layer.buffer];
@@ -593,7 +602,12 @@ namespace Singularity.Remote {
                 scene.held++;
                 next.textures += made;
                 next.places += Graphene.Rect ().init (layer.x, layer.y, layer.width, layer.height);
+                if (layer.y <= 0 && layer.x <= width / 2 && layer.x + (int) layer.width > width / 2) {
+                    edge_buffer = buffer;
+                    edge_layer = layer;
+                }
             }
+            want_edge ();
             scenes.push_tail (scene);
             paintable = next;
             scene.owed = true;
@@ -609,7 +623,35 @@ namespace Singularity.Remote {
             link.send ({ GuestMessage.DONE, head, newest.serial });
         }
 
+        private void want_edge () {
+            if (edge_buffer == null || edge_source != 0) return;
+            int64 wait = edge_sampled + EDGE_INTERVAL - get_monotonic_time ();
+            if (wait <= 0) {
+                sample_edge ();
+                return;
+            }
+            edge_source = Timeout.add ((uint) (wait / 1000) + 1, () => {
+                edge_source = 0;
+                sample_edge ();
+                return Source.REMOVE;
+            });
+        }
+
+        private void sample_edge () {
+            edge_sampled = get_monotonic_time ();
+            var buffer = edge_buffer;
+            edge_buffer = null;
+            if (buffer == null) return;
+            var layer = edge_layer;
+            var color = EdgeColor.sample (buffer.fd, layer.fourcc, layer.width, layer.height, layer.stride, layer.offset,
+                (uint) (EDGE_ROW - layer.y));
+            if (!EdgeColor.same (color, top_color)) top_color = color;
+        }
+
         internal void end (Error? error) {
+            if (edge_source != 0) Source.remove (edge_source);
+            edge_source = 0;
+            edge_buffer = null;
             unmap ();
             paintable = null;
             buffers.clear ();

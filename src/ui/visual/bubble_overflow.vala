@@ -785,6 +785,14 @@ namespace Singularity.Widgets {
             base.dispose ();
         }
 
+        public override void snapshot (Gtk.Snapshot snapshot) {
+            var window = get_root () as Window;
+            if (_child != null && window != null && window.band_color != null && _child.margin_top > 0) {
+                snapshot.append_color (window.band_color, Graphene.Rect ().init (0, 0, get_width (), _child.margin_top));
+            }
+            base.snapshot (snapshot);
+        }
+
         public override SizeRequestMode get_request_mode () {
             return _child != null ? _child.get_request_mode () : SizeRequestMode.CONSTANT_SIZE;
         }

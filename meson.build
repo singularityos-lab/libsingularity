@@ -638,6 +638,7 @@ libsingularity_sources = files(
   'src/remote/rfb.vala',
   'src/remote/display.vala',
   'src/remote/guest.vala',
+  'src/remote/edge_color.vala',
   'src/parental/parental_policy.vala',
   'src/parental/parental_store.vala',
   'src/parental/usage_store.vala',
@@ -1615,6 +1616,7 @@ remote_test = executable(
   'remote-test',
   files('tests/remote_test.vala'),
   dependencies: [libsingularity_dep],
+  vala_args: ['--pkg', 'posix'],
 )
 test('remote', remote_test)
 
