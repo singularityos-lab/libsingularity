@@ -1,6 +1,14 @@
 using Singularity.Remote;
 
 void main (string[] args) {
+    string home;
+    try {
+        home = DirUtils.make_tmp ("remote-test-XXXXXX");
+    } catch (FileError e) {
+        error ("%s", e.message);
+    }
+    Environment.set_variable ("XDG_DATA_HOME", home, true);
+    Environment.set_variable ("XDG_RUNTIME_DIR", home, true);
     Test.init (ref args);
 
     Test.add_func ("/remote/clipboard-roundtrip", () => {
@@ -158,7 +166,89 @@ void main (string[] args) {
         Posix.close (fd);
     });
 
+    Test.add_func ("/remote/machine-arguments", () => {
+        var app = machine_app ();
+        var machine = Singularity.Remote.GuestMachine.find ("android");
+        assert (machine != null);
+        assert (Singularity.Remote.GuestMachine.find ("../android") == null);
+        assert (Singularity.Remote.GuestMachine.find ("missing") == null);
+        string[] arguments = {};
+        try {
+            arguments = machine.arguments ();
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        var joined = string.joinv ("|", arguments);
+        assert (arguments[0] == "sinty-virtualization");
+        assert (("|--kernel|" + app + "/kernel|") in joined);
+        assert (("|--disk|" + app + "/system.disk|") in joined);
+        assert (("|--data|" + machine.state_path + "/data.disk|") in joined);
+        assert ("|--memory|4096|--processors|4|--size|1280x800|--pixel-order|xbgr|--sinty-input|" in joined);
+        assert (("|--heads|" + machine.heads_path + "|") in joined);
+        assert (joined.has_suffix ("|--append|console=ttyS0 quiet"));
+        try {
+            FileUtils.set_contents (Path.build_filename (app, "android.machine"),
+                "[Machine]\nKernel=../kernel\n");
+            machine.arguments ();
+            assert_not_reached ();
+        } catch (Error e) {
+            assert (e is Singularity.Remote.MachineError.INVALID);
+        }
+    });
+
+    Test.add_func ("/remote/machine-start", () => {
+        machine_app ();
+        var machine = Singularity.Remote.GuestMachine.find ("android");
+        var fake = Path.build_filename (Environment.get_user_data_dir (), "fake-vmm");
+        try {
+            FileUtils.set_contents (fake, "#!/bin/sh\nwhile [ \"$1\" != --heads ]; do shift; done\n: > \"$2\"\nexec sleep 30\n");
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        FileUtils.chmod (fake, 0755);
+        machine.set_program (fake);
+        var loop = new MainLoop ();
+        Error? failure = null;
+        machine.start.begin (null, (obj, res) => {
+            try {
+                machine.start.end (res);
+            } catch (Error e) {
+                failure = e;
+            }
+            loop.quit ();
+        });
+        loop.run ();
+        assert (failure == null);
+        assert (machine.running);
+        assert (FileUtils.test (machine.heads_path, FileTest.EXISTS));
+        int status = 0;
+        machine.stopped.connect ((s) => { status = s; loop.quit (); });
+        machine.stop ();
+        loop.run ();
+        assert (!machine.running);
+        assert (status == -(int) Posix.Signal.KILL);
+        FileUtils.remove (machine.heads_path);
+    });
+
     Test.run ();
+}
+
+string machine_app () {
+    var app = Path.build_filename (Environment.get_user_data_dir (), "app");
+    var machines = Path.build_filename (Environment.get_user_data_dir (), "singularity", "machines");
+    DirUtils.create_with_parents (app, 0700);
+    DirUtils.create_with_parents (machines, 0700);
+    try {
+        FileUtils.set_contents (Path.build_filename (app, "android.machine"),
+            "[Machine]\nKernel=kernel\nInitrd=initrd.img\nDisk=system.disk\nMemory=4096\nProcessors=4\n" +
+            "Width=1280\nHeight=800\nPixelOrder=xbgr\nInput=true\nCommandLine=console=ttyS0 quiet\n");
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    var link = Path.build_filename (machines, "android.machine");
+    FileUtils.remove (link);
+    FileUtils.symlink (Path.build_filename (app, "android.machine"), link);
+    return Posix.realpath (app);
 }
 
 int edge_file (uint8[] pixels) {

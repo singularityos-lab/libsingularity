@@ -638,6 +638,7 @@ libsingularity_sources = files(
   'src/remote/rfb.vala',
   'src/remote/display.vala',
   'src/remote/guest.vala',
+  'src/remote/machine.vala',
   'src/remote/edge_color.vala',
   'src/parental/parental_policy.vala',
   'src/parental/parental_store.vala',
