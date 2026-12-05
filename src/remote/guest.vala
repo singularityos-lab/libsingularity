@@ -19,7 +19,8 @@ namespace Singularity.Remote {
         LAUNCH = 21,
         INSTALL = 22,
         RESIZE = 23,
-        ALLOW_MICROPHONE = 24;
+        ALLOW_MICROPHONE = 24,
+        THEME = 25;
 
         public const int SIZE = 32;
         public const uint FRAMES_ATTACHED = 1;
@@ -82,6 +83,8 @@ namespace Singularity.Remote {
         private uint8[] pending = {};
         private Queue<int> descriptors = new Queue<int> ();
         private Gee.HashMap<uint, GuestSession> sessions = new Gee.HashMap<uint, GuestSession> ();
+        private ulong accent_handler = 0;
+        private ulong scheme_handler = 0;
 
         public GuestLink (string path) {
             Object (path: path);
@@ -95,6 +98,21 @@ namespace Singularity.Remote {
             source.set_callback ((s, condition) => readable ());
             source.attach (MainContext.get_thread_default ());
             connected = true;
+            var style = Singularity.Style.StyleManager.get_default ();
+            accent_handler = style.notify["accent-hex"].connect (send_theme);
+            scheme_handler = style.scheme_changed.connect (send_theme);
+            send_theme ();
+        }
+
+        private void send_theme () {
+            if (socket == null) return;
+            var style = Singularity.Style.StyleManager.get_default ();
+            Gdk.RGBA accent = {};
+            if (!accent.parse (style.accent_hex)) return;
+            uint rgb = ((uint) Math.round (accent.red * 255) << 16)
+                | ((uint) Math.round (accent.green * 255) << 8)
+                | (uint) Math.round (accent.blue * 255);
+            send ({ GuestMessage.THEME, 0, rgb, style.dark ? 1u : 0u });
         }
 
         public void stop () {
@@ -344,6 +362,11 @@ namespace Singularity.Remote {
             }
             socket = null;
             connected = false;
+            var style = Singularity.Style.StyleManager.get_default ();
+            if (accent_handler != 0) style.disconnect (accent_handler);
+            if (scheme_handler != 0) style.disconnect (scheme_handler);
+            accent_handler = 0;
+            scheme_handler = 0;
             while (!descriptors.is_empty ()) Posix.close (descriptors.pop_head ());
             foreach (var session in sessions.values) session.end (error);
             sessions.clear ();

@@ -1210,6 +1210,7 @@ namespace Singularity.Style {
             if (recolor_seed != null) recolor_from_color(recolor_seed);
             update_material_style();
             _load_user_theme_variant(dark);
+            scheme_changed();
         }
 
         private CssProvider? recolor_provider;
@@ -1217,6 +1218,8 @@ namespace Singularity.Style {
 
         /** Emitted after the application's recoloring changed or was reset. */
         public signal void recolored();
+
+        public signal void scheme_changed();
 
         /**
          * Recolors named theme colors for this application only.
