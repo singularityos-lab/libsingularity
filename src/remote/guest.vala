@@ -20,7 +20,8 @@ namespace Singularity.Remote {
         INSTALL = 22,
         RESIZE = 23,
         ALLOW_MICROPHONE = 24,
-        THEME = 25;
+        THEME = 25,
+        POWER_OFF = 26;
 
         public const int SIZE = 32;
         public const uint FRAMES_ATTACHED = 1;
@@ -147,6 +148,14 @@ namespace Singularity.Remote {
             OutputVector[] vectors = { OutputVector () { buffer = record, size = record.length } };
             SocketControlMessage[] messages = { new UnixFDMessage.with_fd_list (passed) };
             socket.send_message (null, vectors, messages, SocketMsgFlags.NONE);
+        }
+
+        /**
+         * Asks the guest to close its apps and turn itself off; the link
+         * closes once it has.
+         */
+        public void power_off () {
+            send ({ GuestMessage.POWER_OFF });
         }
 
         /** Lets the guest hear the host's microphone, or stops it. */

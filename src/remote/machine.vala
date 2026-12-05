@@ -183,5 +183,19 @@ namespace Singularity.Remote {
         public void stop () {
             if (process != null) process.force_exit ();
         }
+
+        /**
+         * Asks the guest through `link` to turn itself off, and stops the
+         * machine if it is still running after `grace` seconds.
+         */
+        public void shut_down (GuestLink link, uint grace) {
+            if (!running) return;
+            var asked = process;
+            link.power_off ();
+            Timeout.add_seconds (grace, () => {
+                if (process == asked) stop ();
+                return Source.REMOVE;
+            });
+        }
     }
 }

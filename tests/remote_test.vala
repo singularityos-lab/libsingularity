@@ -230,6 +230,11 @@ void main (string[] args) {
         FileUtils.remove (machine.heads_path);
     });
 
+    Test.add_func ("/remote/machine-shut-down", () => {
+        assert (shut_down_status (true) == 0);
+        assert (shut_down_status (false) == -(int) Posix.Signal.KILL);
+    });
+
     Test.run ();
 }
 
@@ -261,4 +266,71 @@ int edge_file (uint8[] pixels) {
     int fd = Posix.open (path, Posix.O_RDONLY);
     FileUtils.unlink (path);
     return fd;
+}
+
+int shut_down_status (bool obeys) {
+    machine_app ();
+    var machine = Singularity.Remote.GuestMachine.find ("android");
+    var dir = Environment.get_user_data_dir ();
+    var off = Path.build_filename (dir, "off");
+    var fake = Path.build_filename (dir, "fake-vmm");
+    FileUtils.remove (off);
+    try {
+        FileUtils.set_contents (fake, "#!/bin/sh\nwhile [ \"$1\" != --heads ]; do shift; done\n: > \"$2\"\n" +
+            "while [ ! -e '%s' ]; do sleep 0.1; done\n".printf (off));
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    FileUtils.chmod (fake, 0755);
+    machine.set_program (fake);
+    var loop = new MainLoop ();
+    machine.start.begin (null, (obj, res) => {
+        try {
+            machine.start.end (res);
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        loop.quit ();
+    });
+    loop.run ();
+    var socket_path = Path.build_filename (dir, "guest.sock");
+    FileUtils.remove (socket_path);
+    var guest = new SocketListener ();
+    try {
+        guest.add_address (new UnixSocketAddress (socket_path), SocketType.STREAM, SocketProtocol.DEFAULT, null, null);
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    guest.accept_async.begin (null, (obj, res) => {
+        try {
+            var connection = guest.accept_async.end (res);
+            var record = new uint8[Singularity.Remote.GuestMessage.SIZE];
+            var input = connection.input_stream;
+            while (true) {
+                size_t read;
+                input.read_all (record, out read);
+                if (read < record.length) return;
+                if (record[0] != Singularity.Remote.GuestMessage.POWER_OFF) continue;
+                if (obeys) FileUtils.set_contents (off, "");
+                return;
+            }
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+    });
+    var link = new Singularity.Remote.GuestLink (socket_path);
+    try {
+        link.start ();
+    } catch (Error e) {
+        error ("%s", e.message);
+    }
+    int status = 1;
+    machine.stopped.connect ((s) => { status = s; loop.quit (); });
+    machine.shut_down (link, 1);
+    loop.run ();
+    link.stop ();
+    guest.close ();
+    FileUtils.remove (machine.heads_path);
+    FileUtils.remove (off);
+    return status;
 }
