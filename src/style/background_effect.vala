@@ -53,6 +53,9 @@ namespace Singularity.Style {
             if (settings == null || !settings.settings_schema.has_key("background-effect")) {
                 return BackgroundEffectMode.DISABLED;
             }
+            if (settings.settings_schema.has_key("dink") && settings.get_boolean("dink")) {
+                return BackgroundEffectMode.DISABLED;
+            }
             return BackgroundEffectMode.from_token(settings.get_string("background-effect"));
         }
 
@@ -122,7 +125,8 @@ namespace Singularity.Style {
             ulong paint_handler = 0;
             Gdk.FrameClock? clock = null;
             if (settings != null && settings.settings_schema.has_key("background-effect")) {
-                settings_handler = settings.changed["background-effect"].connect(() => {
+                settings_handler = settings.changed.connect((key) => {
+                    if (key != "background-effect" && key != "dink") return;
                     mode = read(settings);
                     apply_shapes(target, shapes(), mode);
                 });

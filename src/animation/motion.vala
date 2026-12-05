@@ -131,6 +131,7 @@ namespace Singularity {
 
         private const string REDUCE_KEY = "reduce-motion";
         private const string SCALE_KEY = "motion-duration-scale";
+        private const string PAPER_KEY = "dink";
 
         private static Motion? _default = null;
 
@@ -142,6 +143,8 @@ namespace Singularity {
         private Gtk.CssProvider? _css_provider = null;
 
         public bool reduce_motion { get; set; default = false; }
+
+        public bool paper { get; set; default = false; }
 
         public double duration_scale { get; set; default = 1.0; }
 
@@ -177,10 +180,14 @@ namespace Singularity {
                 if (schema.has_key(SCALE_KEY)) {
                     _settings.bind(SCALE_KEY, this, "duration-scale", SettingsBindFlags.DEFAULT);
                 }
+                if (schema.has_key(PAPER_KEY)) {
+                    _settings.bind(PAPER_KEY, this, "paper", SettingsBindFlags.GET);
+                }
             }
             track_gtk_settings();
             notify["reduce-motion"].connect(() => emit_changed());
             notify["duration-scale"].connect(() => emit_changed());
+            notify["paper"].connect(() => emit_changed());
             if (GLib.Environment.get_variable("SINGULARITY_MOTION_CLOCK") == "manual") {
                 use_manual_clock(0);
             }
@@ -207,7 +214,7 @@ namespace Singularity {
         }
 
         public bool is_reduced() {
-            return reduce_motion || !animations_enabled;
+            return reduce_motion || paper || !animations_enabled;
         }
 
         public static bool reduced() {
@@ -226,6 +233,7 @@ namespace Singularity {
         }
 
         public uint scale(uint ms) {
+            if (paper) return 0;
             double factor = duration_scale > 0.0 ? duration_scale : 1.0;
             return (uint) Math.round(ms * factor);
         }

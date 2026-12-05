@@ -140,6 +140,7 @@ namespace Singularity.Widgets {
         private GLib.Settings? desktop_settings;
         private ulong _background_effect_handler = 0;
         private ulong _blur_strength_handler = 0;
+        private ulong _paper_handler = 0;
         private bool _flat = false;
         private bool _show_close = true;
         private bool _force_ssd = false;
@@ -359,6 +360,9 @@ namespace Singularity.Widgets {
                         _apply_background_effect
                     );
                 }
+                if (desktop_settings.settings_schema.has_key("dink")) {
+                    _paper_handler = desktop_settings.changed["dink"].connect(_apply_background_effect);
+                }
             }
             this.map.connect(_apply_background_effect);
 
@@ -538,6 +542,10 @@ namespace Singularity.Widgets {
             if (_background_effect_handler != 0 && desktop_settings != null) {
                 desktop_settings.disconnect(_background_effect_handler);
                 _background_effect_handler = 0;
+            }
+            if (_paper_handler != 0 && desktop_settings != null) {
+                desktop_settings.disconnect(_paper_handler);
+                _paper_handler = 0;
             }
             if (_blur_strength_handler != 0 && desktop_settings != null) {
                 desktop_settings.disconnect(_blur_strength_handler);
