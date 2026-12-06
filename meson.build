@@ -461,6 +461,7 @@ libsingularity_sources = files(
   'src/core/app_actions.vala',
   'src/share/share_sheet.vala',
   'src/share/nearby_client.vala',
+  'src/share/continue_menu.vala',
   'src/share/nearby_target.vala',
   'src/share/live_session.vala',
   'src/text_recognition/recognized_text.vala',
@@ -1662,6 +1663,13 @@ share_links_test = executable(
   dependencies: [libsingularity_dep],
 )
 test('share-links', share_links_test, env: ['TMPDIR=' + meson.current_build_dir()], timeout: 120)
+
+continue_test = executable(
+  'continue-test',
+  files('tests/continue_test.vala'),
+  dependencies: [libsingularity_dep],
+)
+test('continue', find_program('dbus-run-session'), args: ['--', continue_test], env: ['TMPDIR=' + meson.current_build_dir()])
 
 choice_button_test = executable(
   'choice-button-test',

@@ -1378,6 +1378,10 @@ popover.dock-window-previews > contents {
     border-radius: 12px;
 }
 
+.window-preview-item.selected .window-preview-thumbnail {
+    box-shadow: 0 0 0 3px @accent_color, 0 0 15px alpha(@accent_color, 0.4);
+}
+
 .window-preview-titlebar {
     background-color: @surface_scrim_heavy;
     border-radius: 20px;

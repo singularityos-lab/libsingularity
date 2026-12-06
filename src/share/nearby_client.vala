@@ -23,6 +23,8 @@ namespace Singularity {
         public bool showing_desktop_of { get; set; default = false; }
         public bool has_conversations { get; set; default = false; }
         public bool can_share_input { get; set; default = false; }
+        public bool can_move_apps { get; set; default = false; }
+        public bool can_show_apps { get; set; default = false; }
         public string input_output { get; set; default = ""; }
         public string input_side { get; set; default = ""; }
         public int input_start { get; set; default = 0; }
@@ -54,6 +56,10 @@ namespace Singularity {
             get { return paired && reachable; }
         }
 
+        public bool takes_apps {
+            get { return usable && (can_move_apps || can_show_apps); }
+        }
+
         public void update_from(Variant dict) {
             name = str(dict, "name", name);
             device_type = str(dict, "type", device_type);
@@ -78,6 +84,8 @@ namespace Singularity {
             showing_desktop_of = flag(dict, "showing-desktop-of");
             has_conversations = flag(dict, "has-conversations");
             can_share_input = flag(dict, "can-share-input");
+            can_move_apps = flag(dict, "can-move-apps");
+            can_show_apps = flag(dict, "can-show-apps");
             input_output = str(dict, "input-output", "");
             input_side = str(dict, "input-side", "");
             var istart = dict.lookup_value("input-start", VariantType.INT32);
@@ -317,6 +325,27 @@ namespace Singularity {
             var result = new Gee.ArrayList<NearbyDevice>();
             foreach (var d in devices) if (d.usable) result.add(d);
             return result;
+        }
+
+        public Gee.List<NearbyDevice> app_targets() {
+            var result = new Gee.ArrayList<NearbyDevice>();
+            foreach (var d in devices) if (d.takes_apps) result.add(d);
+            return result;
+        }
+
+        public async string move_app(string device_id, string app_id) throws Error {
+            var reply = yield call("MoveApp", new Variant("(ss)", device_id, app_id), "(s)");
+            return reply.get_child_value(0).dup_string();
+        }
+
+        public async void move_apps(string device_id, owned string[] app_ids) {
+            foreach (var app_id in app_ids) {
+                try {
+                    yield move_app(device_id, app_id);
+                } catch (Error e) {
+                    warning("nearby: cannot move %s: %s", app_id, e.message);
+                }
+            }
         }
 
         public async Variant? call(string method, Variant? parameters, string? reply_type = null) throws Error {
