@@ -1,6 +1,7 @@
 [DBus (name = "dev.sinty.Nearby1")]
 class FakeNearby : Object {
     public string[] moved = {};
+    public signal void edge_pressing(string device_id, string name, string output, string side, double position, double progress);
 
     public HashTable<string, Variant>[] list_devices() throws DBusError, IOError {
         return { device("laptop", true, true, false), device("phone", true, false, true), device("tv", false, true, true), device("watch", true, false, false) };
@@ -38,8 +39,13 @@ int main() {
             client.move_apps.begin("laptop", { "dev.sinty.Edit", "dev.sinty.Music" }, (o2, r2) => {
                 client.move_apps.end(r2);
                 assert(string.joinv(";", fake.moved) == "laptop dev.sinty.Edit;laptop dev.sinty.Music");
-                print("continue ok\n");
-                loop.quit();
+                client.edge_pressing.connect((id, name, output, side, position, progress) => {
+                    assert(id == "tablet" && name == "Tablet" && output == "eDP-1" && side == "right");
+                    assert(position == 0.25 && progress == 0.5);
+                    print("continue ok\n");
+                    loop.quit();
+                });
+                fake.edge_pressing("tablet", "Tablet", "eDP-1", "right", 0.25, 0.5);
             });
         });
     }, () => {});

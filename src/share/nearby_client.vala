@@ -158,6 +158,7 @@ namespace Singularity {
         public signal void transfer_requested(string batch_id, string device_id, string summary, int64 size);
         public signal void received_files_changed();
         public signal void edge_pushed(string output, string side, double position, double length);
+        public signal void edge_pressing(string device_id, string name, string output, string side, double position, double progress);
         public signal void app_dragged(string device_id, string app_id, string state, string mode, string output, string side, double position);
 
         public static NearbyClient get_default() {
@@ -257,6 +258,11 @@ namespace Singularity {
                         parameters.get_child_value(2).dup_string(), parameters.get_child_value(3).dup_string(),
                         parameters.get_child_value(4).dup_string(), parameters.get_child_value(5).dup_string(),
                         parameters.get_child_value(6).get_double());
+                    break;
+                case "EdgePressing":
+                    edge_pressing(parameters.get_child_value(0).dup_string(), parameters.get_child_value(1).dup_string(),
+                        parameters.get_child_value(2).dup_string(), parameters.get_child_value(3).dup_string(),
+                        parameters.get_child_value(4).get_double(), parameters.get_child_value(5).get_double());
                     break;
                 case "EdgePushed":
                     edge_pushed(parameters.get_child_value(0).dup_string(), parameters.get_child_value(1).dup_string(),
