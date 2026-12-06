@@ -462,6 +462,7 @@ libsingularity_sources = files(
   'src/share/share_sheet.vala',
   'src/share/nearby_client.vala',
   'src/share/continue_menu.vala',
+  'src/share/screen_targets.vala',
   'src/share/nearby_target.vala',
   'src/share/presence_colors.vala',
   'src/share/live_session.vala',
@@ -696,6 +697,7 @@ if get_option('layer-shell')
   libsingularity_sources += files(
     'src/shell/shell_dialog.vala',
   'src/shell/shell_confirm_dialog.vala',
+    'src/shell/show_on_dialog.vala',
     'src/shell/osd_overlay.vala',
     'src/shell/screen_flash.vala',
   )
