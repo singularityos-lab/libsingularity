@@ -59,8 +59,7 @@ namespace Singularity {
             this.scheme = scheme;
             this.path = path.has_prefix ("/") ? path : "/" + path;
             my_id = "u" + Uuid.string_random ().substring (0, 8);
-            string[] colors = { "#e01b24", "#2ec27e", "#9141ac", "#ff7800", "#1c71d8", "#c64600", "#26a269", "#813d9c" };
-            color = colors[Random.int_range (0, colors.length)];
+            color = PresenceColors.random ();
         }
 
         public static string encode (Json.Object o) {

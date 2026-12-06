@@ -463,6 +463,7 @@ libsingularity_sources = files(
   'src/share/nearby_client.vala',
   'src/share/continue_menu.vala',
   'src/share/nearby_target.vala',
+  'src/share/presence_colors.vala',
   'src/share/live_session.vala',
   'src/text_recognition/recognized_text.vala',
   'src/text_recognition/text_recognizer.vala',
@@ -1670,6 +1671,13 @@ continue_test = executable(
   dependencies: [libsingularity_dep],
 )
 test('continue', find_program('dbus-run-session'), args: ['--', continue_test], env: ['TMPDIR=' + meson.current_build_dir()])
+
+presence_colors_test = executable(
+  'presence-colors-test',
+  files('tests/presence_colors_test.vala'),
+  dependencies: [libsingularity_dep],
+)
+test('presence-colors', presence_colors_test)
 
 choice_button_test = executable(
   'choice-button-test',
