@@ -171,12 +171,36 @@ namespace Singularity {
         }
 
         public static string kernel() {
+            var six = six_kernel("kernel");
+            if (six != null) return six;
             try {
                 string content;
                 FileUtils.get_contents("/proc/version", out content);
                 return content.split(" ")[2];
             } catch (Error e) {}
             return "Unknown";
+        }
+
+        public static string? kernel_base() {
+            return six_kernel("base");
+        }
+
+        public static string? linux_compatibility() {
+            return six_kernel("linux");
+        }
+
+        private static string? six_kernel(string key) {
+            try {
+                string content;
+                FileUtils.get_contents("/run/six/kernel", out content);
+                foreach (string line in content.split("\n")) {
+                    if (line.has_prefix(key + "=")) {
+                        var value = line.substring(key.length + 1).strip();
+                        return value != "" ? value : null;
+                    }
+                }
+            } catch (Error e) {}
+            return null;
         }
 
         public static string firmware() {
