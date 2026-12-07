@@ -1,0 +1,366 @@
+package singularity.equations
+
+import singularity.numeric as num
+import std.text
+import texts
+
+struct ommlWriter {
+    Tree MathTree
+    Out own text.Builder
+    Html bool
+    Colors texts.List
+    Functions String
+
+    fn node(self, list num.Numbers, i i32) i32 {
+        num.Int(list.At(i))
+    }
+
+    fn kid(self, n i32, i i32) i32 {
+        self.Tree.ChildAt(n, i)
+    }
+
+    fn kids(self, n i32) i32 {
+        self.Tree.ChildCount(n)
+    }
+
+    fn local(self, n i32) String {
+        self.Tree.Local(n)
+    }
+
+    fn attr(self, n i32, name String) String {
+        self.Tree.Attr(n, name)
+    }
+
+    fn token(self, n i32) String {
+        texts.Trim(self.Tree.AllText(n))
+    }
+
+    fn write(&self, value String) void {
+        write(&self.Out, value)
+    }
+
+    fn knownFunction(self, name String) bool {
+        const padded = " " + name + " "
+        text.Contains(knownFunctions(), padded) ||
+            text.Contains(self.Functions, padded)
+    }
+
+    fn flat(self, n i32) num.Numbers {
+        var list = num.NewNumbers()
+        self.flatInto(n, &list)
+        list
+    }
+
+    fn flatInto(self, n i32, &list num.Numbers) void {
+        var c = self.Tree.First(n)
+        while c >= 0 {
+            self.flatChild(c, &list)
+            c = self.Tree.Next(c)
+        }
+    }
+
+    fn flatChild(self, c i32, &list num.Numbers) void {
+        const l = self.local(c)
+        const skipped = l == "annotation" || l == "annotation-xml" ||
+            l == "none" || l == "mprescripts"
+        if skipped return
+        if l == "semantics" {
+            self.flatSemantics(c, &list)
+            return
+        }
+        if l == "maction" {
+            if self.kids(c) > 0 {
+                list.Push(num.Real(self.kid(c, 0)))
+            }
+            return
+        }
+        if l == "mrow" || l == "mstyle" || l == "mpadded" {
+            const keep = l != "mpadded" &&
+                (fenceGroup(self, c) || self.attr(c, "mathcolor") != "" ||
+                self.attr(c, "color") != "")
+            if keep {
+                list.Push(num.Real(c))
+            } else {
+                self.flatInto(c, &list)
+            }
+            return
+        }
+        list.Push(num.Real(c))
+    }
+
+    fn flatSemantics(self, c i32, &list num.Numbers) void {
+        if self.kids(c) == 0 return
+        const first = self.kid(c, 0)
+        const plain = self.local(first) == "mrow" && !fenceGroup(self, first) &&
+            self.attr(first, "mathcolor") == ""
+        if plain {
+            self.flatInto(first, &list)
+            return
+        }
+        list.Push(num.Real(first))
+    }
+
+    fn scriptBase(self, n i32) i32 {
+        const l = self.local(n)
+        const scripted = l == "msub" || l == "msup" || l == "msubsup" ||
+            l == "munder" || l == "mover" || l == "munderover"
+        if !scripted || self.kids(n) == 0 return -1
+        self.kid(n, 0)
+    }
+
+    fn unwrap(self, n i32) i32 {
+        var b = n
+        while self.local(b) == "mrow" && self.kids(b) == 1 {
+            b = self.kid(b, 0)
+        }
+        b
+    }
+
+    fn naryHead(self, n i32) bool {
+        if self.local(n) == "mo" return IsNary(self.token(n))
+        const base = self.scriptBase(n)
+        if base < 0 return false
+        const b = self.unwrap(base)
+        self.local(b) == "mo" && IsNary(self.token(b))
+    }
+
+    fn functionName(self, n i32) bool {
+        var b = n
+        const base = self.scriptBase(n)
+        if base >= 0 {
+            b = base
+        }
+        b = self.unwrap(b)
+        if self.local(b) != "mi" return false
+        const t = self.token(b)
+        RuneCount(t) > 1 || self.knownFunction(t)
+    }
+
+    fn isApply(self, n i32) bool {
+        self.local(n) == "mo" && self.token(n) == Uc(8289)
+    }
+
+    fn invisible(self, n i32) bool {
+        if self.local(n) != "mo" return false
+        const c = FirstCode(self.token(n))
+        RuneCount(self.token(n)) == 1 && c >= 8289 && c <= 8292
+    }
+
+    fn stopsAt(self, items num.Numbers, j i32) bool {
+        self.stopsOperand(self.node(items, j), true)
+    }
+
+    fn stopsOperand(self, n i32, additive bool) bool {
+        if self.local(n) != "mo" return false
+        const t = self.token(n)
+        if IsRelation(t) return true
+        if additive && inSet(t, additiveSet()) return true
+        t == "," || t == ";"
+    }
+
+    fn seq(&self, items num.Numbers) void {
+        var i = 0
+        while i < items.Len() {
+            i = self.seqStep(items, i)
+        }
+    }
+
+    fn seqStep(&self, items num.Numbers, i i32) i32 {
+        const n = self.node(items, i)
+        if self.naryHead(n) {
+            var j = i + 1
+            var body = num.NewNumbers()
+            while j < items.Len() && !self.stopsAt(items, j) {
+                body.Push(items.At(j))
+                j += 1
+            }
+            writeNary(&self, n, body)
+            return j
+        }
+        const applied = i + 1 < items.Len() &&
+            self.isApply(self.node(items, i + 1))
+        if self.functionName(n) && applied {
+            return self.applyFunction(items, i, n)
+        }
+        if self.invisible(n) return i + 1
+        emitNode(&self, n)
+        i + 1
+    }
+
+    fn applyFunction(&self, items num.Numbers, i i32, n i32) i32 {
+        var j = i + 2
+        var body = num.NewNumbers()
+        while j < items.Len() {
+            const c = self.node(items, j)
+            if self.endsArgument(c, body.Len()) break
+            body.Push(num.Real(c))
+            j += 1
+            if fenceGroup(self, c) break
+        }
+        writeFunc(&self, n, body)
+        j
+    }
+
+    fn endsArgument(self, c i32, taken i32) bool {
+        if self.local(c) == "mo" && !fenceGroup(self, c) {
+            const opener = inSet(self.token(c), openerSet())
+            if !opener || taken > 0 return true
+        }
+        self.naryHead(c) || (self.functionName(c) && taken > 0)
+    }
+
+    fn open(&self, tag String) void {
+        self.write("<m:" + tag + ">")
+    }
+
+    fn close(&self, tag String) void {
+        self.write("</m:" + tag + ">")
+    }
+
+    fn prop(&self, tag String, value String) void {
+        self.write("<m:" + tag + " m:val=\"" + Escape(value) + "\"/>")
+    }
+
+    fn slot(&self, tag String, n i32) void {
+        self.open(tag)
+        if n >= 0 {
+            const plain = self.local(n) == "mrow" && !fenceGroup(self, n) &&
+                self.attr(n, "mathcolor") == ""
+            if plain {
+                self.seq(self.flat(n))
+            } else {
+                self.seq(single(n))
+            }
+        }
+        self.close(tag)
+    }
+
+    fn slotList(&self, tag String, items num.Numbers) void {
+        self.open(tag)
+        self.seq(items)
+        self.close(tag)
+    }
+
+    fn run(&self, value String, kind String, variant String) void {
+        if value == "" return
+        self.write("<m:r>")
+        const props = runProps(kind, value, variant)
+        if props != "" {
+            self.write("<m:rPr>" + props + "</m:rPr>")
+        }
+        if self.Colors.Len() > 0 && !self.Html {
+            const color = self.Colors.At(self.Colors.Len() - 1)
+            self.write("<w:rPr><w:color w:val=\"" + color + "\"/></w:rPr>")
+        }
+        const escaped = Escape(value)
+        if self.Html {
+            self.write(escaped)
+        } else {
+            const spaces = text.StartsWith(value, " ") ||
+                text.EndsWith(value, " ")
+            var start = "<m:t>"
+            if spaces {
+                start = "<m:t xml:space=\"preserve\">"
+            }
+            self.write(start + escaped + "</m:t>")
+        }
+        self.write("</m:r>")
+    }
+}
+
+fn single(n i32) num.Numbers {
+    var list = num.NewNumbers()
+    list.Push(num.Real(n))
+    list
+}
+
+struct runStyle {
+    Scr String
+    Sty String
+}
+
+fn variantStyle(variant String) runStyle {
+    if variant == "normal" return runStyle { Scr = "" Sty = "p" }
+    if variant == "bold" return runStyle { Scr = "" Sty = "b" }
+    if variant == "italic" return runStyle { Scr = "" Sty = "i" }
+    if variant == "bold-italic" return runStyle { Scr = "" Sty = "bi" }
+    if variant == "double-struck" {
+        return runStyle { Scr = "double-struck" Sty = "p" }
+    }
+    scriptStyle(variant)
+}
+
+fn scriptStyle(variant String) runStyle {
+    if variant == "script" return runStyle { Scr = "script" Sty = "p" }
+    if variant == "bold-script" return runStyle { Scr = "script" Sty = "b" }
+    if variant == "fraktur" return runStyle { Scr = "fraktur" Sty = "p" }
+    if variant == "bold-fraktur" {
+        return runStyle { Scr = "fraktur" Sty = "b" }
+    }
+    sansStyle(variant)
+}
+
+fn sansStyle(variant String) runStyle {
+    if variant == "sans-serif" {
+        return runStyle { Scr = "sans-serif" Sty = "p" }
+    }
+    if variant == "bold-sans-serif" {
+        return runStyle { Scr = "sans-serif" Sty = "b" }
+    }
+    if variant == "sans-serif-italic" {
+        return runStyle { Scr = "sans-serif" Sty = "i" }
+    }
+    if variant == "sans-serif-bold-italic" {
+        return runStyle { Scr = "sans-serif" Sty = "bi" }
+    }
+    if variant == "monospace" {
+        return runStyle { Scr = "monospace" Sty = "p" }
+    }
+    runStyle { Scr = "" Sty = "?" }
+}
+
+fn styleOf(kind String, value String, variant String) runStyle {
+    var style = variantStyle(variant)
+    if style.Sty == "?" {
+        style.Sty = ""
+        if kind == "mi" && RuneCount(value) > 1 {
+            style.Sty = "p"
+        }
+    }
+    const numeric = kind == "mn" || kind == "mo"
+    if numeric && style.Sty == "p" && style.Scr == "" {
+        style.Sty = ""
+    }
+    style
+}
+
+fn runProps(kind String, value String, variant String) String {
+    if kind == "mtext" || kind == "ms" return "<m:nor/>"
+    const style = styleOf(kind, value, variant)
+    var props = ""
+    if style.Scr != "" {
+        props = props + "<m:scr m:val=\"" + style.Scr + "\"/>"
+    }
+    if style.Sty != "" {
+        props = props + "<m:sty m:val=\"" + style.Sty + "\"/>"
+    }
+    props
+}
+
+// Returns the space characters closest to a width in em.
+fn SpaceFor(em f64) String {
+    if em >= 0.95 {
+        var s = ""
+        var i = 0
+        while i < num.RoundInt(em) {
+            s = s + Uc(8195)
+            i += 1
+        }
+        return s
+    }
+    if em >= 0.45 return Uc(8194)
+    if em >= 0.27 return Uc(8197)
+    if em >= 0.2 return Uc(8287)
+    if em >= 0.14 return Uc(8201)
+    Uc(8202)
+}

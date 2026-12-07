@@ -1,0 +1,288 @@
+package singularity.equations
+
+import singularity.numeric as num
+import std.text
+import texts
+
+struct reader {
+    Source String
+    At u64
+    Size u64
+    Failed bool
+}
+
+fn isNameEnd(c u64) bool {
+    c == 32 || c == 9 || c == 10 || c == 13 || c == 47 || c == 62 ||
+        c == 61
+}
+
+fn isSpace(c u64) bool {
+    c == 32 || c == 9 || c == 10 || c == 13
+}
+
+fn decodeEntities(value String) Option<String> {
+    if !text.Contains(value, "&") return .Some(text.Copy(value))
+    var out = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var i u64 = 0
+    while i < size {
+        if byteOf(value, i) != 38 {
+            const r = texts.RuneAt(value, i)
+            writeCode(&out, r.Code)
+            i += step(r.Width)
+            continue
+        }
+        const semi = findFrom(value, ";", i)
+        if semi < 0 return .None
+        const stop = u64.From(semi) else {
+            return .None
+        }
+        const decoded = entityText(texts.Slice(value, i + 1, stop))
+        if decoded == "" return .None
+        write(&out, decoded)
+        i = stop + 1
+    }
+    .Some(finish(&out))
+}
+
+fn entityText(name String) String {
+    if name == "lt" return "<"
+    if name == "gt" return ">"
+    if name == "amp" return "&"
+    if name == "quot" return "\""
+    if name == "apos" return "'"
+    if text.StartsWith(name, "#x") || text.StartsWith(name, "#X") {
+        const digits = texts.Slice(name, 2, text.ByteLen(name))
+        const code = texts.ParseUnsigned(digits, 16, 32) else {
+            return ""
+        }
+        return Uc(code)
+    }
+    if text.StartsWith(name, "#") {
+        const digits = texts.Slice(name, 1, text.ByteLen(name))
+        const code = texts.ParseUnsigned(digits, 10, 32) else {
+            return ""
+        }
+        return Uc(code)
+    }
+    ""
+}
+
+fn skipPast(&r reader, mark String) void {
+    const found = findFrom(r.Source, mark, r.At)
+    if found < 0 {
+        r.Failed = true
+        r.At = r.Size
+        return
+    }
+    const at = u64.From(found) else {
+        r.Failed = true
+        return
+    }
+    r.At = at + text.ByteLen(mark)
+}
+
+fn readUntil(&r reader, mark String) String {
+    const start = r.At
+    const found = findFrom(r.Source, mark, r.At)
+    if found < 0 {
+        r.Failed = true
+        r.At = r.Size
+        return ""
+    }
+    const at = u64.From(found) else {
+        r.Failed = true
+        return ""
+    }
+    r.At = at + text.ByteLen(mark)
+    texts.Slice(r.Source, start, at)
+}
+
+fn readName(&r reader) String {
+    const start = r.At
+    while r.At < r.Size && !isNameEnd(byteOf(r.Source, r.At)) {
+        r.At += 1
+    }
+    texts.Slice(r.Source, start, r.At)
+}
+
+fn skipSpace(&r reader) void {
+    while r.At < r.Size && isSpace(byteOf(r.Source, r.At)) {
+        r.At += 1
+    }
+}
+
+fn peek(r reader) u64 {
+    if r.At >= r.Size return 0
+    byteOf(r.Source, r.At)
+}
+
+fn startsHere(r reader, mark String) bool {
+    const end = r.At + text.ByteLen(mark)
+    if end > r.Size return false
+    texts.Slice(r.Source, r.At, end) == mark
+}
+
+struct parseState {
+    Tree MathTree
+    Root i32
+    Stack num.Numbers
+}
+
+fn top(state parseState) i32 {
+    if state.Stack.Len() == 0 return -1
+    num.Int(state.Stack.Last())
+}
+
+fn addText(&state parseState, value String) void {
+    const node = top(state)
+    if node < 0 return
+    state.Tree.SetText(node, state.Tree.Text(node) + value)
+}
+
+fn readAttributes(&r reader, &state parseState, node i32) void {
+    while !r.Failed {
+        skipSpace(&r)
+        const c = peek(r)
+        if c == 62 || c == 47 || c == 0 return
+        const name = readName(&r)
+        skipSpace(&r)
+        if peek(r) != 61 || name == "" {
+            r.Failed = true
+            return
+        }
+        r.At += 1
+        skipSpace(&r)
+        const quote = peek(r)
+        if quote != 34 && quote != 39 {
+            r.Failed = true
+            return
+        }
+        r.At += 1
+        var mark = "\""
+        if quote == 39 {
+            mark = "'"
+        }
+        const raw = readUntil(&r, mark)
+        match decodeEntities(raw) {
+            Some(value): {
+                state.Tree.SetAttr(node, name, value)
+            }
+            None: {
+                r.Failed = true
+                return
+            }
+        }
+    }
+}
+
+fn openElement(&r reader, &state parseState) void {
+    r.At += 1
+    const name = readName(&r)
+    if name == "" {
+        r.Failed = true
+        return
+    }
+    const node = state.Tree.NewNode(name)
+    readAttributes(&r, &state, node)
+    if r.Failed return
+    const parent = top(state)
+    if parent >= 0 {
+        discard state.Tree.Append(parent, node)
+    } else {
+        if state.Root < 0 {
+            state.Root = node
+        }
+    }
+    if startsHere(r, "/>") {
+        r.At += 2
+        return
+    }
+    if peek(r) != 62 {
+        r.Failed = true
+        return
+    }
+    r.At += 1
+    state.Stack.Push(num.Real(node))
+}
+
+fn closeElement(&r reader, &state parseState) void {
+    r.At += 2
+    const name = texts.Trim(readUntil(&r, ">"))
+    const open = top(state)
+    if open < 0 || state.Tree.Name(open) != name {
+        r.Failed = true
+        return
+    }
+    state.Stack.Truncate(state.Stack.Len() - 1)
+}
+
+fn readMarkup(&r reader, &state parseState) void {
+    if startsHere(r, "<!--") {
+        skipPast(&r, "-->")
+        return
+    }
+    if startsHere(r, "<![CDATA[") {
+        r.At += 9
+        addText(&state, readUntil(&r, "]]>"))
+        return
+    }
+    if startsHere(r, "<?") {
+        skipPast(&r, "?>")
+        return
+    }
+    if startsHere(r, "<!") {
+        skipPast(&r, ">")
+        return
+    }
+    if startsHere(r, "</") {
+        closeElement(&r, &state)
+        return
+    }
+    openElement(&r, &state)
+}
+
+// Reads an XML text into a tree the way GLib's markup parser does: names
+// keep their prefixes, comments and instructions are skipped, CDATA is
+// text, text cut off by the end is dropped, and on an error the
+// elements read so far are kept. MathML named
+// entities are turned into characters first. The root is -1 when the
+// text held no element.
+fn Parse(xml String) MathTree {
+    const source = prepare(xml)
+    const size = text.ByteLen(source)
+    var r = reader {
+        Source = source
+        At = 0
+        Size = size
+        Failed = false
+    }
+    var state = parseState {
+        Tree = NewMathTree()
+        Root = -1
+        Stack = num.NewNumbers()
+    }
+    while r.At < r.Size && !r.Failed {
+        if peek(r) == 60 {
+            readMarkup(&r, &state)
+        } else {
+            const start = r.At
+            while r.At < r.Size && peek(r) != 60 {
+                r.At += 1
+            }
+            if r.At >= r.Size break
+            const raw = texts.Slice(r.Source, start, r.At)
+            match decodeEntities(raw) {
+                Some(value): {
+                    addText(&state, value)
+                }
+                None: {
+                    r.Failed = true
+                }
+            }
+        }
+    }
+    var tree = state.Tree.Clone()
+    tree.Root = state.Root
+    tree
+}

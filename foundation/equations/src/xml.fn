@@ -1,0 +1,162 @@
+package singularity.equations
+
+import std.text
+import texts
+
+// Returns the character of a code point as text.
+fn Uc(code u64) String {
+    texts.FromCode(code)
+}
+
+// Returns the character of a hexadecimal code point as text.
+fn Hex(code String) String {
+    const value = texts.ParseUnsigned(code, 16, 32) else {
+        return Uc(0)
+    }
+    Uc(value)
+}
+
+// Escapes a text for XML, dropping control characters other than tab,
+// carriage return and line feed.
+fn Escape(value String) String {
+    var out = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var at u64 = 0
+    while at < size {
+        const r = texts.RuneAt(value, at)
+        escapeRune(&out, r.Code)
+        at += step(r.Width)
+    }
+    finish(&out)
+}
+
+fn escapeRune(&out text.Builder, c u64) void {
+    const named = escapeName(c)
+    if named != "" {
+        write(&out, named)
+        return
+    }
+    if c < 32 && c != 10 && c != 9 && c != 13 return
+    writeCode(&out, c)
+}
+
+fn escapeName(c u64) String {
+    if c == 38 return "&amp;"
+    if c == 60 return "&lt;"
+    if c == 62 return "&gt;"
+    if c == 34 return "&quot;"
+    ""
+}
+
+// Returns the character a named entity stands for, or nothing.
+fn NamedEntity(name String) Option<String> {
+    const code = entityCode(name)
+    if code == "" return .None
+    .Some(Hex(code))
+}
+
+fn step(width u64) u64 {
+    if width == 0 return 1
+    width
+}
+
+fn signed(value u64) i64 {
+    const result = i64.From(value) else {
+        return 0
+    }
+    result
+}
+
+fn hasBom(s String) bool {
+    if text.ByteLen(s) < 3 return false
+    byteOf(s, 0) == 239 && byteOf(s, 1) == 187 && byteOf(s, 2) == 191
+}
+
+fn byteOf(value String, at u64) u64 {
+    texts.ByteAt(value, at)
+}
+
+fn findFrom(value String, part String, from u64) i64 {
+    const size = text.ByteLen(value)
+    if from > size return -1
+    const rest = texts.Slice(value, from, size)
+    match text.Find(rest, part) {
+        Some(at): {
+            const found = i64.From(at + from) else {
+                return -1
+            }
+            found
+        }
+        None: -1
+    }
+}
+
+fn dropDoctype(s String) String {
+    const doctype = findFrom(s, "<!DOCTYPE", 0)
+    if doctype < 0 return text.Copy(s)
+    const start = u64.From(doctype) else {
+        return text.Copy(s)
+    }
+    var end = findFrom(s, ">", start)
+    const bracket = findFrom(s, "[", start)
+    if bracket >= 0 && bracket < end {
+        const from = u64.From(bracket) else {
+            return text.Copy(s)
+        }
+        const close = findFrom(s, "]>", from)
+        if close > 0 {
+            end = close + 1
+        }
+    }
+    if end <= doctype return text.Copy(s)
+    const stop = u64.From(end + 1) else {
+        return text.Copy(s)
+    }
+    texts.Slice(s, 0, start) + texts.Slice(s, stop, text.ByteLen(s))
+}
+
+fn isBuiltinEntity(name String) bool {
+    name == "lt" || name == "gt" || name == "amp" || name == "quot" ||
+        name == "apos"
+}
+
+fn prepare(xml String) String {
+    var s = text.Copy(xml)
+    if hasBom(s) {
+        s = texts.Slice(s, 3, text.ByteLen(s))
+    }
+    s = dropDoctype(s)
+    if !text.Contains(s, "&") return s
+    var out = text.NewBuilder()
+    const size = text.ByteLen(s)
+    var i u64 = 0
+    while i < size {
+        if byteOf(s, i) != 38 {
+            const r = texts.RuneAt(s, i)
+            writeCode(&out, r.Code)
+            i += step(r.Width)
+            continue
+        }
+        const semi = findFrom(s, ";", i)
+        const far = semi >= 0 && semi - signed(i) > 40
+        if semi < 0 || far {
+            write(&out, "&amp;")
+            i += 1
+            continue
+        }
+        const stop = u64.From(semi) else {
+            return s
+        }
+        const ent = texts.Slice(s, i + 1, stop)
+        if isBuiltinEntity(ent) || text.StartsWith(ent, "#") {
+            write(&out, texts.Slice(s, i, stop + 1))
+        } else {
+            match NamedEntity(ent) {
+                Some(named): write(&out, Escape(named))
+                None: {}
+            }
+        }
+        i = stop + 1
+    }
+    finish(&out)
+}

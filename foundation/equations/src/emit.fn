@@ -1,0 +1,291 @@
+package singularity.equations
+
+import singularity.numeric as num
+import texts
+
+fn moIs(w ommlWriter, n i32, value String) bool {
+    w.local(n) == "mo" && w.token(n) == value
+}
+
+fn opensFence(w ommlWriter, first i32) bool {
+    if w.local(first) != "mo" return false
+    const form = w.attr(first, "form")
+    const fenced = w.attr(first, "fence") == "true" && form != "postfix" &&
+        form != "infix"
+    const opener = inSet(w.token(first), openerSet()) &&
+        w.attr(first, "stretchy") != "false"
+    fenced || opener
+}
+
+fn closesFence(w ommlWriter, n i32, last i32) bool {
+    if w.local(last) != "mo" || w.kids(n) <= 1 return false
+    const form = w.attr(last, "form")
+    const fenced = w.attr(last, "fence") == "true" && form != "prefix" &&
+        form != "infix"
+    const closer = inSet(w.token(last), closerSet()) &&
+        w.attr(last, "stretchy") != "false"
+    fenced || closer
+}
+
+fn fenceGroup(w ommlWriter, n i32) bool {
+    if w.local(n) != "mrow" || w.kids(n) < 1 return false
+    const count = w.kids(n)
+    const first = w.kid(n, 0)
+    const last = w.kid(n, count - 1)
+    const bars = moIs(w, first, "|") && w.attr(first, "stretchy") != "false" &&
+        count > 1 && moIs(w, last, "|")
+    if bars return true
+    const norm = Uc(8214)
+    if moIs(w, first, norm) && moIs(w, last, norm) && count > 1 return true
+    const openFence = opensFence(w, first)
+    const closeFence = closesFence(w, n, last)
+    if openFence && closeFence return true
+    if openFence && w.attr(first, "fence") == "true" && count > 1 return true
+    closeFence && w.attr(last, "fence") == "true" && count > 1
+}
+
+fn emitToken(&w ommlWriter, n i32) void {
+    const l = w.local(n)
+    var t = w.Tree.AllText(n)
+    if l != "mtext" && l != "ms" {
+        t = texts.Trim(t)
+    }
+    if l == "ms" {
+        t = "\"" + t + "\""
+    }
+    if l == "mo" && t == "-" {
+        t = Uc(8722)
+    }
+    w.run(t, l, w.attr(n, "mathvariant"))
+}
+
+fn emitFraction(&w ommlWriter, n i32) void {
+    if w.kids(n) < 2 return
+    w.open("f")
+    const lt = texts.Trim(w.attr(n, "linethickness"))
+    const nobar = lt == "0" || lt == "0px" || lt == "0em" || lt == "0pt"
+    if w.attr(n, "bevelled") == "true" {
+        w.write("<m:fPr><m:type m:val=\"skw\"/></m:fPr>")
+    } else {
+        if nobar {
+            w.write("<m:fPr><m:type m:val=\"noBar\"/></m:fPr>")
+        }
+    }
+    w.slot("num", w.kid(n, 0))
+    w.slot("den", w.kid(n, 1))
+    w.close("f")
+}
+
+fn emitRoot(&w ommlWriter, n i32) void {
+    if w.local(n) == "msqrt" {
+        w.open("rad")
+        w.write("<m:radPr><m:degHide m:val=\"1\"/></m:radPr><m:deg/>")
+        w.slotList("e", w.flat(n))
+        w.close("rad")
+        return
+    }
+    if w.kids(n) < 2 return
+    w.open("rad")
+    w.slot("deg", w.kid(n, 1))
+    w.slot("e", w.kid(n, 0))
+    w.close("rad")
+}
+
+fn emitColored(&w ommlWriter, n i32) void {
+    var color = w.attr(n, "mathcolor")
+    if color == "" {
+        color = w.attr(n, "color")
+    }
+    if color != "" {
+        w.Colors.Append(CssToHex(color))
+    }
+    if fenceGroup(w, n) {
+        delimited(&w, n)
+    } else {
+        w.seq(w.flat(n))
+    }
+    if color != "" {
+        w.Colors = w.Colors.WithoutAt(w.Colors.Len() - 1)
+    }
+}
+
+fn emitNode(&w ommlWriter, n i32) void {
+    const l = w.local(n)
+    const token = l == "mi" || l == "mn" || l == "mo" || l == "mtext" ||
+        l == "ms"
+    if token {
+        emitToken(&w, n)
+        return
+    }
+    if l == "mspace" {
+        const width = EmOf(w.attr(n, "width"))
+        if width > 0.0 {
+            w.run(SpaceFor(width), "mo", "")
+        }
+        return
+    }
+    if l == "mfrac" {
+        emitFraction(&w, n)
+        return
+    }
+    if l == "msqrt" || l == "mroot" {
+        emitRoot(&w, n)
+        return
+    }
+    emitLayout(&w, n, l)
+}
+
+fn emitLayout(&w ommlWriter, n i32, l String) void {
+    if l == "msub" || l == "msup" || l == "msubsup" {
+        scripts(&w, n)
+        return
+    }
+    if l == "munder" || l == "mover" || l == "munderover" {
+        underover(&w, n)
+        return
+    }
+    if l == "mtable" {
+        table(&w, n)
+        return
+    }
+    if l == "menclose" {
+        enclose(&w, n)
+        return
+    }
+    if l == "mphantom" {
+        w.open("phant")
+        w.write("<m:phantPr><m:show m:val=\"0\"/></m:phantPr>")
+        w.slotList("e", w.flat(n))
+        w.close("phant")
+        return
+    }
+    emitRest(&w, n, l)
+}
+
+fn emitRest(&w ommlWriter, n i32, l String) void {
+    if l == "mmultiscripts" {
+        multiscripts(&w, n)
+        return
+    }
+    if l == "mfenced" {
+        mfenced(&w, n)
+        return
+    }
+    if l == "mrow" || l == "mstyle" {
+        emitColored(&w, n)
+        return
+    }
+    if l == "merror" || l == "mpadded" || l == "math" {
+        w.seq(w.flat(n))
+        return
+    }
+    if l == "mglyph" {
+        w.run(w.attr(n, "alt"), "mtext", "")
+        return
+    }
+    if w.kids(n) > 0 {
+        w.seq(w.flat(n))
+        return
+    }
+    const body = texts.Trim(w.Tree.Text(n))
+    if body != "" {
+        w.run(body, "mtext", "")
+    }
+}
+
+fn scripts(&w ommlWriter, n i32) void {
+    if w.kids(n) < 2 return
+    const b = w.kid(n, 0)
+    const l = w.local(n)
+    if l == "msub" {
+        w.open("sSub")
+        w.slot("e", b)
+        w.slot("sub", w.kid(n, 1))
+        w.close("sSub")
+        return
+    }
+    if l == "msup" {
+        w.open("sSup")
+        w.slot("e", b)
+        w.slot("sup", w.kid(n, 1))
+        w.close("sSup")
+        return
+    }
+    w.open("sSubSup")
+    w.slot("e", b)
+    w.slot("sub", w.kid(n, 1))
+    w.slot("sup", w.kid(n, 2))
+    w.close("sSubSup")
+}
+
+struct limits {
+    Lower i32
+    Upper i32
+    UnderOver bool
+}
+
+fn naryLimits(w ommlWriter, head i32) limits {
+    const l = w.local(head)
+    const second = w.kid(head, 1)
+    if l == "msub" return limits { Lower = second Upper = -1 UnderOver = false }
+    if l == "msup" return limits { Lower = -1 Upper = second UnderOver = false }
+    const third = w.kid(head, 2)
+    if l == "msubsup" {
+        return limits { Lower = second Upper = third UnderOver = false }
+    }
+    if l == "munder" {
+        return limits { Lower = second Upper = -1 UnderOver = true }
+    }
+    if l == "mover" {
+        return limits { Lower = -1 Upper = second UnderOver = true }
+    }
+    limits { Lower = second Upper = third UnderOver = true }
+}
+
+fn writeNary(&w ommlWriter, head i32, body num.Numbers) void {
+    var op = head
+    var lim = limits { Lower = -1 Upper = -1 UnderOver = false }
+    if w.local(head) != "mo" {
+        op = w.unwrap(w.kid(head, 0))
+        lim = naryLimits(w, head)
+    } else {
+        lim.UnderOver = !IsIntegral(w.token(op))
+    }
+    w.open("nary")
+    w.open("naryPr")
+    w.prop("chr", w.token(op))
+    var location = "subSup"
+    if lim.UnderOver {
+        location = "undOvr"
+    }
+    w.prop("limLoc", location)
+    if lim.Lower < 0 {
+        w.prop("subHide", "1")
+    }
+    if lim.Upper < 0 {
+        w.prop("supHide", "1")
+    }
+    w.close("naryPr")
+    w.slot("sub", lim.Lower)
+    w.slot("sup", lim.Upper)
+    w.slotList("e", body)
+    w.close("nary")
+}
+
+fn writeFunc(&w ommlWriter, head i32, body num.Numbers) void {
+    w.open("func")
+    w.open("fName")
+    const l = w.local(head)
+    if l == "munder" || l == "mover" || l == "munderover" {
+        underover(&w, head)
+    } else {
+        if l == "msub" || l == "msup" || l == "msubsup" {
+            scripts(&w, head)
+        } else {
+            emitNode(&w, head)
+        }
+    }
+    w.close("fName")
+    w.slotList("e", body)
+    w.close("func")
+}

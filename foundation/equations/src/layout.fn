@@ -1,0 +1,606 @@
+package singularity.equations
+
+import singularity.numeric as num
+import std.format
+import std.text
+import texts
+
+fn singleMark(w ommlWriter, n i32) String {
+    if n < 0 return ""
+    const m = w.unwrap(n)
+    const l = w.local(m)
+    if l != "mo" && l != "mi" && l != "mtext" return ""
+    const t = w.token(m)
+    if RuneCount(t) != 1 return ""
+    t
+}
+
+fn isCombiningCode(c u64) bool {
+    (c >= 768 && c <= 879) || (c >= 8400 && c <= 8447)
+}
+
+fn overMark(&w ommlWriter, n i32, b i32, om String) bool {
+    if inSet(om, groupSet()) {
+        groupChr(&w, b, om, true)
+        return true
+    }
+    if inSet(om, barSet()) {
+        bar(&w, b, true)
+        return true
+    }
+    const comb = CombiningAccent(om)
+    const accent = w.attr(n, "accent") == "true" || comb != om ||
+        isCombiningCode(FirstCode(om))
+    if !accent return false
+    w.open("acc")
+    w.write("<m:accPr>")
+    w.prop("chr", comb)
+    w.write("</m:accPr>")
+    w.slot("e", b)
+    w.close("acc")
+    true
+}
+
+fn underMark(&w ommlWriter, n i32, b i32, um String) bool {
+    if inSet(um, groupSet()) {
+        groupChr(&w, b, um, false)
+        return true
+    }
+    if inSet(um, barSet()) {
+        bar(&w, b, false)
+        return true
+    }
+    if w.attr(n, "accentunder") == "true" {
+        groupChr(&w, b, um, false)
+        return true
+    }
+    false
+}
+
+fn underover(&w ommlWriter, n i32) void {
+    if w.kids(n) < 2 return
+    const b = w.kid(n, 0)
+    const l = w.local(n)
+    var under = w.kid(n, 1)
+    var over = w.kid(n, 2)
+    if l == "munder" {
+        over = -1
+    }
+    if l == "mover" {
+        over = under
+        under = -1
+    }
+    if marked(&w, n, b, under, over) return
+    limitsAround(&w, b, under, over)
+}
+
+fn marked(&w ommlWriter, n i32, b i32, under i32, over i32) bool {
+    const om = singleMark(w, over)
+    const um = singleMark(w, under)
+    if over >= 0 && under < 0 && om != "" {
+        return overMark(&w, n, b, om)
+    }
+    if under >= 0 && over < 0 && um != "" {
+        return underMark(&w, n, b, um)
+    }
+    false
+}
+
+fn limitsAround(&w ommlWriter, b i32, under i32, over i32) void {
+    if under >= 0 && over >= 0 {
+        w.open("limUpp")
+        w.open("e")
+        w.open("limLow")
+        w.slot("e", b)
+        w.slot("lim", under)
+        w.close("limLow")
+        w.close("e")
+        w.slot("lim", over)
+        w.close("limUpp")
+        return
+    }
+    if under >= 0 {
+        w.open("limLow")
+        w.slot("e", b)
+        w.slot("lim", under)
+        w.close("limLow")
+        return
+    }
+    w.open("limUpp")
+    w.slot("e", b)
+    w.slot("lim", over)
+    w.close("limUpp")
+}
+
+fn pick(flag bool, yes String, no String) String {
+    if flag return text.Copy(yes)
+    text.Copy(no)
+}
+
+fn groupChr(&w ommlWriter, body i32, chr String, top bool) void {
+    w.open("groupChr")
+    w.write("<m:groupChrPr>")
+    w.prop("chr", chr)
+    w.prop("pos", pick(top, "top", "bot"))
+    w.prop("vertJc", pick(top, "bot", "top"))
+    w.write("</m:groupChrPr>")
+    w.slot("e", body)
+    w.close("groupChr")
+}
+
+fn bar(&w ommlWriter, body i32, top bool) void {
+    w.open("bar")
+    w.write("<m:barPr>")
+    w.prop("pos", pick(top, "top", "bot"))
+    w.write("</m:barPr>")
+    w.slot("e", body)
+    w.close("bar")
+}
+
+fn hasOpen(w ommlWriter, first i32) bool {
+    if w.local(first) != "mo" return false
+    const t = w.token(first)
+    const notPostfix = w.attr(first, "form") != "postfix"
+    const fenced = w.attr(first, "fence") == "true" && notPostfix
+    const bars = (t == "|" || t == Uc(8214)) && notPostfix
+    fenced || inSet(t, openerSet()) || bars
+}
+
+fn hasClose(w ommlWriter, first i32, last i32) bool {
+    if w.local(last) != "mo" || last == first return false
+    const t = w.token(last)
+    const fenced = w.attr(last, "fence") == "true" &&
+        w.attr(last, "form") != "prefix"
+    fenced || inSet(t, closerSet()) || t == "|" || t == Uc(8214)
+}
+
+fn isSeparator(w ommlWriter, c i32) bool {
+    if w.local(c) != "mo" return false
+    const infixFence = w.attr(c, "fence") == "true" &&
+        w.attr(c, "form") == "infix"
+    w.attr(c, "separator") == "true" || infixFence
+}
+
+fn delimited(&w ommlWriter, n i32) void {
+    const count = w.kids(n)
+    const first = w.kid(n, 0)
+    const last = w.kid(n, count - 1)
+    const opened = hasOpen(w, first)
+    const closed = hasClose(w, first, last)
+    var beg = ""
+    var end = ""
+    var from = 0
+    var to = count
+    if opened {
+        beg = w.token(first)
+        from = 1
+    }
+    if closed {
+        end = w.token(last)
+        to = count - 1
+    }
+    var parts = num.NewNumbers()
+    var bounds = num.NewNumbers()
+    var sep = ""
+    bounds.Push(0.0)
+    var i = from
+    while i < to {
+        const c = w.kid(n, i)
+        i += 1
+        if isSeparator(w, c) {
+            if sep == "" {
+                sep = w.token(c)
+            }
+            bounds.Push(num.Real(parts.Len()))
+            continue
+        }
+        const plain = w.local(c) == "mrow" && !fenceGroup(w, c) &&
+            w.attr(c, "mathcolor") == ""
+        if plain {
+            parts.Append(w.flat(c))
+        } else {
+            parts.Push(num.Real(c))
+        }
+    }
+    bounds.Push(num.Real(parts.Len()))
+    writeDelimited(&w, parts, bounds, beg, end, sep)
+}
+
+fn partOf(parts num.Numbers, bounds num.Numbers, k i32) num.Numbers {
+    var list = num.NewNumbers()
+    list.AppendRange(parts, num.Int(bounds.At(k)), num.Int(bounds.At(k + 1)))
+    list
+}
+
+fn writeDelimited(
+    &w ommlWriter,
+    parts num.Numbers,
+    bounds num.Numbers,
+    beg String,
+    end String,
+    sep String
+) void {
+    const groups = bounds.Len() - 1
+    const lone = groups == 1 && parts.Len() == 1
+    const table = lone && w.local(num.Int(parts.At(0))) == "mtable"
+    if beg == "{" && end == "" && table {
+        w.open("d")
+        w.write("<m:dPr>")
+        w.prop("begChr", "{")
+        w.prop("endChr", "")
+        w.write("</m:dPr>")
+        w.open("e")
+        eqArray(&w, num.Int(parts.At(0)), true)
+        w.close("e")
+        w.close("d")
+        return
+    }
+    w.open("d")
+    const sepShown = sep != "" && sep != "|"
+    if beg != "(" || end != ")" || sepShown {
+        w.write("<m:dPr>")
+        if beg != "(" {
+            w.prop("begChr", beg)
+        }
+        if sepShown {
+            w.prop("sepChr", sep)
+        }
+        if end != ")" {
+            w.prop("endChr", end)
+        }
+        w.write("</m:dPr>")
+    }
+    var k = 0
+    while k < groups {
+        w.slotList("e", partOf(parts, bounds, k))
+        k += 1
+    }
+    w.close("d")
+}
+
+fn attrOr(w ommlWriter, n i32, name String, fallback String) String {
+    match w.Tree.GetAttr(n, name) {
+        Some(value): value
+        None: text.Copy(fallback)
+    }
+}
+
+fn mfenced(&w ommlWriter, n i32) void {
+    const beg = attrOr(w, n, "open", "(")
+    const end = attrOr(w, n, "close", ")")
+    const seps = texts.Replace(attrOr(w, n, "separators", ","), " ", "")
+    w.open("d")
+    w.write("<m:dPr>")
+    w.prop("begChr", beg)
+    if seps != "" {
+        w.prop("sepChr", Uc(FirstCode(seps)))
+    }
+    w.prop("endChr", end)
+    w.write("</m:dPr>")
+    var c = w.Tree.First(n)
+    while c >= 0 {
+        w.slot("e", c)
+        c = w.Tree.Next(c)
+    }
+    w.close("d")
+}
+
+fn columnAligns(w ommlWriter, t i32) texts.List {
+    const ca = texts.Trim(w.attr(t, "columnalign"))
+    if ca == "" return texts.NewList()
+    texts.Split(ca, 32)
+}
+
+fn alignedTable(w ommlWriter, t i32) bool {
+    const aligns = columnAligns(w, t)
+    if aligns.Len() < 2 return false
+    var i = 0
+    while i < aligns.Len() {
+        if aligns.At(i) != pick(i % 2 == 0, "right", "left") return false
+        i += 1
+    }
+    true
+}
+
+fn cellCount(w ommlWriter, r i32) i32 {
+    var c = 0
+    var d = w.Tree.First(r)
+    while d >= 0 {
+        if w.local(d) == "mtd" {
+            c += 1
+        }
+        d = w.Tree.Next(d)
+    }
+    if w.local(r) == "mlabeledtr" {
+        c -= 1
+    }
+    c
+}
+
+fn columnCount(w ommlWriter, t i32) i32 {
+    var cols = 0
+    var r = w.Tree.First(t)
+    while r >= 0 {
+        cols = num.MaxInt(cols, cellCount(w, r))
+        r = w.Tree.Next(r)
+    }
+    cols
+}
+
+fn gatherTable(w ommlWriter, t i32) bool {
+    var labeled = false
+    var r = w.Tree.First(t)
+    while r >= 0 {
+        if w.local(r) == "mlabeledtr" {
+            labeled = true
+        }
+        r = w.Tree.Next(r)
+    }
+    const cols = columnCount(w, t)
+    cols <= 1 && (w.attr(t, "displaystyle") == "true" || labeled)
+}
+
+fn alignAt(aligns texts.List, k i32) String {
+    if k < aligns.Len() return aligns.At(k)
+    if aligns.Len() > 0 return aligns.At(aligns.Len() - 1)
+    "center"
+}
+
+fn spacingTwips(value String) String {
+    const first = texts.Split(value, 32).At(0)
+    format.I32(num.RoundInt(EmOf(first) * 220.0))
+}
+
+fn tableProps(&w ommlWriter, t i32, cols i32) void {
+    const aligns = columnAligns(w, t)
+    w.write("<m:mPr>")
+    const rs = texts.Trim(w.attr(t, "rowspacing"))
+    const cs = texts.Trim(w.attr(t, "columnspacing"))
+    if rs != "" {
+        w.prop("rSpRule", "3")
+    }
+    if cs != "" {
+        w.prop("cGpRule", "3")
+    }
+    if rs != "" {
+        w.prop("rSp", spacingTwips(rs))
+    }
+    if cs != "" {
+        w.prop("cGp", spacingTwips(cs))
+    }
+    w.write("<m:mcs>")
+    var ci = 0
+    while ci < cols {
+        const jc = alignAt(aligns, ci)
+        var count = 1
+        while ci + count < cols && alignAt(aligns, ci + count) == jc {
+            count += 1
+        }
+        w.write("<m:mc><m:mcPr>")
+        w.prop("count", format.I32(count))
+        w.prop("mcJc", pick(jc == "left" || jc == "right", jc, "center"))
+        w.write("</m:mcPr></m:mc>")
+        ci += count
+    }
+    w.write("</m:mcs></m:mPr>")
+}
+
+fn table(&w ommlWriter, t i32) void {
+    if alignedTable(w, t) || gatherTable(w, t) {
+        eqArray(&w, t, false)
+        return
+    }
+    const cols = num.MaxInt(1, columnCount(w, t))
+    w.open("m")
+    tableProps(&w, t, cols)
+    var r = w.Tree.First(t)
+    while r >= 0 {
+        const l = w.local(r)
+        if l == "mtr" || l == "mlabeledtr" {
+            tableRow(&w, r, cols)
+        }
+        r = w.Tree.Next(r)
+    }
+    w.close("m")
+}
+
+fn tableRow(&w ommlWriter, r i32, cols i32) void {
+    w.open("mr")
+    var written = 0
+    var skip = w.local(r) == "mlabeledtr"
+    var d = w.Tree.First(r)
+    while d >= 0 {
+        if w.local(d) == "mtd" {
+            if skip {
+                skip = false
+            } else {
+                w.slotList("e", w.flat(d))
+                written += 1
+            }
+        }
+        d = w.Tree.Next(d)
+    }
+    while written < cols {
+        w.write("<m:e/>")
+        written += 1
+    }
+    w.close("mr")
+}
+
+fn eqArray(&w ommlWriter, t i32, cases bool) void {
+    w.open("eqArr")
+    const amp = alignedTable(w, t) || cases
+    var r = w.Tree.First(t)
+    while r >= 0 {
+        const l = w.local(r)
+        if l == "mtr" || l == "mlabeledtr" {
+            eqRow(&w, r, amp)
+        }
+        r = w.Tree.Next(r)
+    }
+    w.close("eqArr")
+}
+
+fn eqRow(&w ommlWriter, r i32, amp bool) void {
+    w.open("e")
+    var firstCell = true
+    var labeled = w.local(r) == "mlabeledtr"
+    var label = ""
+    var d = w.Tree.First(r)
+    while d >= 0 {
+        if w.local(d) == "mtd" && labeled {
+            label = texts.Trim(w.Tree.AllText(d))
+            labeled = false
+        } else {
+            if w.local(d) == "mtd" {
+                eqCell(&w, d, firstCell, amp)
+                firstCell = false
+            }
+        }
+        d = w.Tree.Next(d)
+    }
+    eqLabel(&w, label)
+    w.close("e")
+}
+
+fn eqCell(&w ommlWriter, d i32, firstCell bool, amp bool) void {
+    if !firstCell && amp {
+        w.run("&", "mo", "")
+    }
+    w.seq(w.flat(d))
+}
+
+fn eqLabel(&w ommlWriter, label String) void {
+    if label != "" {
+        w.run("#", "mo", "")
+        var shown = text.Copy(label)
+        if !text.StartsWith(shown, "(") {
+            shown = "(" + shown + ")"
+        }
+        w.run(shown, "mtext", "")
+    }
+}
+
+fn hasNote(notes String, name String) bool {
+    text.Contains(" " + notes + " ", " " + name + " ")
+}
+
+fn enclose(&w ommlWriter, n i32) void {
+    var notes = texts.Trim(w.attr(n, "notation"))
+    if notes == "" {
+        notes = "longdiv"
+    }
+    const all = hasNote(notes, "box") || hasNote(notes, "roundedbox") ||
+        hasNote(notes, "circle")
+    const top = all || hasNote(notes, "top") || hasNote(notes, "longdiv") ||
+        hasNote(notes, "actuarial")
+    const bottom = all || hasNote(notes, "bottom") || hasNote(notes, "madruwb")
+    const left = all || hasNote(notes, "left") || hasNote(notes, "longdiv")
+    const right = all || hasNote(notes, "right") ||
+        hasNote(notes, "actuarial") || hasNote(notes, "madruwb")
+    w.open("borderBox")
+    var p = ""
+    p = p + pick(!top, "<m:hideTop m:val=\"1\"/>", "")
+    p = p + pick(!bottom, "<m:hideBot m:val=\"1\"/>", "")
+    p = p + pick(!left, "<m:hideLeft m:val=\"1\"/>", "")
+    p = p + pick(!right, "<m:hideRight m:val=\"1\"/>", "")
+    p = p + strikes(notes)
+    if p != "" {
+        w.write("<m:borderBoxPr>" + p + "</m:borderBoxPr>")
+    }
+    w.slotList("e", w.flat(n))
+    w.close("borderBox")
+}
+
+fn strikes(notes String) String {
+    var p = ""
+    if hasNote(notes, "horizontalstrike") {
+        p = p + "<m:strikeH m:val=\"1\"/>"
+    }
+    if hasNote(notes, "verticalstrike") {
+        p = p + "<m:strikeV m:val=\"1\"/>"
+    }
+    if hasNote(notes, "updiagonalstrike") {
+        p = p + "<m:strikeBLTR m:val=\"1\"/>"
+    }
+    if hasNote(notes, "downdiagonalstrike") {
+        p = p + "<m:strikeTLBR m:val=\"1\"/>"
+    }
+    p
+}
+
+fn noneOr(w ommlWriter, n i32) i32 {
+    if w.local(n) == "none" return -1
+    n
+}
+
+fn multiscripts(&w ommlWriter, n i32) void {
+    if w.kids(n) == 0 return
+    const b = w.kid(n, 0)
+    var post = num.NewNumbers()
+    var pre = num.NewNumbers()
+    var inPre = false
+    var c = w.Tree.Next(b)
+    while c >= 0 {
+        if w.local(c) == "mprescripts" {
+            inPre = true
+        } else {
+            if inPre {
+                pre.Push(num.Real(c))
+            } else {
+                post.Push(num.Real(c))
+            }
+        }
+        c = w.Tree.Next(c)
+    }
+    var hasPost = false
+    if post.Len() >= 2 {
+        hasPost = w.local(w.node(post, 0)) != "none" ||
+            w.local(w.node(post, 1)) != "none"
+    }
+    if pre.Len() >= 2 {
+        w.open("sPre")
+        w.slot("sub", noneOr(w, w.node(pre, 0)))
+        w.slot("sup", noneOr(w, w.node(pre, 1)))
+        w.open("e")
+        baseScripts(&w, b, post, hasPost)
+        w.close("e")
+        w.close("sPre")
+        return
+    }
+    baseScripts(&w, b, post, hasPost)
+}
+
+fn baseScripts(&w ommlWriter, b i32, post num.Numbers, hasPost bool) void {
+    if hasPost {
+        const sub = num.Int(post.At(0))
+        const sup = num.Int(post.At(1))
+        postScripts(&w, b, sub, sup)
+        return
+    }
+    w.seq(single(b))
+}
+
+fn postScripts(&w ommlWriter, b i32, sub i32, sup i32) void {
+    const hasSub = w.local(sub) != "none"
+    const hasSup = w.local(sup) != "none"
+    if hasSub && hasSup {
+        w.open("sSubSup")
+        w.slot("e", b)
+        w.slot("sub", sub)
+        w.slot("sup", sup)
+        w.close("sSubSup")
+        return
+    }
+    if hasSub {
+        w.open("sSub")
+        w.slot("e", b)
+        w.slot("sub", sub)
+        w.close("sSub")
+        return
+    }
+    w.open("sSup")
+    w.slot("e", b)
+    w.slot("sup", sup)
+    w.close("sSup")
+}

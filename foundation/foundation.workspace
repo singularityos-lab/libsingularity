@@ -7,3 +7,4 @@ member numeric singularity.numeric library
 member vector singularity.vector library
 member imaging singularity.imaging library
 member keychain singularity.keychain library
+member equations singularity.equations library

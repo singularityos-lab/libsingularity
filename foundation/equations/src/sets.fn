@@ -1,0 +1,289 @@
+package singularity.equations
+
+import singularity.numeric as num
+import std.text
+import texts
+
+// The OMML name space.
+fn OmmlNamespace() String {
+    "http://schemas.openxmlformats.org/officeDocument/2006/math"
+}
+
+// The OMML name space Word uses inside HTML.
+fn OmmlHtmlNamespace() String {
+    "http://schemas.microsoft.com/office/2004/12/omml"
+}
+
+// The WordprocessingML name space.
+fn WordNamespace() String {
+    "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+}
+
+// The MathML name space.
+fn MathmlNamespace() String {
+    "http://www.w3.org/1998/Math/MathML"
+}
+
+// How a display equation lines up in its paragraph.
+enum Justification {
+    // Centres the group and lines the equations up inside it.
+    CenterGroup
+    // Centres each equation.
+    Center
+    // Puts each equation at the left.
+    Left
+    // Puts each equation at the right.
+    Right
+}
+
+// Returns the OMML value of a justification.
+fn JustificationToOmml(jc Justification) String {
+    match jc {
+        Center: "center"
+        Left: "left"
+        Right: "right"
+        CenterGroup: "centerGroup"
+    }
+}
+
+// Returns the MathML value of a justification.
+fn JustificationToMathml(jc Justification) String {
+    match jc {
+        Center: "center"
+        Left: "left"
+        Right: "right"
+        CenterGroup: "center-group"
+    }
+}
+
+// Reads a justification from OMML or MathML; unknown values centre the
+// group.
+fn ParseJustification(value String) Justification {
+    if value == "center" return .Center
+    if value == "left" return .Left
+    if value == "right" return .Right
+    .CenterGroup
+}
+
+fn narySet() String {
+    "2211 220f 2210 22c2 22c3 22c0 22c1 2a00 2a01 2a02 2a04 2a06 " +
+        integralSet()
+}
+
+fn integralSet() String {
+    "222b 222c 222d 2a0c 222e 222f 2230 2231 2232 2233"
+}
+
+fn relationSet() String {
+    "003d 003c 003e 2264 2265 2260 2248 2261 2245 2243 223c 221d 226a " +
+        "226b 2208 2209 2282 2283 2286 2287 2192 2190 2194 21d2 21d0 21d4 " +
+        "27f6 27f5 27f9 27f8 27fa 21a6 2254 225c 2250 227a 227b 2aaf 2ab0 " +
+        "22a5 2225 2223 22a2 22a8 2a7d 2a7e 2272 2273 2262 2270 2271 226e " +
+        "226f 2284 2285 2288 2289"
+}
+
+fn additiveSet() String {
+    "002b 002d 2212 00b1 2213"
+}
+
+fn openerSet() String {
+    "0028 005b 007b 27e8 230a 2308 27e6 27ee 2329"
+}
+
+fn closerSet() String {
+    "0029 005d 007d 27e9 230b 2309 27e7 27ef 232a"
+}
+
+fn accentPairs() texts.List {
+    texts.Fields(
+        "005e 0302 02c6 0302 007e 0303 02dc 0303 00af 0304 02c9 0304 " +
+        "02d8 0306 02d9 0307 00a8 0308 02c7 030c 00b4 0301 0060 0300 " +
+        "02da 030a 2192 20d7 2190 20d6 2194 20e1 20db 20db 20dc 20dc"
+    )
+}
+
+fn groupSet() String {
+    "23de 23df 23dc 23dd 23b4 23b5 23e0 23e1"
+}
+
+fn barSet() String {
+    "203e 00af 005f 0332 0305 2015"
+}
+
+fn knownFunctions() String {
+    " sin cos tan cot sec csc arcsin arccos arctan arccot arcsec arccsc " +
+        "sinh cosh tanh coth sech csch arsinh arcosh artanh arcsinh " +
+        "arccosh arctanh log ln lg exp det dim ker hom deg arg gcd lcm max " +
+        "min sup inf lim liminf limsup Pr sgn tr rank mod def "
+}
+
+// Counts the characters of a text.
+fn RuneCount(value String) i32 {
+    const size = text.ByteLen(value)
+    var at u64 = 0
+    var n = 0
+    while at < size {
+        const width = texts.RuneAt(value, at).Width
+        at += step(width)
+        n += 1
+    }
+    n
+}
+
+// Returns the code point of the first character, or 0 for an empty
+// text.
+fn FirstCode(value String) u64 {
+    if text.ByteLen(value) == 0 return 0
+    texts.RuneAt(value, 0).Code
+}
+
+fn hex4(code u64) String {
+    var digits = texts.FormatUnsigned(code, 16)
+    while text.ByteLen(digits) < 4 {
+        digits = "0" + digits
+    }
+    digits
+}
+
+fn inSet(ch String, table String) bool {
+    if RuneCount(ch) != 1 return false
+    const code = FirstCode(ch)
+    text.Contains(" " + table + " ", " " + hex4(code) + " ")
+}
+
+// Reports whether a character is an n-ary operator such as a sum.
+fn IsNary(ch String) bool {
+    inSet(texts.Trim(ch), narySet())
+}
+
+// Reports whether a character is an integral sign.
+fn IsIntegral(ch String) bool {
+    inSet(texts.Trim(ch), integralSet())
+}
+
+// Reports whether a character is a relation such as equals.
+fn IsRelation(ch String) bool {
+    inSet(texts.Trim(ch), relationSet())
+}
+
+// Returns the combining form of an accent mark, or the mark itself.
+fn CombiningAccent(mark String) String {
+    const m = texts.Trim(mark)
+    const pairs = accentPairs()
+    var i = 0
+    while i + 1 < pairs.Len() {
+        if m == Hex(pairs.At(i)) || m == Hex(pairs.At(i + 1)) {
+            return Hex(pairs.At(i + 1))
+        }
+        i += 2
+    }
+    m
+}
+
+// Returns the spacing form of a combining accent, or the mark itself.
+fn SpacingAccent(mark String) String {
+    const m = texts.Trim(mark)
+    const pairs = accentPairs()
+    var i = 0
+    while i + 1 < pairs.Len() {
+        if m == Hex(pairs.At(i + 1)) return Hex(pairs.At(i))
+        i += 2
+    }
+    m
+}
+
+fn isHexDigit(c u64) bool {
+    (c >= 48 && c <= 57) || (c >= 65 && c <= 70) || (c >= 97 && c <= 102)
+}
+
+fn allHex(value String) bool {
+    const size = text.ByteLen(value)
+    if size == 0 return false
+    var i u64 = 0
+    while i < size {
+        if !isHexDigit(byteOf(value, i)) return false
+        i += 1
+    }
+    true
+}
+
+fn upperAscii(value String) String {
+    var out = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var i u64 = 0
+    while i < size {
+        var c = byteOf(value, i)
+        if c >= 97 && c <= 122 {
+            c = c - 32
+        }
+        writeCode(&out, c)
+        i += 1
+    }
+    finish(&out)
+}
+
+fn namedColor(name String) String {
+    const table = ";red=D62828;blue=1C5FD6;green=1F8A3A;orange=E8740C;" +
+        "purple=7B3FB5;gray=808080;grey=808080;cyan=00A6C0;" +
+        "magenta=C42A9C;yellow=D4A800;brown=8A5A2B;black=000000;" +
+        "white=FFFFFF;"
+    const key = ";" + name + "="
+    const found = findFrom(table, key, 0)
+    if found < 0 return "000000"
+    const start = u64.From(found) else {
+        return "000000"
+    }
+    const from = start + text.ByteLen(key)
+    texts.Slice(table, from, from + 6)
+}
+
+// Turns a CSS colour, hexadecimal or one of a few names, into six
+// upper case hexadecimal digits; anything else is black.
+fn CssToHex(value String) String {
+    var s = texts.Trim(value)
+    if text.StartsWith(s, "#") {
+        s = texts.Slice(s, 1, text.ByteLen(s))
+    }
+    const hexdigits = allHex(s)
+    if hexdigits && text.ByteLen(s) == 3 {
+        const r = texts.Slice(s, 0, 1)
+        const g = texts.Slice(s, 1, 2)
+        const b = texts.Slice(s, 2, 3)
+        s = r + r + g + g + b + b
+    }
+    if hexdigits && text.ByteLen(s) == 6 return upperAscii(s)
+    namedColor(texts.Lower(s))
+}
+
+// Returns the width of a MathML length in em; unknown units count as em.
+fn EmOf(value String) f64 {
+    const s = texts.Trim(value)
+    if s == "" return 0.0
+    const named = namedSpace(s)
+    if named > 0.0 return named
+    const n = leadingNumber(s)
+    if text.EndsWith(s, "em") return n
+    if text.EndsWith(s, "ex") return n * 0.43
+    if text.EndsWith(s, "pt") return n / 10.0
+    if text.EndsWith(s, "px") return n / 13.0
+    if text.EndsWith(s, "mu") return n / 18.0
+    n
+}
+
+fn leadingNumber(s String) f64 {
+    match num.ParseReal(s) {
+        Some(value): value
+        None: 0.0
+    }
+}
+
+fn namedSpace(s String) f64 {
+    if s == "veryverythinmathspace" return 1.0 / 18.0
+    if s == "verythinmathspace" return 2.0 / 18.0
+    if s == "thinmathspace" return 3.0 / 18.0
+    if s == "mediummathspace" return 4.0 / 18.0
+    if s == "thickmathspace" return 5.0 / 18.0
+    if s == "verythickmathspace" return 6.0 / 18.0
+    if s == "veryverythickmathspace" return 7.0 / 18.0
+    0.0
+}

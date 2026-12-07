@@ -1,0 +1,46 @@
+package singularity.equations
+
+import std.text
+import texts
+
+fn entityTable() String {
+    ";" +
+        "nbsp=00a0;NonBreakingSpace=00a0;InvisibleTimes=2062;it=2062;" +
+        "ApplyFunction=2061;af=2061;InvisibleComma=2063;ic=2063;" +
+        "ThinSpace=2009;thinsp=2009;MediumSpace=205f;ThickSpace=2005;" +
+        "VeryThinSpace=200a;hairsp=200a;minus=2212;times=00d7;" +
+        "div=00f7;divide=00f7;plusmn=00b1;pm=00b1;PlusMinus=00b1;" +
+        "le=2264;leq=2264;ge=2265;geq=2265;ne=2260;infin=221e;" +
+        "int=222b;Integral=222b;sum=2211;Sum=2211;prod=220f;" +
+        "Product=220f;rarr=2192;rightarrow=2192;RightArrow=2192;" +
+        "larr=2190;leftarrow=2190;LeftArrow=2190;rArr=21d2;" +
+        "Rightarrow=21d2;Implies=21d2;hArr=21d4;iff=21d4;sdot=22c5;" +
+        "cdot=22c5;middot=00b7;centerdot=00b7;prime=2032;Prime=2033;" +
+        "part=2202;PartialD=2202;nabla=2207;Del=2207;isin=2208;" +
+        "Element=2208;notin=2209;sub=2282;subset=2282;sube=2286;" +
+        "cup=222a;cap=2229;forall=2200;ForAll=2200;exist=2203;" +
+        "Exists=2203;empty=2205;emptyset=2205;asymp=2248;approx=2248;" +
+        "equiv=2261;Congruent=2261;radic=221a;Sqrt=221a;hellip=2026;" +
+        "mldr=2026;ctdot=22ef;cdots=22ef;vellip=22ee;dtdot=22f1;" +
+        "lang=27e8;langle=27e8;LeftAngleBracket=27e8;rang=27e9;" +
+        "rangle=27e9;RightAngleBracket=27e9;lceil=2308;rceil=2309;" +
+        "lfloor=230a;rfloor=230b;Vert=2016;DoubleVerticalBar=2016;" +
+        "verbar=007c;vert=007c;VerticalBar=007c;OverBar=203e;" +
+        "UnderBar=005f;OverBrace=23de;UnderBrace=23df;Hat=005e;" +
+        "tilde=007e;Tilde=007e;alpha=03b1;beta=03b2;gamma=03b3;" +
+        "delta=03b4;epsi=03b5;epsilon=03b5;theta=03b8;lambda=03bb;" +
+        "mu=03bc;pi=03c0;sigma=03c3;phi=03c6;omega=03c9;Delta=0394;" +
+        "Sigma=03a3;Omega=03a9;"
+}
+
+fn entityCode(name String) String {
+    const table = entityTable()
+    const key = ";" + name + "="
+    const found = findFrom(table, key, 0)
+    if found < 0 return ""
+    const start = u64.From(found) else {
+        return ""
+    }
+    const from = start + text.ByteLen(key)
+    texts.Slice(table, from, from + 4)
+}

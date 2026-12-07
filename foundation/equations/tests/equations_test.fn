@@ -1,0 +1,136 @@
+package singularity.equations
+
+import sit.glib as glib
+import std.text
+
+test "xml parses entities and children" {
+    const t = Parse(
+        "<math><mi>x</mi><mo>&InvisibleTimes;</mo><mo>&lt;</mo>" +
+        "<mtext>a&amp;b</mtext></math>"
+    )
+    const root = t.Root
+    expect(root >= 0)
+    expect(t.ChildCount(root) == 4)
+    expect(t.Text(t.ChildAt(root, 1)) == Uc(8290))
+    expect(t.Text(t.ChildAt(root, 2)) == "<")
+    expect(t.Text(t.ChildAt(root, 3)) == "a&b")
+    const want = "<math><mi>x</mi><mo>" + Uc(8290) +
+        "</mo><mo>&lt;</mo><mtext>a&amp;b</mtext></math>"
+    expect(t.ToXml(root, false) == want)
+}
+
+test "xml keeps prefixes and attributes" {
+    const t = Parse(
+        "<m:oMath xmlns:m=\"x\"><m:r><m:t>a</m:t></m:r></m:oMath>"
+    )
+    expect(t.Local(t.Root) == "oMath")
+    expect(t.Prefix(t.Root) == "m")
+    expect(t.Attr(t.Root, "xmlns:m") == "x")
+    const r = t.Child(t.Root, "r")
+    expect(t.AllText(r) == "a")
+    expect(t.Find(t.Root, "t") >= 0)
+}
+
+test "xml drops a doctype and keeps cdata as text" {
+    const t = Parse(
+        "<!DOCTYPE math [<!ENTITY x \"y\">]><math><![CDATA[a<b]]></math>"
+    )
+    expect(t.Text(t.Root) == "a<b")
+}
+
+test "xml writes pretty output" {
+    const t = Parse("<a k=\"1\"><b/></a>")
+    expect(t.ToXml(t.Root, true) == "<a k=\"1\">\n  <b/>\n</a>\n")
+}
+
+fn mathml(body String) String {
+    "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\">" +
+        body + "</math>"
+}
+
+test "mathml becomes office math" {
+    const frac = OmmlFromMathml(
+        mathml("<mfrac><mi>a</mi><mi>b</mi></mfrac>"),
+        true,
+        .CenterGroup,
+        false
+    )
+    expect(text.StartsWith(frac, "<m:oMathPara"))
+    expect(text.Contains(frac, "<m:jc m:val=\"centerGroup\"/>"))
+    expect(
+        text.Contains(
+            frac,
+            "<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r>" +
+            "<m:t>b</m:t></m:r></m:den></m:f>"
+        )
+    )
+    const fn1 = OmmlFromMathml(
+        mathml("<mi>sin</mi><mo>" + Uc(8289) + "</mo><mi>x</mi>"),
+        false,
+        .CenterGroup,
+        false
+    )
+    expect(
+        text.Contains(
+            fn1,
+            "<m:func><m:fName><m:r><m:rPr><m:sty m:val=\"p\"/></m:rPr>" +
+            "<m:t>sin</m:t></m:r></m:fName><m:e><m:r><m:t>x</m:t>" +
+            "</m:r></m:e></m:func>"
+        )
+    )
+    const colored = OmmlFromMathml(
+        mathml("<mstyle mathcolor=\"#ff0000\"><mi>x</mi></mstyle>"),
+        false,
+        .CenterGroup,
+        false
+    )
+    expect(text.Contains(colored, "<w:color w:val=\"FF0000\"/>"))
+}
+
+test "office math becomes mathml" {
+    const c = MathmlFromOmml(
+        "<m:oMathPara><m:oMathParaPr><m:jc m:val=\"left\"/></m:oMathParaPr>" +
+        "<m:oMath><m:f><m:fPr><m:type m:val=\"noBar\"/></m:fPr><m:num>" +
+        "<m:r><m:t>n</m:t></m:r></m:num><m:den><m:r><m:t>k</m:t></m:r>" +
+        "</m:den></m:f></m:oMath></m:oMathPara>"
+    )
+    expect(c.Display)
+    expect(JustificationToOmml(c.Justification) == "left")
+    expect(
+        text.Contains(
+            c.Mathml,
+            "<mfrac linethickness=\"0\"><mi>n</mi><mi>k</mi></mfrac>"
+        )
+    )
+    const run = MathmlFromOmml(
+        "<m:oMath><m:r><m:t>12.5x</m:t></m:r></m:oMath>"
+    )
+    expect(!run.Display)
+    expect(text.Contains(run.Mathml, "<mn>12.5</mn><mi>x</mi>"))
+}
+
+test "autocorrect decodes and keeps user changes" {
+    expect(DecodeAutoCorrect("{2192}x{zz}") == Uc(8594) + "x{zz}")
+    const path = glib.Getenv("TMPDIR") + "/eq-test/autocorrect.json"
+    var list = NewAutoCorrect(path)
+    match list.Lookup("\\alpha") {
+        Some(value): expect(value == Uc(945))
+        None: expect(false)
+    }
+    expect(list.IsDefault("\\alpha"))
+    expect(list.SetEntry("\\foo", "F"))
+    expect(list.RemoveEntry("\\beta"))
+    expect(list.AddFunction("sn"))
+    expect(list.IsCustom("\\foo"))
+    const keys = list.OperatorKeys()
+    expect(keys.At(0) == "<->" || keys.At(0) == "...")
+    match list.Save() {
+        Ok: {}
+        Err(error): expect(error == "")
+    }
+    const again = NewAutoCorrect(path)
+    expect(again.IsCustom("\\foo"))
+    expect(!again.Keys().Contains("\\beta"))
+    expect(again.IsFunction("sn"))
+    expect(EmOf("1.5em") == 1.5)
+}

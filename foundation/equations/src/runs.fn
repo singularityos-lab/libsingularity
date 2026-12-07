@@ -1,0 +1,353 @@
+package singularity.equations
+
+import singularity.collections as col
+import singularity.numeric as num
+import std.text
+import texts
+
+fn boldish(sty String) bool {
+    sty == "b" || sty == "bi"
+}
+
+fn sansVariant(sty String) String {
+    if sty == "b" return "bold-sans-serif"
+    if sty == "i" return "sans-serif-italic"
+    if sty == "bi" return "sans-serif-bold-italic"
+    "sans-serif"
+}
+
+fn variantOf(scr String, sty String) String {
+    if scr == "double-struck" return "double-struck"
+    if scr == "script" return pick(boldish(sty), "bold-script", "script")
+    if scr == "fraktur" return pick(boldish(sty), "bold-fraktur", "fraktur")
+    if scr == "sans-serif" return sansVariant(sty)
+    if scr == "monospace" return "monospace"
+    plainVariant(sty)
+}
+
+fn plainVariant(sty String) String {
+    if sty == "p" return "normal"
+    if sty == "b" return "bold"
+    if sty == "bi" return "bold-italic"
+    if sty == "i" return "italic"
+    ""
+}
+
+fn runColor(r ommlReader, run i32) String {
+    var color = ""
+    var c = r.Src.First(run)
+    while c >= 0 {
+        const isWordProps = r.Src.Local(c) == "rPr" && r.Src.Prefix(c) == "w"
+        if isWordProps {
+            const found = propsColor(r, c)
+            if found != "" {
+                color = found
+            }
+        }
+        c = r.Src.Next(c)
+    }
+    color
+}
+
+fn propsColor(r ommlReader, props i32) String {
+    const tint = r.Src.Child(props, "color")
+    if tint < 0 return ""
+    const v = r.Src.Attr(tint, "val")
+    if v == "" || v == "auto" return ""
+    "#" + v
+}
+
+fn runText(r ommlReader, run i32) String {
+    var body = ""
+    var found = false
+    var c = r.Src.First(run)
+    while c >= 0 {
+        if r.Src.Local(c) == "t" {
+            body = body + r.Src.AllText(c)
+            found = true
+        }
+        c = r.Src.Next(c)
+    }
+    if !found return r.Src.Text(run)
+    body
+}
+
+fn spaceWidth(c u64) f64 {
+    if c == 8195 return 1.0
+    if c == 8194 return 0.5
+    if c == 8197 || c == 8196 return 5.0 / 18.0
+    if c == 8287 return 4.0 / 18.0
+    if c == 8201 return 3.0 / 18.0
+    if c == 8202 return 1.0 / 18.0
+    0.0
+}
+
+struct runSplit {
+    Letters String
+    Digits String
+}
+
+fn readRun(
+    &r ommlReader,
+    run i32,
+    &list num.Numbers,
+    inName bool,
+    markers bool
+) void {
+    const rpr = r.child(run, "rPr")
+    const nor = rpr >= 0 && r.Src.Child(rpr, "nor") >= 0 && r.flag(rpr, "nor")
+    const sty = r.val(rpr, "sty", "")
+    const variant = variantOf(r.val(rpr, "scr", ""), sty)
+    const color = runColor(r, run)
+    const body = runText(r, run)
+    var items = num.NewNumbers()
+    if nor {
+        items.Push(num.Real(r.made("mtext", body)))
+    } else {
+        splitRun(&r, body, variant, sty, inName, markers, &items)
+    }
+    if color != "" {
+        const st = r.make("mstyle")
+        r.Dst.SetAttr(st, "mathcolor", color)
+        r.putAll(st, items)
+        list.Push(num.Real(st))
+        return
+    }
+    list.Append(items)
+}
+
+fn isLetterCode(c u64) bool {
+    texts.IsLetter(c) || (c >= 119808 && c <= 120831)
+}
+
+fn digitFollows(body String, at u64) bool {
+    if at >= text.ByteLen(body) return false
+    texts.IsDigit(texts.RuneAt(body, at).Code)
+}
+
+fn flushDigits(
+    &r ommlReader,
+    &split runSplit,
+    variant String,
+    &items num.Numbers
+) void {
+    if split.Digits == "" return
+    const mn = r.made("mn", split.Digits)
+    if variant != "" && variant != "normal" {
+        r.Dst.SetAttr(mn, "mathvariant", variant)
+    }
+    items.Push(num.Real(mn))
+    split.Digits = ""
+}
+
+fn splitRun(
+    &r ommlReader,
+    body String,
+    variant String,
+    sty String,
+    inName bool,
+    markers bool,
+    &items num.Numbers
+) void {
+    var split = runSplit { Letters = "" Digits = "" }
+    const size = text.ByteLen(body)
+    var at u64 = 0
+    while at < size {
+        const rune = texts.RuneAt(body, at)
+        at += step(rune.Width)
+        const c = rune.Code
+        const letter = isLetterCode(c)
+        const point = (c == 46 || c == 44) && split.Digits != "" &&
+            digitFollows(body, at)
+        const digit = texts.IsDigit(c) || point
+        if !letter && split.Letters != "" {
+            flushLetters(&r, split.Letters, variant, sty, inName, &items)
+            split.Letters = ""
+        }
+        if !digit {
+            flushDigits(&r, &split, variant, &items)
+        }
+        if letter {
+            split.Letters = split.Letters + Uc(c)
+        } else {
+            if digit {
+                split.Digits = split.Digits + Uc(c)
+            } else {
+                runSymbol(&r, c, sty, markers, &items)
+            }
+        }
+    }
+    if split.Letters != "" {
+        flushLetters(&r, split.Letters, variant, sty, inName, &items)
+    }
+    flushDigits(&r, &split, variant, &items)
+}
+
+fn runSymbol(
+    &r ommlReader,
+    c u64,
+    sty String,
+    markers bool,
+    &items num.Numbers
+) void {
+    if c == 32 || c == 160 return
+    if c == 38 && markers {
+        items.Push(num.Real(r.make("#amp")))
+        return
+    }
+    if c == 35 && markers {
+        items.Push(num.Real(r.make("#hash")))
+        return
+    }
+    const width = spaceWidth(c)
+    if width > 0.0 {
+        const sp = r.make("mspace")
+        r.Dst.SetAttr(sp, "width", emText(width))
+        items.Push(num.Real(sp))
+        return
+    }
+    const mo = r.made("mo", Uc(c))
+    if sty == "b" {
+        r.Dst.SetAttr(mo, "mathvariant", "bold")
+    }
+    items.Push(num.Real(mo))
+}
+
+fn flushLetters(
+    &r ommlReader,
+    word String,
+    variant String,
+    sty String,
+    inName bool,
+    &items num.Numbers
+) void {
+    const upright = sty == "p" || variant == "normal"
+    const named = upright && RuneCount(word) > 1 && r.knownFunction(word)
+    if inName || named {
+        items.Push(num.Real(r.made("mi", word)))
+        return
+    }
+    const size = text.ByteLen(word)
+    var at u64 = 0
+    while at < size {
+        const rune = texts.RuneAt(word, at)
+        at += step(rune.Width)
+        const mi = r.made("mi", Uc(rune.Code))
+        if variant != "" && variant != "italic" {
+            r.Dst.SetAttr(mi, "mathvariant", variant)
+        }
+        items.Push(num.Real(mi))
+    }
+}
+
+struct eqRowData {
+    Cells num.Numbers
+    Bounds num.Numbers
+    Label String
+    Labeled bool
+}
+
+fn readEqRow(&r ommlReader, e i32, &anyAmp bool) eqRowData {
+    var items = num.NewNumbers()
+    var x = r.Src.First(e)
+    while x >= 0 {
+        if r.Src.Local(x) == "r" {
+            readRun(&r, x, &items, false, true)
+        } else {
+            readElement(&r, x, &items, false)
+        }
+        x = r.Src.Next(x)
+    }
+    var row = eqRowData {
+        Cells = num.NewNumbers()
+        Bounds = num.NewNumbers()
+        Label = ""
+        Labeled = false
+    }
+    row.Bounds.Push(0.0)
+    var label = ""
+    var i = 0
+    while i < items.Len() {
+        const n = num.Int(items.At(i))
+        i += 1
+        if row.Labeled {
+            label = label + r.Dst.AllText(n)
+            continue
+        }
+        const l = r.Dst.Local(n)
+        if l == "#amp" {
+            anyAmp = true
+            row.Bounds.Push(num.Real(row.Cells.Len()))
+            continue
+        }
+        if l == "#hash" {
+            row.Labeled = true
+            continue
+        }
+        row.Cells.Push(num.Real(n))
+    }
+    row.Bounds.Push(num.Real(row.Cells.Len()))
+    row.Label = trimLabel(label)
+    row
+}
+
+fn trimLabel(raw String) String {
+    const label = texts.Trim(raw)
+    const size = text.ByteLen(label)
+    const wrapped = text.StartsWith(label, "(") &&
+        text.EndsWith(label, ")") && size > 2
+    if wrapped return texts.Slice(label, 1, size - 1)
+    label
+}
+
+fn readEqArray(&r ommlReader, c i32, cases bool) i32 {
+    const t = r.make("mtable")
+    var datas = col.NewVec<eqRowData>()
+    var anyAmp = false
+    var cols = 1
+    var e = r.Src.First(c)
+    while e >= 0 {
+        if r.Src.Local(e) == "e" {
+            var row = readEqRow(&r, e, &anyAmp)
+            cols = num.MaxInt(cols, row.Bounds.Len() - 1)
+            datas.Push($row)
+        }
+        e = r.Src.Next(e)
+    }
+    if anyAmp && !cases {
+        var aligns = texts.NewList()
+        var i = 0
+        while i < cols {
+            aligns.Append(pick(i % 2 == 0, "right", "left"))
+            i += 1
+        }
+        r.Dst.SetAttr(t, "columnalign", texts.Join(aligns, " "))
+    }
+    r.Dst.SetAttr(t, "displaystyle", "true")
+    var k = 0
+    while k < datas.Len() {
+        const row = datas.Take(k)
+        writeEqRow(&r, t, row, cols)
+        k += 1
+    }
+    t
+}
+
+fn writeEqRow(&r ommlReader, t i32, row eqRowData, cols i32) void {
+    const tr = r.Dst.Add(t, pick(row.Labeled, "mlabeledtr", "mtr"), "")
+    if row.Labeled {
+        const ltd = r.Dst.Add(tr, "mtd", "")
+        discard r.Dst.Add(ltd, "mtext", "(" + row.Label + ")")
+    }
+    const groups = row.Bounds.Len() - 1
+    var g = 0
+    while g < groups {
+        const td = r.Dst.Add(tr, "mtd", "")
+        r.putAll(td, partOf(row.Cells, row.Bounds, g))
+        g += 1
+    }
+    while g < cols {
+        discard r.Dst.Add(tr, "mtd", "")
+        g += 1
+    }
+}
