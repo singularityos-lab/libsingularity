@@ -1,0 +1,194 @@
+package singularity
+
+import sit.gtk
+
+extern c fn drawingAreaNew() *void as gtk_drawing_area_new
+
+extern c fn drawingAreaSetDrawFunc(
+    area *void,
+    draw extern c fn(*void, *void, i32, i32, *void) void,
+    data *void,
+    destroy extern c fn(*void) void
+) void as gtk_drawing_area_set_draw_func
+
+extern c fn cairoRectangle(
+    cairo *void,
+    x f64,
+    y f64,
+    width f64,
+    height f64
+) void as cairo_rectangle
+
+extern c fn cairoArc(
+    cairo *void,
+    x f64,
+    y f64,
+    radius f64,
+    from f64,
+    to f64
+) void as cairo_arc
+
+extern c fn cairoMoveTo(cairo *void, x f64, y f64) void as cairo_move_to
+
+extern c fn cairoLineTo(cairo *void, x f64, y f64) void as cairo_line_to
+
+extern c fn cairoClosePath(cairo *void) void as cairo_close_path
+
+extern c fn cairoTranslate(cairo *void, x f64, y f64) void as cairo_translate
+
+extern c fn cairoSetSourceRgba(
+    cairo *void,
+    red f64,
+    green f64,
+    blue f64,
+    alpha f64
+) void as cairo_set_source_rgba
+
+extern c fn cairoSetLineWidth(
+    cairo *void,
+    width f64
+) void as cairo_set_line_width
+
+extern c fn cairoSetLineJoin(cairo *void, join i32) void as cairo_set_line_join
+
+extern c fn cairoFill(cairo *void) void as cairo_fill
+
+extern c fn cairoFillPreserve(cairo *void) void as cairo_fill_preserve
+
+extern c fn cairoStroke(cairo *void) void as cairo_stroke
+
+extern c fn cairoStrokePreserve(cairo *void) void as cairo_stroke_preserve
+
+// Paints on a drawing area while it draws.
+struct Canvas {
+    cairo *void
+
+    // Adds a rectangle to the path.
+    fn Rectangle(self, x f64, y f64, width f64, height f64) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoRectangle(self.cairo, x, y, width, height)
+        }
+    }
+
+    // Adds an arc around a centre, angles in radians.
+    fn Arc(self, x f64, y f64, radius f64, from f64, to f64) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoArc(self.cairo, x, y, radius, from, to)
+        }
+    }
+
+    // Starts a new piece of the path.
+    fn MoveTo(self, x f64, y f64) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoMoveTo(self.cairo, x, y)
+        }
+    }
+
+    // Adds a straight line to the path.
+    fn LineTo(self, x f64, y f64) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoLineTo(self.cairo, x, y)
+        }
+    }
+
+    // Closes the current piece of the path.
+    fn ClosePath(self) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoClosePath(self.cairo)
+        }
+    }
+
+    // Moves the origin.
+    fn Translate(self, x f64, y f64) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoTranslate(self.cairo, x, y)
+        }
+    }
+
+    // Chooses the colour, each channel from 0 to 1.
+    fn SetColor(self, red f64, green f64, blue f64, alpha f64) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoSetSourceRgba(self.cairo, red, green, blue, alpha)
+        }
+    }
+
+    // Chooses the width of lines.
+    fn SetLineWidth(self, width f64) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoSetLineWidth(self.cairo, width)
+        }
+    }
+
+    // Rounds the corners where lines meet.
+    fn RoundJoins(self) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoSetLineJoin(self.cairo, 1)
+        }
+    }
+
+    // Fills the path and clears it.
+    fn Fill(self) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoFill(self.cairo)
+        }
+    }
+
+    // Fills the path and keeps it.
+    fn FillPreserve(self) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoFillPreserve(self.cairo)
+        }
+    }
+
+    // Strokes the path and clears it.
+    fn Stroke(self) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoStroke(self.cairo)
+        }
+    }
+
+    // Strokes the path and keeps it.
+    fn StrokePreserve(self) void {
+        // SAFETY: the context is alive while the draw callback runs.
+        unsafe {
+            cairoStrokePreserve(self.cairo)
+        }
+    }
+}
+
+// Creates a drawing area painted by draw with its width and height.
+fn NewDrawingArea($draw fn(Canvas, i32, i32) void) gtk.Widget {
+    const callback = cCallback<extern c fn(*void, *void, i32, i32, *void) void>(
+        fn(area *void, cairo *void, width i32, height i32) void capture(
+            $draw
+        ) {
+            discard area
+            draw(Canvas { cairo = cairo }, width, height)
+        },
+        userData = 5
+    )
+    const native = $callback.IntoNative()
+    // SAFETY: the area owns the callback and frees it on destroy.
+    unsafe {
+        const area = drawingAreaNew()
+        drawingAreaSetDrawFunc(
+            area,
+            native.Function,
+            native.Data,
+            native.Destroy
+        )
+        return gtk.WidgetFrom(area, false)
+    }
+}

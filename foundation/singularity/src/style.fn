@@ -24,6 +24,8 @@ struct providers {
     variant *void
     scheme glib.CellRef
     forced glib.CellRef
+    listener glib.CellRef
+    queue Option<glib.QueueRef>
 }
 
 struct connection {
@@ -39,6 +41,16 @@ struct ThemeWatch {
     edge glib.Cell
     scheme glib.Cell
     forced glib.Cell
+    listener glib.Cell
+
+    // Posts code whenever the look changes; zero stops it. The code must
+    // fit in 32 bits.
+    fn NotifyChanges(self, code u64) void {
+        const small = u32.From(code) else {
+            return
+        }
+        self.listener.Ref().Set(small)
+    }
 
     // Tells whether applications look dark, after any forced scheme.
     fn AppDark(self) bool {
@@ -563,6 +575,21 @@ fn applyLook(slots providers, state look) void {
     loadInto(slots.user, userThemeCss(state.theme))
     loadInto(slots.variant, userVariantCss(state.theme, state.dark))
     applyToolkit(state)
+    notifyLook(slots)
+}
+
+fn notifyLook(slots providers) void {
+    const code = slots.listener.Get()
+    if code == 0 return
+    match slots.queue {
+        Some(queue): {
+            // SAFETY: a null item carries no instance.
+            unsafe {
+                queue.Push(u64.From(code), null<*void>())
+            }
+        }
+        None: {}
+    }
 }
 
 fn iconThemeName(state look) String {
@@ -702,8 +729,13 @@ fn scheduleEdge(slots providers, edge glib.CellRef) void {
 // directories in singularity/style overrides the built-in one. Dropping
 // the returned watch stops following the system and removes the look.
 fn LoadTheme() ThemeWatch {
+    loadTheme(.None)
+}
+
+fn loadTheme(queue Option<glib.QueueRef>) ThemeWatch {
     const scheme = glib.NewCell()
     const forced = glib.NewCell()
+    const listener = glib.NewCell()
     const slots = providers {
         base = newProvider(599)
         accent = newProvider(800)
@@ -714,6 +746,8 @@ fn LoadTheme() ThemeWatch {
         variant = newProvider(804)
         scheme = scheme.Ref()
         forced = forced.Ref()
+        listener = listener.Ref()
+        queue = queue
     }
     applyLook(slots, currentLook(slots))
     var state = ThemeWatch {
@@ -723,6 +757,7 @@ fn LoadTheme() ThemeWatch {
         edge = glib.NewCell()
         scheme = $scheme
         forced = $forced
+        listener = $listener
     }
     watch(
         desktopSchema(),

@@ -283,6 +283,15 @@ struct Variant {
         }
     }
 
+    // Returns the value in the GVariant text format without type
+    // annotations.
+    fn PrintPlain(self) String {
+        // SAFETY: g_variant_print returns a new string TextFromFull frees.
+        unsafe {
+            return glib.TextFromFull(variantPrint(self.pointer, 0))
+        }
+    }
+
     fn drop(&self) void {
         if isNull(self.pointer) return
         // SAFETY: the value owns one reference, released once.

@@ -388,7 +388,7 @@ fn NewFloatingPanel(
                 }
                 None: {}
             }
-            emitter.Emit(closeCode)
+            emitter.EmitWith(closeCode, gtk.WidgetFrom(panel, false))
         }
     )
     const titlebar = gtk.NewBox(.Horizontal, 0)

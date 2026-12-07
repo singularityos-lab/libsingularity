@@ -8,6 +8,17 @@ import sit.gobject
 import sit.gtk
 import texts
 
+extern c fn displayDefault() *void as gdk_display_get_default
+
+extern c fn iconThemeForDisplay(
+    display *void
+) *void as gtk_icon_theme_get_for_display
+
+extern c fn iconThemeAddSearchPath(
+    theme *void,
+    path *const u8
+) void as gtk_icon_theme_add_search_path
+
 // Holds a navigation row of an application sidebar.
 struct SidebarRow {
     // Holds the clickable row.
@@ -555,4 +566,15 @@ fn Launch(window gtk.IsWindow, uri String) void {
             discard launched
         }
     )
+}
+
+// Lets the icon theme find icons in a folder laid out like hicolor.
+fn AddIconSearchPath(path String) void {
+    const named = glib.NewCText(path)
+    // SAFETY: the theme belongs to the display; the path is copied.
+    unsafe {
+        const display = displayDefault()
+        if isNull(display) return
+        iconThemeAddSearchPath(iconThemeForDisplay(display), named.Pointer())
+    }
 }

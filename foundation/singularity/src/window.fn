@@ -1,6 +1,7 @@
 package singularity
 
 import sit.gdk
+import sit.gio
 import sit.gobject
 import sit.gtk
 
@@ -306,4 +307,59 @@ fn NewContentWindow(
     content.SetVexpand(true)
     frame.Append(content)
     ContentWindow { Window = window Content = content }
+}
+
+// Lets the pointer move the window by dragging a widget.
+fn AttachWindowDrag(widget gtk.IsWidget) void {
+    const drag = gtk.NewGestureDrag()
+    const pointer = widget.Pointer()
+    const gesture = drag.Pointer()
+    discard drag.ConnectDragBegin(
+        fn(x f64, y f64) void capture(pointer, gesture) {
+            beginMove(pointer, gesture, x, y)
+        }
+    )
+    gtk.WidgetFrom(pointer, false).AddController(drag)
+}
+
+// Adds the window actions win.close and win.fullscreen; the second one
+// keeps its state in step with the window.
+fn AddWindowControls(window gtk.ApplicationWindow) void {
+    const pointer = window.Pointer()
+    const close = newSimpleAction("close")
+    discard gobject.ConnectNotice(
+        close.Pointer(),
+        "activate",
+        fn() void capture(pointer) {
+            gtk.WindowFrom(pointer, false).Close()
+        }
+    )
+    const map = gio.ActionMapFrom(pointer, false)
+    map.AddAction(close)
+    const toggle = newToggle("fullscreen", false)
+    const command = toggle.Native.Pointer()
+    discard gobject.ConnectNotice(
+        command,
+        "activate",
+        fn() void capture(pointer) {
+            const shown = gtk.WindowFrom(pointer, false)
+            if shown.IsFullscreen() {
+                shown.Unfullscreen()
+                return
+            }
+            shown.Fullscreen()
+        }
+    )
+    discard gobject.ConnectNotice(
+        pointer,
+        "notify::fullscreened",
+        fn() void capture(pointer, command) {
+            const state = gtk.WindowFrom(pointer, false).IsFullscreen()
+            const toggled = ToggleAction {
+                Native = gio.SimpleActionFrom(command, false)
+            }
+            toggled.SetState(state)
+        }
+    )
+    map.AddAction(toggle.Native)
 }

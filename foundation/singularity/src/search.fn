@@ -1,0 +1,193 @@
+package singularity
+
+import std.text
+import sit.glib
+import sit.gobject
+import texts
+
+extern c fn themedIconNew(name *const u8) *void as g_themed_icon_new
+
+extern c fn iconSerialize(icon *void) *void as g_icon_serialize
+
+fn searchProviderXml() String {
+    "<node><interface name='dev.sinty.SearchProvider1'>" +
+        "<method name='GetInitialResultSet'>" +
+        "<arg type='as' name='terms' direction='in'/>" +
+        "<arg type='as' name='results' direction='out'/></method>" +
+        "<method name='GetSubsearchResultSet'>" +
+        "<arg type='as' name='previous_results' direction='in'/>" +
+        "<arg type='as' name='terms' direction='in'/>" +
+        "<arg type='as' name='results' direction='out'/></method>" +
+        "<method name='GetResultMetas'>" +
+        "<arg type='as' name='identifiers' direction='in'/>" +
+        "<arg type='aa{sv}' name='metas' direction='out'/></method>" +
+        "<method name='ActivateResult'>" +
+        "<arg type='s' name='identifier' direction='in'/>" +
+        "<arg type='as' name='terms' direction='in'/>" +
+        "<arg type='u' name='timestamp' direction='in'/>" +
+        "<arg type='a{sv}' name='reply' direction='out'/></method>" +
+        "<method name='ActivateAction'>" +
+        "<arg type='s' name='identifier' direction='in'/>" +
+        "<arg type='s' name='action' direction='in'/>" +
+        "<arg type='as' name='terms' direction='in'/>" +
+        "<arg type='u' name='timestamp' direction='in'/>" +
+        "<arg type='a{sv}' name='reply' direction='out'/></method>" +
+        "<method name='LaunchSearch'>" +
+        "<arg type='as' name='terms' direction='in'/>" +
+        "<arg type='u' name='timestamp' direction='in'/></method>" +
+        "</interface></node>"
+}
+
+// Describes one search result for the desktop search. Keep secrets out
+// of every field: the shell shows them in the launcher.
+struct SearchMeta {
+    // Identifies the result when it is activated.
+    Id String
+    // Holds the title of the row.
+    Name String
+    // Holds the second line of the row, or nothing.
+    Description String
+    // Names a themed icon for the row, or nothing for the app icon.
+    Icon String
+    // Ranks the result within the app; higher comes first.
+    Score f64
+}
+
+// Holds one call from the desktop search, read with SearchCallOf.
+struct SearchCall {
+    // Holds the call to answer.
+    Call Call
+    // Names the method: GetInitialResultSet, GetSubsearchResultSet,
+    // GetResultMetas, ActivateResult, ActivateAction or LaunchSearch.
+    Method String
+    // Holds the query split on whitespace.
+    Terms texts.List
+    // Holds the result ids asked for by GetResultMetas.
+    Ids texts.List
+    // Holds the result activated.
+    Id String
+    // Holds the action activated by ActivateAction.
+    Action String
+}
+
+// Serves the desktop search at the application path plus
+// "/SearchProvider". Every call reaches the loop as code; read it with
+// SearchCallOf and answer with the Reply functions.
+fn ExportSearchProvider(
+    application Application,
+    emitter Emitter,
+    code u64
+) Result<own Export, String> {
+    const found = application.Bus()
+    match found {
+        Some(bus): {
+            return ExportCalls(
+                bus,
+                application.ObjectPath() + "/SearchProvider",
+                searchProviderXml(),
+                "dev.sinty.SearchProvider1",
+                emitter,
+                code
+            )
+        }
+        None: {
+            return .Err("the application has no bus")
+        }
+    }
+}
+
+// Reads a desktop search call that came with a message.
+fn SearchCallOf(item gobject.Object) SearchCall {
+    const call = CallOf(item)
+    const method = text.Copy(call.Invocation.Method)
+    const parameters = call.Parameters.Copy()
+    var terms = texts.NewList()
+    var ids = texts.NewList()
+    var id = ""
+    var chosen = ""
+    if method == "GetInitialResultSet" || method == "LaunchSearch" {
+        terms = parameters.At(0).Strings()
+    }
+    if method == "GetSubsearchResultSet" {
+        terms = parameters.At(1).Strings()
+    }
+    if method == "GetResultMetas" {
+        ids = parameters.At(0).Strings()
+    }
+    if method == "ActivateResult" {
+        id = parameters.At(0).Text()
+        terms = parameters.At(1).Strings()
+    }
+    if method == "ActivateAction" {
+        id = parameters.At(0).Text()
+        chosen = parameters.At(1).Text()
+        terms = parameters.At(2).Strings()
+    }
+    SearchCall {
+        Call = call
+        Method = method
+        Terms = terms
+        Ids = ids
+        Id = id
+        Action = chosen
+    }
+}
+
+// Answers GetInitialResultSet or GetSubsearchResultSet.
+fn ReplySearchResults(call SearchCall, ids texts.List) void {
+    call.Call.Invocation.Return(VariantTuple1(VariantStrings(ids)))
+}
+
+fn themedIcon(name String) Variant {
+    const named = glib.NewCText(name)
+    // SAFETY: the icon is released after its serialized form is taken.
+    unsafe {
+        const icon = themedIconNew(named.Pointer())
+        const serialized = iconSerialize(icon)
+        gobject.Unref(icon)
+        return VariantFrom(serialized)
+    }
+}
+
+// Collects the metas answering GetResultMetas.
+struct SearchMetas {
+    builder VariantBuilder
+
+    // Adds one result.
+    fn Add(&self, meta SearchMeta) void {
+        var entry = NewVariantBuilder("a{sv}")
+        entry.AddEntry("id", VariantText(meta.Id))
+        entry.AddEntry("name", VariantText(meta.Name))
+        if meta.Description != "" {
+            entry.AddEntry("description", VariantText(meta.Description))
+        }
+        if meta.Icon != "" {
+            entry.AddEntry("icon", themedIcon(meta.Icon))
+        }
+        if meta.Score != 0.0 {
+            entry.AddEntry("score", VariantDouble(meta.Score))
+        }
+        self.builder.Add(entry.End())
+    }
+}
+
+// Starts an empty answer to GetResultMetas.
+fn NewSearchMetas() SearchMetas {
+    SearchMetas { builder = NewVariantBuilder("aa{sv}") }
+}
+
+// Answers GetResultMetas.
+fn ReplySearchMetas(call SearchCall, &metas SearchMetas) void {
+    call.Call.Invocation.Return(VariantTuple1(metas.builder.End()))
+}
+
+// Answers ActivateResult or ActivateAction when the app handled it, and
+// LaunchSearch.
+fn ReplySearchDone(call SearchCall) void {
+    if call.Method == "LaunchSearch" {
+        call.Call.Invocation.ReturnEmpty()
+        return
+    }
+    var empty = NewVariantBuilder("a{sv}")
+    call.Call.Invocation.Return(VariantTuple1(empty.End()))
+}

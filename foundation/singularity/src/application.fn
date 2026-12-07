@@ -297,6 +297,19 @@ fn AddToggleAction(
     emitter Emitter,
     code u64
 ) ToggleAction {
+    const toggle = newToggle(name, active)
+    discard gobject.ConnectNotice(
+        toggle.Native.Pointer(),
+        "activate",
+        fn() void capture(emitter, code) {
+            emitter.Emit(code)
+        }
+    )
+    gio.ActionMapFrom(map.Pointer(), false).AddAction(toggle.Native)
+    toggle
+}
+
+fn newToggle(name String, active bool) ToggleAction {
     const named = glib.NewCText(name)
     const state = VariantBool(active)
     var pointer = nullPointer()
@@ -308,16 +321,7 @@ fn AddToggleAction(
             state.Pointer()
         )
     }
-    const command = gio.SimpleActionFrom(pointer, true)
-    discard gobject.ConnectNotice(
-        command.Pointer(),
-        "activate",
-        fn() void capture(emitter, code) {
-            emitter.Emit(code)
-        }
-    )
-    gio.ActionMapFrom(map.Pointer(), false).AddAction(command)
-    ToggleAction { Native = command }
+    ToggleAction { Native = gio.SimpleActionFrom(pointer, true) }
 }
 
 // Adds a plain command to an action map such as an application window.
@@ -348,4 +352,23 @@ fn MenuSection(entries texts.List) gio.Menu {
         index += 2
     }
     menu
+}
+
+// Returns another handle on an application, for state that outlives the
+// value it came from.
+fn ApplicationHandle(application Application) Application {
+    Application {
+        Native = gtk.ApplicationFrom(application.Native.Pointer(), false)
+        emitter = application.emitter
+    }
+}
+
+extern c fn actionIsEnabled(command *void) i32 as g_action_get_enabled
+
+// Tells whether an action can be activated now.
+fn ActionEnabled(command gio.SimpleAction) bool {
+    // SAFETY: the action is alive for the call.
+    unsafe {
+        return actionIsEnabled(command.Pointer()) != 0
+    }
 }

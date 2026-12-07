@@ -107,6 +107,12 @@ struct Runtime {
         self.theme.ForceAccent(hex)
     }
 
+    // Posts code whenever the light or dark look or the accent changes;
+    // zero stops it. The code must fit in 32 bits.
+    fn NotifyThemeChanges(self, code u64) void {
+        self.theme.NotifyChanges(code)
+    }
+
     // Posts a message after a delay in milliseconds.
     fn After(self, milliseconds u32, code u64) u32 {
         const emitter = self.Emitter()
@@ -134,6 +140,7 @@ fn Start(identifier String, name String) Runtime {
     glib.SetApplicationName(name)
     gtk.Init()
     gtk.WindowSetDefaultIconName(identifier)
-    const theme = LoadTheme()
-    Runtime { queue = glib.NewQueue() running = true theme = $theme }
+    const queue = glib.NewQueue()
+    const theme = loadTheme(.Some(queue.Ref()))
+    Runtime { queue = $queue running = true theme = $theme }
 }
