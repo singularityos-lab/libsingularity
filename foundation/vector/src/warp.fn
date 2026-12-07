@@ -1,0 +1,446 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+
+// A preset envelope that bends shapes inside their box.
+enum WarpStyle {
+    // Bends the whole box into an arc.
+    Arc
+    // Bends only the bottom edge.
+    ArcLower
+    // Bends only the top edge.
+    ArcUpper
+    // Lifts the middle like an arch.
+    Arch
+    // Swells the middle outwards.
+    Bulge
+    // Curves the bottom like a shell.
+    ShellLower
+    // Curves the top like a shell.
+    ShellUpper
+    // Waves like a flag.
+    Flag
+    // Waves and narrows towards the edges.
+    Wave
+    // Swells into a fish shape.
+    Fish
+    // Rises towards the right.
+    Rise
+    // Magnifies the middle.
+    Fisheye
+    // Inflates every side.
+    Inflate
+    // Pinches the sides in.
+    Squeeze
+    // Spins the middle more than the edges.
+    Twist
+}
+
+// Counts the warp styles.
+fn WarpStyleCount() i32 {
+    15
+}
+
+// Returns a warp style by its position in the list.
+fn WarpStyleAt(index i32) WarpStyle {
+    if index < 8 return lowStyle(index)
+    highStyle(index)
+}
+
+fn lowStyle(index i32) WarpStyle {
+    if index == 1 return .ArcLower
+    if index == 2 return .ArcUpper
+    if index == 3 return .Arch
+    if index == 4 return .Bulge
+    if index == 5 return .ShellLower
+    if index == 6 return .ShellUpper
+    if index == 7 return .Flag
+    .Arc
+}
+
+fn highStyle(index i32) WarpStyle {
+    if index == 8 return .Wave
+    if index == 9 return .Fish
+    if index == 10 return .Rise
+    if index == 11 return .Fisheye
+    if index == 12 return .Inflate
+    if index == 13 return .Squeeze
+    if index == 14 return .Twist
+    .Arc
+}
+
+// Returns the name a warp style is stored under.
+fn WarpStyleId(style WarpStyle) String {
+    match style {
+        Arc: "arc"
+        ArcLower: "arc-lower"
+        ArcUpper: "arc-upper"
+        Arch: "arch"
+        Bulge: "bulge"
+        ShellLower: "shell-lower"
+        ShellUpper: "shell-upper"
+        Flag: "flag"
+        Wave: "wave"
+        Fish: "fish"
+        Rise: "rise"
+        Fisheye: "fisheye"
+        Inflate: "inflate"
+        Squeeze: "squeeze"
+        Twist: "twist"
+    }
+}
+
+// Reads a warp style from its stored name; anything else is an arc.
+fn WarpStyleFromId(id String) WarpStyle {
+    var i = 0
+    while i < WarpStyleCount() {
+        if WarpStyleId(WarpStyleAt(i)) == id return WarpStyleAt(i)
+        i += 1
+    }
+    .Arc
+}
+
+// How strongly a preset bends and skews.
+struct WarpAmount {
+    // Holds the bend, from -1 to 1.
+    Bend f64
+    // Holds the horizontal perspective skew.
+    Horizontal f64
+    // Holds the vertical perspective skew.
+    Vertical f64
+    // Tells whether the preset runs top to bottom instead.
+    Upright bool
+}
+
+// Moves a point by a preset envelope fitted to a box.
+fn WarpPreset(style WarpStyle, box Rect, p Point, amount WarpAmount) Point {
+    if box.W <= 0.0 || box.H <= 0.0 return p
+    var u = (p.X - box.X) / box.W
+    var v = (p.Y - box.Y) / box.H
+    if amount.Upright {
+        const t = u
+        u = v
+        v = t
+    }
+    const b = num.Clamp(amount.Bend, -1.0, 1.0)
+    const shift = warpOffset(style, u * 2.0 - 1.0, v * 2.0 - 1.0, u, b)
+    u += shift.X
+    v += shift.Y
+    if amount.Horizontal != 0.0 {
+        u = 0.5 + (u - 0.5) * (1.0 + amount.Horizontal * (v - 0.5))
+    }
+    if amount.Vertical != 0.0 {
+        v = 0.5 + (v - 0.5) * (1.0 + amount.Vertical * (u - 0.5))
+    }
+    if amount.Upright {
+        const t = u
+        u = v
+        v = t
+    }
+    Pt(box.X + u * box.W, box.Y + v * box.H)
+}
+
+fn warpOffset(style WarpStyle, nx f64, ny f64, u f64, b f64) Point {
+    const arc = b * (1.0 - nx * nx) * 0.5
+    const wave = b * num.Sin(u * num.Pi() * 2.0) * 0.25
+    match style {
+        Arc: Pt(0.0, -arc)
+        ArcLower: Pt(0.0, -arc * (ny + 1.0) / 2.0)
+        ArcUpper: Pt(0.0, -arc * (1.0 - ny) / 2.0)
+        Arch: Pt(0.0, -arc)
+        Bulge: Pt(0.0, ny * arc)
+        ShellLower: Pt(0.0, arc * (ny + 1.0) / 2.0)
+        ShellUpper: Pt(0.0, -arc * (1.0 - ny) / 2.0)
+        Flag: Pt(0.0, wave)
+        Wave: Pt(0.0, wave * (1.0 - num.Abs(ny) * 0.5))
+        Fish: Pt(0.0, b * ny * num.Sin(u * num.Pi()) * 0.4 * fishTail(u))
+        Rise: Pt(0.0, -b * u * 0.5)
+        Fisheye: fisheye(nx, ny, b)
+        Inflate: Pt(
+            nx * b * (1.0 - ny * ny) * 0.25,
+            ny * b * (1.0 - nx * nx) * 0.25
+        )
+        Squeeze: Pt(-nx * b * (1.0 - ny * ny) * 0.25, 0.0)
+        Twist: twistOffset(nx, ny, b)
+    }
+}
+
+fn fishTail(u f64) f64 {
+    if u < 0.75 return 1.0
+    (1.0 - u) * 4.0 - 1.0
+}
+
+fn fisheye(nx f64, ny f64, b f64) Point {
+    const r = num.Sqrt(nx * nx + ny * ny)
+    var f = 0.0
+    if r < 1.0 {
+        f = b * (1.0 - r * r) * 0.5
+    }
+    Pt(nx * f * 0.5, ny * f * 0.5)
+}
+
+fn twistOffset(nx f64, ny f64, b f64) Point {
+    const reach = num.Clamp(num.Sqrt(nx * nx + ny * ny), 0.0, 1.0)
+    const angle = b * num.Pi() / 2.0 * (1.0 - reach)
+    const cx = nx * num.Cos(angle) - ny * num.Sin(angle)
+    const cy = nx * num.Sin(angle) + ny * num.Cos(angle)
+    Pt((cx - nx) / 2.0, (cy - ny) / 2.0)
+}
+
+// Moves a point by a grid of rows by columns cells laid over a box; the
+// grid holds the moved corners row by row.
+fn WarpMesh(grid Points, rows i32, cols i32, box Rect, p Point) Point {
+    const size = (rows + 1) * (cols + 1)
+    if box.W <= 0.0 || box.H <= 0.0 || grid.Len() != size return p
+    const u = num.Clamp((p.X - box.X) / box.W, 0.0, 1.0) * num.Real(cols)
+    const v = num.Clamp((p.Y - box.Y) / box.H, 0.0, 1.0) * num.Real(rows)
+    const c = num.MinInt(num.Int(u), cols - 1)
+    const r = num.MinInt(num.Int(v), rows - 1)
+    const fu = u - num.Real(c)
+    const fv = v - num.Real(r)
+    const p00 = grid.At(r * (cols + 1) + c)
+    const p10 = grid.At(r * (cols + 1) + c + 1)
+    const p01 = grid.At((r + 1) * (cols + 1) + c)
+    const p11 = grid.At((r + 1) * (cols + 1) + c + 1)
+    const w00 = (1.0 - fu) * (1.0 - fv)
+    const w10 = fu * (1.0 - fv)
+    const w01 = (1.0 - fu) * fv
+    const w11 = fu * fv
+    Pt(
+        p00.X * w00 + p10.X * w10 + p01.X * w01 + p11.X * w11,
+        p00.Y * w00 + p10.Y * w10 + p01.Y * w01 + p11.Y * w11
+    )
+}
+
+// Solves the perspective map that takes four points onto four others and
+// returns its nine coefficients row by row.
+fn Homography(src Points, dst Points) num.Numbers {
+    var a = num.NewNumbers()
+    var i = 0
+    while i < 4 {
+        homographyRows(&a, src.At(i), dst.At(i))
+        i += 1
+    }
+    var column = 0
+    while column < 8 {
+        if !eliminate(&a, column) return num.NumbersOf([
+                1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0
+            ])
+        column += 1
+    }
+    var result = num.NewNumbers()
+    var row = 0
+    while row < 8 {
+        result.Push(a.At(row * 9 + 8))
+        row += 1
+    }
+    result.Push(1.0)
+    result
+}
+
+fn homographyRows(&a num.Numbers, s Point, d Point) void {
+    a.Append(num.NumbersOf([
+                s.X, s.Y, 1.0, 0.0, 0.0, 0.0, -s.X * d.X, -s.Y * d.X, d.X
+            ]))
+    a.Append(num.NumbersOf([
+                0.0, 0.0, 0.0, s.X, s.Y, 1.0, -s.X * d.Y, -s.Y * d.Y, d.Y
+            ]))
+}
+
+fn eliminate(&a num.Numbers, column i32) bool {
+    var pivot = column
+    var row = column + 1
+    while row < 8 {
+        if num.Abs(a.At(row * 9 + column)) > num.Abs(a.At(pivot * 9 + column)) {
+            pivot = row
+        }
+        row += 1
+    }
+    var k = 0
+    while k < 9 {
+        const t = a.At(column * 9 + k)
+        a.Set(column * 9 + k, a.At(pivot * 9 + k))
+        a.Set(pivot * 9 + k, t)
+        k += 1
+    }
+    const d = a.At(column * 9 + column)
+    if num.Abs(d) < 0.00000000000001 return false
+    k = column
+    while k < 9 {
+        a.Set(column * 9 + k, a.At(column * 9 + k) / d)
+        k += 1
+    }
+    row = 0
+    while row < 8 {
+        if row != column {
+            reduceRow(&a, row, column)
+        }
+        row += 1
+    }
+    true
+}
+
+fn reduceRow(&a num.Numbers, row i32, column i32) void {
+    const f = a.At(row * 9 + column)
+    var k = column
+    while k < 9 {
+        a.Set(row * 9 + k, a.At(row * 9 + k) - f * a.At(column * 9 + k))
+        k += 1
+    }
+}
+
+// Maps a point through a perspective map from Homography.
+fn Project(h num.Numbers, p Point) Point {
+    var w = h.At(6) * p.X + h.At(7) * p.Y + h.At(8)
+    if num.Abs(w) < 0.000000000001 {
+        w = 0.000000000001
+    }
+    Pt(
+        (h.At(0) * p.X + h.At(1) * p.Y + h.At(2)) / w,
+        (h.At(3) * p.X + h.At(4) * p.Y + h.At(5)) / w
+    )
+}
+
+// Pulls the middle of every edge towards the centre of the shape for a
+// positive amount, or pushes it out for a negative one.
+fn PuckerBloat(source Path, amount f64) Path {
+    const box = source.Bounds()
+    const c = Pt(box.Cx(), box.Cy())
+    var result = NewPath()
+    var prev = Pt(0.0, 0.0)
+    var i = 0
+    while i < source.Len() {
+        const s = source.At(i)
+        if s.Is(.Line) {
+            const end = s.End()
+            const a = pull(Mix(prev, end, 1.0 / 3.0), c, amount)
+            const b = pull(Mix(prev, end, 2.0 / 3.0), c, amount)
+            result.CurveTo(a.X, a.Y, b.X, b.Y, s.X, s.Y)
+        } else {
+            result.Push(pullControls(s, c, amount))
+        }
+        if !s.Is(.Close) {
+            prev = s.End()
+        }
+        i += 1
+    }
+    result
+}
+
+fn pull(p Point, c Point, amount f64) Point {
+    Pt(p.X + (c.X - p.X) * amount, p.Y + (c.Y - p.Y) * amount)
+}
+
+fn pullControls(s Segment, c Point, amount f64) Segment {
+    if !s.Is(.Curve) return s
+    const a = pull(Pt(s.X1, s.Y1), c, amount)
+    const b = pull(Pt(s.X2, s.Y2), c, amount)
+    CurveSeg(a.X, a.Y, b.X, b.Y, s.X, s.Y)
+}
+
+// Redraws a path through jittered points spaced by detail per hundred
+// units, moving each up to size; the seed makes it repeatable.
+fn Roughen(
+    source Path,
+    size f64,
+    detail i32,
+    smooth bool,
+    seed u32
+) Path {
+    var rand = num.NewRandom(seed)
+    var result = NewPath()
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        const contour = list.At(c)
+        const closed = ContourClosed(contour)
+        const length = PathLength(contour)
+        const count = num.MaxInt(3, num.Int(length / 100.0 * num.Real(detail)))
+        const samples = SamplePath(contour, length / num.Real(count))
+        var pts = NewPoints()
+        var i = 0
+        while i < samples.Len() {
+            const at = samples.At(i).Point
+            const dy = (rand.NextDouble() * 2.0 - 1.0) * size
+            const dx = (rand.NextDouble() * 2.0 - 1.0) * size
+            pts.Push(Pt(at.X + dx, at.Y + dy))
+            i += 1
+        }
+        if closed && pts.Len() > 1 {
+            pts.Truncate(pts.Len() - 1)
+        }
+        result.Append(pointsPath(pts, closed, smooth))
+        c += 1
+    }
+    result
+}
+
+fn pointsPath(pts Points, closed bool, smooth bool) Path {
+    if smooth return CatmullPath(pts, closed, 1.0)
+    PolygonPath(pts, closed)
+}
+
+// Redraws a path as a zigzag with a number of ridges per edge, each
+// reaching size away from the line.
+fn Zigzag(source Path, size f64, ridges i32, smooth bool) Path {
+    var result = NewPath()
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        const contour = list.At(c)
+        const closed = ContourClosed(contour)
+        const length = PathLength(contour)
+        const edges = Edges(contour, false).Len()
+        const n = num.MaxInt(2, ridges * 2 * edges)
+        var pts = NewPoints()
+        var i = 0
+        while i <= n {
+            const at = PointAt(contour, length * num.Real(i) / num.Real(n))
+            const sign = ridgeSign(i, n, closed)
+            pts.Push(Pt(
+                    at.Point.X - num.Sin(at.Angle) * size * sign,
+                    at.Point.Y + num.Cos(at.Angle) * size * sign
+                ))
+            i += 1
+        }
+        if closed {
+            pts.Truncate(pts.Len() - 1)
+        }
+        result.Append(pointsPath(pts, closed, smooth))
+        c += 1
+    }
+    result
+}
+
+fn ridgeSign(i i32, n i32, closed bool) f64 {
+    var sign = -1.0
+    if i % 2 == 0 {
+        sign = 1.0
+    }
+    if (i == 0 || i == n) && !closed return 0.0
+    sign
+}
+
+// Spins a path around its centre, the middle by degrees and the rim not
+// at all.
+fn Twist(source Path, degrees f64) Path {
+    const box = source.Bounds()
+    const c = Pt(box.Cx(), box.Cy())
+    const reach = num.Hypot(box.W, box.H) / 2.0
+    const rad = degrees * num.Pi() / 180.0
+    MapPoints(
+        source,
+        fn(p Point) Point capture(c, reach, rad) {
+            const dx = p.X - c.X
+            const dy = p.Y - c.Y
+            const r = num.Hypot(dx, dy)
+            const a = rad * (1.0 - num.Clamp(r / reach, 0.0, 1.0))
+            Pt(
+                c.X + dx * num.Cos(a) - dy * num.Sin(a),
+                c.Y + dx * num.Sin(a) + dy * num.Cos(a)
+            )
+        },
+        0.25
+    )
+}

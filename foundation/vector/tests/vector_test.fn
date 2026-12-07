@@ -1,0 +1,308 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+import std.bytes
+
+fn near(a f64, b f64, eps f64) bool {
+    num.Abs(a - b) <= eps
+}
+
+test "svg path data reads and writes back the same" {
+    const p = ParseSvg("M10 20 L30 20 C40 20 50 30 50 40 Z")
+    expect(p.Len() == 4)
+    const q = ParseSvg(p.ToSvg(2))
+    expect(q.ToSvg(2) == p.ToSvg(2))
+    const rel = ParseSvg("m10 10 h20 v20 h-20 z")
+    expect(rel.Len() == 5)
+    expect(near(rel.At(2).X, 30.0, 0.000001))
+    expect(near(rel.At(2).Y, 30.0, 0.000001))
+    const quad = ParseSvg("M0 0 Q50 100 100 0 T200 0")
+    expect(quad.Len() == 3)
+    const arc = ParseSvg("M0 0 A50 50 0 0 1 100 0")
+    expect(near(arc.Last().X, 100.0, 0.000001))
+    expect(near(arc.Bounds().H, 50.0, 0.5))
+    const exp = ParseSvg("M1e1 2E1L3,4")
+    expect(near(exp.At(0).X, 10.0, 0.000001))
+    expect(near(exp.At(0).Y, 20.0, 0.000001))
+}
+
+test "lengths convert between units" {
+    expect(near(ParseLength("1in", 0.0), 96.0, 0.000001))
+    expect(near(ParseLength(" 2.54CM ", 0.0), 96.0, 0.000001))
+    expect(near(ParseLength("12pt", 0.0), 16.0, 0.000001))
+    expect(near(ParseLength("", 7.0), 7.0, 0.000001))
+    expect(near(ParseLength("1e1px", 0.0), 10.0, 0.000001))
+    expect(near(MmPer("in"), 25.4, 0.000001))
+    expect(Cm(96.0) == "2.54cm")
+}
+
+test "bezier lengths follow the curve" {
+    const line = LineBezier(Pt(0.0, 0.0), Pt(100.0, 0.0))
+    expect(near(line.Length(), 100.0, 0.000001))
+    const k = Kappa()
+    const quarter = NewBezier(
+        Pt(100.0, 0.0),
+        Pt(100.0, 100.0 * k),
+        Pt(100.0 * k, 100.0),
+        Pt(0.0, 100.0)
+    )
+    expect(near(quarter.Length(), num.Pi() * 50.0, 0.1))
+    const mid = quarter.At(quarter.TAtLength(num.Pi() * 25.0))
+    expect(near(num.Hypot(mid.X, mid.Y), 100.0, 0.1))
+    expect(near(mid.X, mid.Y, 0.5))
+    const total = quarter.Left(0.3).Length() + quarter.Right(0.3).Length()
+    expect(near(total, quarter.Length(), 0.01))
+}
+
+fn squareEdges(bevel bool) OffsetEdges {
+    var edges = NewOffsetEdges()
+    var first CornerStyle = .Intersect
+    if bevel {
+        first = .Bevel
+    }
+    edges.Push(PointsOf([0.0, 0.0, 100.0, 0.0]), 10.0, first)
+    edges.Push(PointsOf([100.0, 0.0, 100.0, 50.0]), 10.0, .Intersect)
+    edges.Push(PointsOf([100.0, 50.0, 0.0, 50.0]), 15.0, .Intersect)
+    edges.Push(PointsOf([0.0, 50.0, 0.0, 0.0]), 10.0, .Intersect)
+    edges
+}
+
+fn boundsOf(pts Points) Rect {
+    var r = EmptyRect()
+    var i = 0
+    while i < pts.Len() {
+        r = r.Include(pts.At(i).X, pts.At(i).Y)
+        i += 1
+    }
+    r
+}
+
+test "offset rings grow outwards by each edge width" {
+    const edges = squareEdges(false)
+    const pts = OffsetClosed(edges)
+    const r = boundsOf(pts)
+    expect(near(r.X, -10.0, 0.001) && near(r.Y, -10.0, 0.001))
+    expect(near(r.X2(), 110.0, 0.001) && near(r.Y2(), 65.0, 0.001))
+    expect(pts.Len() == 4)
+    var rev = NewOffsetEdges()
+    var i = edges.Len() - 1
+    while i >= 0 {
+        rev.Push(edges.PointsAt(i).Reversed(), edges.WidthAt(i), .Intersect)
+        i -= 1
+    }
+    const r2 = boundsOf(OffsetClosed(rev))
+    expect(near(r2.X, -10.0, 0.001) && near(r2.X2(), 110.0, 0.001))
+    expect(OffsetClosed(squareEdges(true)).Len() == 5)
+}
+
+test "polygon booleans give the expected areas" {
+    const a = RectPath(0.0, 0.0, 10.0, 10.0)
+    const b = RectPath(5.0, 0.0, 10.0, 10.0)
+    expect(near(PathArea(PolygonBoolean(a, b, .Union)), 150.0, 0.01))
+    expect(near(PathArea(PolygonBoolean(a, b, .Intersect)), 50.0, 0.01))
+    expect(near(PathArea(PolygonBoolean(a, b, .Subtract)), 50.0, 0.01))
+    expect(near(PathArea(PolygonBoolean(a, b, .Exclude)), 100.0, 0.01))
+}
+
+test "curve booleans keep curves and areas" {
+    const a = EllipsePath(0.0, 0.0, 50.0, 50.0)
+    const b = EllipsePath(50.0, 0.0, 50.0, 50.0)
+    const union = CurveBoolean(a, b, .Union, false, false)
+    const inter = CurveBoolean(a, b, .Intersect, false, false)
+    const disc = num.Pi() * 2500.0
+    const lens = 2.0 * 2500.0 * num.Acos(0.5) - 25.0 * num.Sqrt(7500.0)
+    expect(near(num.Abs(PathSignedArea(inter)), lens, 15.0))
+    expect(near(num.Abs(PathSignedArea(union)), 2.0 * disc - lens, 30.0))
+    expect(PathContains(union, Pt(90.0, 0.0), false))
+    expect(!PathContains(inter, Pt(-40.0, 0.0), false))
+}
+
+test "a half circle fits in few curves" {
+    var pts = NewPoints()
+    var i = 0
+    while i <= 50 {
+        const a = num.Pi() * num.Real(i) / 50.0
+        pts.Push(Pt(100.0 * num.Cos(a), 100.0 * num.Sin(a)))
+        i += 1
+    }
+    const fit = FitCurves(pts, 0.5)
+    expect(fit.Len() >= 1 && fit.Len() <= 4)
+    i = 0
+    while i < pts.Len() {
+        const p = pts.At(i)
+        var best = num.Infinity()
+        var j = 0
+        while j < fit.Len() {
+            const bz = fit.At(j)
+            best = num.Min(best, bz.At(bz.NearestT(p.X, p.Y)).Distance(p))
+            j += 1
+        }
+        expect(best < 1.0)
+        i += 1
+    }
+}
+
+test "stroke outlines follow the width samples" {
+    const c = PointsOf([0.0, 0.0, 50.0, 0.0, 100.0, 0.0])
+    const w = num.NumbersOf([2.0, 10.0, 2.0])
+    const o = StrokeOutline(c, w, false)
+    var maxY = 0.0
+    var i = 0
+    while i < o.Len() {
+        maxY = num.Max(maxY, num.Abs(o.At(i).Y))
+        i += 1
+    }
+    expect(near(maxY, 5.0, 0.001))
+    const curve = ResponseCurve { X1 = 0.5 Y1 = 0.0 X2 = 1.0 Y2 = 0.5 }
+    expect(curve.Map(0.5) < 0.5)
+    expect(near(curve.Map(0.0), 0.0, 0.001) && near(curve.Map(1.0), 1.0, 0.001))
+}
+
+test "simplify keeps a circle round with fewer anchors" {
+    var dense = NewPath()
+    var i = 0
+    while i < 64 {
+        const a = 2.0 * num.Pi() * num.Real(i) / 64.0
+        const x = 100.0 * num.Cos(a)
+        const y = 100.0 * num.Sin(a)
+        if i == 0 {
+            dense.MoveTo(x, y)
+        } else {
+            dense.LineTo(x, y)
+        }
+        i += 1
+    }
+    dense.Close()
+    const simple = SimplifyPath(dense, 0.5, 40.0, false)
+    expect(AnchorCount(simple) < AnchorCount(dense))
+    const before = num.Abs(PathSignedArea(dense))
+    expect(near(num.Abs(PathSignedArea(simple)), before, 100.0))
+    const straight = SimplifyPath(dense, 0.5, 40.0, true)
+    expect(straight.Len() > 4)
+}
+
+test "live corners round a square" {
+    const square = RectPath(0.0, 0.0, 100.0, 100.0)
+    const round = LiveCorners(square, NewCornerOverrides(), 20.0, .Round)
+    const area = num.Abs(PathSignedArea(round))
+    const expected = 10000.0 - (4.0 - num.Pi()) * 400.0
+    expect(near(area, expected, 20.0))
+    var overrides = NewCornerOverrides()
+    overrides.SetKind(1, .Chamfer)
+    overrides.SetRadius(1, 10.0)
+    const cut = LiveCorners(square, overrides, 0.0, .Round)
+    expect(near(num.Abs(PathSignedArea(cut)), 10000.0 - 50.0, 0.5))
+    const knots = PointsOf([0.0, 0.0, 10.0, 10.0, 20.0, 0.0])
+    const spline = CatmullPath(knots, false, 1.0)
+    expect(spline.Len() == 3)
+}
+
+test "planar faces split overlapping shapes into regions" {
+    var shapes = NewPaths()
+    shapes.Push(RectPath(0.0, 0.0, 10.0, 10.0))
+    shapes.Push(RectPath(5.0, 0.0, 10.0, 10.0))
+    const faces = PlanarFaces(shapes)
+    expect(faces.Len() == 3)
+    var total = 0.0
+    var i = 0
+    while i < faces.Len() {
+        total += col.At(faces, i).Area
+        i += 1
+    }
+    expect(near(total, 150.0, 0.01))
+    match FaceAt(faces, Pt(7.0, 5.0)) {
+        Some(face): expect(near(face.Area, 50.0, 0.01))
+        None: expect(false)
+    }
+    var ring = NewPaths()
+    ring.Push(RectPath(0.0, 0.0, 30.0, 30.0))
+    ring.Push(RectPath(10.0, 10.0, 10.0, 10.0))
+    const nested = PlanarFaces(ring)
+    expect(nested.Len() == 2)
+    match FaceAt(nested, Pt(5.0, 5.0)) {
+        Some(face): expect(!PathContains(face.Path, Pt(15.0, 15.0), true))
+        None: expect(false)
+    }
+}
+
+test "warps move points inside their box" {
+    const box = NewRect(0.0, 0.0, 100.0, 100.0)
+    const amount = WarpAmount {
+        Bend = 1.0
+        Horizontal = 0.0
+        Vertical = 0.0
+        Upright = false
+    }
+    const top = WarpPreset(.Arc, box, Pt(50.0, 0.0), amount)
+    expect(near(top.Y, -50.0, 0.000001))
+    const corner = WarpPreset(.Arc, box, Pt(0.0, 0.0), amount)
+    expect(near(corner.Y, 0.0, 0.000001))
+    expect(WarpStyleId(WarpStyleFromId("shell-upper")) == "shell-upper")
+    expect(WarpStyleId(WarpStyleAt(14)) == "twist")
+    const grid = PointsOf([0.0, 0.0, 200.0, 0.0, 0.0, 100.0, 200.0, 100.0])
+    const moved = WarpMesh(grid, 1, 1, box, Pt(50.0, 50.0))
+    expect(near(moved.X, 100.0, 0.000001) && near(moved.Y, 50.0, 0.000001))
+    const src = PointsOf([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 1.0])
+    const dst = PointsOf([0.0, 0.0, 2.0, 0.0, 2.0, 3.0, 0.0, 3.0])
+    const h = Homography(src, dst)
+    const p = Project(h, Pt(0.5, 0.5))
+    expect(near(p.X, 1.0, 0.000001) && near(p.Y, 1.5, 0.000001))
+    const square = RectPath(0.0, 0.0, 100.0, 100.0)
+    const pucker = PuckerBloat(square, 0.5)
+    expect(PathSignedArea(pucker) < PathSignedArea(square))
+    const rough = Roughen(square, 5.0, 10, false, 42)
+    const again = Roughen(square, 5.0, 10, false, 42)
+    expect(rough.ToSvg(4) == again.ToSvg(4))
+    expect(Zigzag(square, 5.0, 2, false).Len() > 8)
+    expect(near(Twist(square, 0.0).Bounds().W, 100.0, 0.01))
+}
+
+fn checker(width u64, height u64) Result<own bytes.Bytes, bytes.Error> {
+    const made = bytes.NewBuilder(width * height * 4) else error {
+        return .Err(error)
+    }
+    var builder = made
+    var y u64 = 0
+    while y < height {
+        var x u64 = 0
+        while x < width {
+            var v u64 = 255
+            if x >= 4 && x < 12 && y >= 4 && y < 12 {
+                v = 0
+            }
+            builder.WriteByte(v) else error {
+                return .Err(error)
+            }
+            builder.WriteByte(v) else error {
+                return .Err(error)
+            }
+            builder.WriteByte(v) else error {
+                return .Err(error)
+            }
+            builder.WriteByte(255) else error {
+                return .Err(error)
+            }
+            x += 1
+        }
+        y += 1
+    }
+    builder.Finish()
+}
+
+test "a bitmap traces into a filled square" {
+    const image = checker(16, 16) else {
+        expect(false)
+        return
+    }
+    const layers = BitmapTrace(image, 16, 16, 64, DefaultTraceOptions())
+    expect(layers.Len() == 1)
+    const layer = col.At(layers, 0)
+    expect(layer.Pixels == 64)
+    expect(near(num.Abs(PathSignedArea(layer.Path)), 64.0, 8.0))
+    var colour = DefaultTraceOptions()
+    colour.Mode = .Color
+    colour.Colors = 2
+    const split = BitmapTrace(image, 16, 16, 64, colour)
+    expect(split.Len() == 2)
+}

@@ -1,0 +1,84 @@
+package singularity.collections
+
+struct item implements Cloner<item> {
+    Name String
+    Weight i32
+
+    fn Clone(self) item {
+        item { Name = self.Name + "" Weight = self.Weight }
+    }
+}
+
+test "a list grows past many levels and keeps every value" {
+    var list = NewVec<item>()
+    var i = 0
+    while i < 5000 {
+        list.Push(item { Name = "n" Weight = i })
+        i += 1
+    }
+    expect(list.Len() == 5000)
+    var total = 0
+    list.Each(
+        fn(index i32, value item) void capture(&total) {
+            discard index
+            total += value.Weight
+        }
+    )
+    expect(total == 12497500)
+    expect(At(list, 4321).Weight == 4321)
+    var taken = list.Take(17)
+    taken.Weight = 1
+    list.Put(17, $taken)
+    expect(At(list, 17).Weight == 1)
+    list.Edit(
+        18,
+        fn(&value item) void {
+            value.Weight = 2
+        }
+    )
+    expect(At(list, 18).Weight == 2)
+}
+
+test "a list inserts, removes, reverses and sorts" {
+    var list = NewVec<i32>()
+    list.Push(3)
+    list.Push(1)
+    list.Push(2)
+    list.Insert(0, 9)
+    expect(list.Take(0) == 9)
+    list.Put(0, 9)
+    expect(list.RemoveAt(0) == 9)
+    list.Sort(
+        fn(a i32, b i32) i32 {
+            a - b
+        }
+    )
+    expect(list.Take(0) == 1)
+    list.Put(0, 1)
+    list.Reverse()
+    expect(list.Take(0) == 3)
+    list.Put(0, 3)
+    discard list.Pop()
+    list.Truncate(1)
+    expect(list.Len() == 1)
+}
+
+test "a map keeps keys in order and replaces values" {
+    var map = NewMap<item>()
+    map.Set("b", item { Name = "two" Weight = 2 })
+    map.Set("a", item { Name = "one" Weight = 1 })
+    map.Set("c", item { Name = "three" Weight = 3 })
+    map.Set("b", item { Name = "deux" Weight = 22 })
+    expect(map.Len() == 3)
+    expect(map.KeyAt(0) == "a" && map.KeyAt(2) == "c")
+    match Get(map, "b") {
+        Some(found): expect(found.Weight == 22 && found.Name == "deux")
+        None: expect(false)
+    }
+    expect(!map.Has("z"))
+    match map.Remove("a") {
+        Some(gone): expect(gone.Weight == 1)
+        None: expect(false)
+    }
+    expect(map.Len() == 2 && map.IndexOf("c") == 1)
+}

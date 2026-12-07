@@ -1,0 +1,434 @@
+package singularity.collections
+
+import std.collections
+
+// A value that can make a separate copy of itself.
+contract Cloner<T> {
+    // Returns a separate copy.
+    fn Clone(self) T
+}
+
+struct node<T> {
+    items [16]Option<T>
+    kids [16]Option<own node<T>>
+}
+
+fn newNode<T>() own node<T> {
+    own node<T> {
+        items = [
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None
+        ]
+        kids = [
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None,
+            .None
+        ]
+    }
+}
+
+fn slot(index i32, depth i32) usize {
+    var value = index
+    var level = depth
+    while level > 0 {
+        value = value / 16
+        level -= 1
+    }
+    const result = usize.From(value % 16) else {
+        panic("negative position")
+    }
+    result
+}
+
+fn putIn<T>(&at node<T>, index i32, depth i32, $value T) void {
+    const k = slot(index, depth)
+    if depth == 0 {
+        at.items[k] = .Some(value)
+        return
+    }
+    var child = newNode<T>()
+    match replace at.kids[k] with .None {
+        Some(existing): {
+            child = existing
+        }
+        None: {}
+    }
+    putIn(&child, index, depth - 1, $value)
+    at.kids[k] = .Some(child)
+}
+
+fn takeFrom<T>(&at node<T>, index i32, depth i32) Option<T> {
+    const k = slot(index, depth)
+    if depth == 0 return replace at.items[k] with .None
+    match replace at.kids[k] with .None {
+        Some(existing): {
+            var child = existing
+            const found = takeFrom(&child, index, depth - 1)
+            at.kids[k] = .Some(child)
+            found
+        }
+        None: .None
+    }
+}
+
+fn visitItem<T>(item Option<T>, visit fn(T) void) void {
+    match item {
+        Some(value): visit(value)
+        None: {}
+    }
+}
+
+fn visitKid<T>(
+    kid Option<own node<T>>,
+    index i32,
+    depth i32,
+    visit fn(T) void
+) void {
+    match kid {
+        Some(child): visitIn(child, index, depth, visit)
+        None: {}
+    }
+}
+
+fn visitIn<T>(at node<T>, index i32, depth i32, visit fn(T) void) void {
+    const k = slot(index, depth)
+    if depth == 0 {
+        visitItem(at.items[k], visit)
+        return
+    }
+    visitKid(at.kids[k], index, depth - 1, visit)
+}
+
+fn eachItem<T>(item Option<T>, index i32, visit fn(i32, T) void) void {
+    match item {
+        Some(value): visit(index, value)
+        None: {}
+    }
+}
+
+fn eachKid<T>(
+    kid Option<own node<T>>,
+    depth i32,
+    base i32,
+    limit i32,
+    visit fn(i32, T) void
+) void {
+    match kid {
+        Some(child): eachIn(child, depth, base, limit, visit)
+        None: {}
+    }
+}
+
+fn eachIn<T>(
+    at node<T>,
+    depth i32,
+    base i32,
+    limit i32,
+    visit fn(i32, T) void
+) void {
+    var k usize = 0
+    while k < 16 {
+        const offset = i32.From(k) else {
+            return
+        }
+        if depth == 0 {
+            if base + offset >= limit return
+            eachItem(at.items[k], base + offset, visit)
+        } else {
+            const span = capacityAt(depth - 1)
+            if base + offset * span >= limit return
+            eachKid(at.kids[k], depth - 1, base + offset * span, limit, visit)
+        }
+        k += 1
+    }
+}
+
+fn capacityAt(depth i32) i32 {
+    var capacity = 16
+    var level = 0
+    while level < depth {
+        capacity = capacity * 16
+        level += 1
+    }
+    capacity
+}
+
+// A growable list of values read and written by position.
+//
+// A value is read in place with Visit, moved out with Take and back with
+// Put; values that implement Cloner can be copied out with At.
+struct Vec<T> {
+    root own node<T>
+    depth i32
+    length i32
+
+    // Counts the values.
+    fn Len(self) i32 {
+        self.length
+    }
+
+    // Reports whether the list holds nothing.
+    fn IsEmpty(self) bool {
+        self.length == 0
+    }
+
+    // Adds a value at the end.
+    fn Push(&self, $value T) void {
+        if self.length == capacityAt(self.depth) {
+            var grown = newNode<T>()
+            const old = replace self.root with newNode<T>()
+            grown.kids[0] = .Some(old)
+            self.root = grown
+            self.depth += 1
+        }
+        const at = self.length
+        const depth = self.depth
+        putIn(&self.root, at, depth, $value)
+        self.length += 1
+    }
+
+    // Takes out the last value.
+    fn Pop(&self) Option<T> {
+        if self.length == 0 return .None
+        const at = self.length - 1
+        const depth = self.depth
+        const value = takeFrom(&self.root, at, depth)
+        self.length -= 1
+        value
+    }
+
+    // Moves the value at a position out, leaving the place empty until a
+    // value is put back with Put. An empty or missing place stops the
+    // program.
+    fn Take(&self, index i32) T {
+        if index < 0 || index >= self.length {
+            panic("position outside the list")
+        }
+        const depth = self.depth
+        match takeFrom(&self.root, index, depth) {
+            Some(value): value
+            None: panic("empty place in the list")
+        }
+    }
+
+    // Puts a value at a position inside the list, dropping the value that
+    // was there.
+    fn Put(&self, index i32, $value T) void {
+        if index < 0 || index >= self.length {
+            panic("position outside the list")
+        }
+        const depth = self.depth
+        putIn(&self.root, index, depth, $value)
+    }
+
+    // Reads the value at a position in place.
+    fn Visit(self, index i32, visit fn(T) void) void {
+        if index < 0 || index >= self.length {
+            panic("position outside the list")
+        }
+        visitIn(self.root, index, self.depth, visit)
+    }
+
+    // Changes the value at a position in place.
+    fn Edit(&self, index i32, change fn(&T) void) void {
+        var value = self.Take(index)
+        change(&value)
+        self.Put(index, $value)
+    }
+
+    // Reads every value in order with its position.
+    fn Each(self, visit fn(i32, T) void) void {
+        eachIn(self.root, self.depth, 0, self.length, visit)
+    }
+
+    // Exchanges the values at two positions.
+    fn Swap(&self, first i32, second i32) void {
+        if first == second return
+        const a = self.Take(first)
+        const b = self.Take(second)
+        self.Put(first, $b)
+        self.Put(second, $a)
+    }
+
+    // Puts a value before a position; the length is a valid position.
+    fn Insert(&self, index i32, $value T) void {
+        if index < 0 || index > self.length {
+            panic("position outside the list")
+        }
+        self.Push($value)
+        var at = self.length - 1
+        while at > index {
+            self.Swap(at - 1, at)
+            at -= 1
+        }
+    }
+
+    // Takes out the value at a position, closing the gap.
+    fn RemoveAt(&self, index i32) T {
+        if index < 0 || index >= self.length {
+            panic("position outside the list")
+        }
+        var at = index
+        while at < self.length - 1 {
+            self.Swap(at, at + 1)
+            at += 1
+        }
+        match self.Pop() {
+            Some(value): value
+            None: panic("empty place in the list")
+        }
+    }
+
+    // Keeps only the first values.
+    fn Truncate(&self, length i32) void {
+        while self.length > length {
+            discard self.Pop()
+        }
+    }
+
+    // Removes every value.
+    fn Clear(&self) void {
+        self.root = newNode<T>()
+        self.depth = 0
+        self.length = 0
+    }
+
+    // Reverses the order of the values.
+    fn Reverse(&self) void {
+        var low = 0
+        var high = self.length - 1
+        while low < high {
+            self.Swap(low, high)
+            low += 1
+            high -= 1
+        }
+    }
+
+    // Sorts the values with a comparison that returns a negative number,
+    // zero or a positive number; equal values keep their order.
+    fn Sort(&self, compare fn(T, T) i32) void {
+        var list = collections.NewList<T>()
+        while self.length > 0 {
+            match self.Pop() {
+                Some(value): list.PushFront($value)
+                None: {}
+            }
+        }
+        var sorted = collections.Sort($list, compare)
+        while !sorted.IsEmpty() {
+            match sorted.PopFront() {
+                Some(value): self.Push($value)
+                None: {}
+            }
+        }
+    }
+}
+
+// Makes an empty list.
+fn NewVec<T>() Vec<T> {
+    Vec<T> { root = newNode<T>() depth = 0 length = 0 }
+}
+
+// Returns a copy of the value at a position.
+fn At<T Cloner<T>>(list Vec<T>, index i32) T {
+    var found Option<T> = .None
+    list.Visit(
+        index,
+        fn(value T) void capture(&found) {
+            found = .Some(value.Clone())
+        }
+    )
+    match found {
+        Some(value): value
+        None: panic("empty place in the list")
+    }
+}
+
+// Returns a separate list with copies of every value.
+fn CloneVec<T Cloner<T>>(list Vec<T>) Vec<T> {
+    var result = NewVec<T>()
+    list.Each(
+        fn(index i32, value T) void capture(&result) {
+            discard index
+            result.Push(value.Clone())
+        }
+    )
+    result
+}
+
+// Returns the whole number at a position.
+fn IntAt(list Vec<i32>, index i32) i32 {
+    var found = 0
+    list.Visit(
+        index,
+        fn(value i32) void capture(&found) {
+            found = value
+        }
+    )
+    found
+}
+
+// Returns the real number at a position.
+fn RealAt(list Vec<f64>, index i32) f64 {
+    var found = 0.0
+    list.Visit(
+        index,
+        fn(value f64) void capture(&found) {
+            found = value
+        }
+    )
+    found
+}
+
+// Returns a copy of the text at a position.
+fn TextAt(list Vec<String>, index i32) String {
+    var found = ""
+    list.Visit(
+        index,
+        fn(value String) void capture(&found) {
+            found = value + ""
+        }
+    )
+    found
+}
+
+// Reports whether a list of whole numbers holds a value.
+fn HasInt(list Vec<i32>, wanted i32) bool {
+    var found = false
+    list.Each(
+        fn(index i32, value i32) void capture(&found, wanted) {
+            discard index
+            if value == wanted {
+                found = true
+            }
+        }
+    )
+    found
+}

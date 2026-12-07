@@ -1,0 +1,310 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+
+// One bounded region of a set of paths laid flat, holes included.
+struct PlanarFace implements col.Cloner<PlanarFace> {
+    // Holds the outline and the outlines of its holes.
+    Path Path
+    // Holds a point inside the region.
+    Sample Point
+    // Holds the area of the outer outline.
+    Area f64
+
+    // Returns a separate copy.
+    fn Clone(self) PlanarFace {
+        PlanarFace {
+            Path = self.Path.Copy()
+            Sample = self.Sample
+            Area = self.Area
+        }
+    }
+}
+
+fn twinOf(half i32) i32 {
+    if half % 2 == 0 return half + 1
+    half - 1
+}
+
+struct halfGraph {
+    points Points
+    curves col.Vec<CurveEdge>
+    from num.Numbers
+    to num.Numbers
+    angle num.Numbers
+    used num.Numbers
+    component num.Numbers
+    outgoing col.Vec<num.Numbers>
+
+    fn Len(self) i32 {
+        self.curves.Len()
+    }
+
+    fn Curve(self, half i32) CurveEdge {
+        col.At(self.curves, half)
+    }
+
+    fn Vertex(&self, p Point, snap f64) i32 {
+        var i = 0
+        while i < self.points.Len() {
+            if self.points.At(i).Distance(p) <= snap return i
+            i += 1
+        }
+        self.points.Push(p)
+        var list = num.NewNumbers()
+        self.outgoing.Push($list)
+        self.points.Len() - 1
+    }
+
+    fn AddPiece(&self, piece CurveEdge, snap f64) void {
+        const a = self.Vertex(piece.Start, snap)
+        const b = self.Vertex(piece.End(), snap)
+        if a == b && !piece.IsCurve() return
+        self.addHalf(a, b, piece)
+        self.addHalf(b, a, piece.Reversed())
+    }
+
+    fn addHalf(&self, from i32, to i32, curve CurveEdge) void {
+        const t0 = curve.Tangent(0.0)
+        const angle = num.Atan2(t0.Y, t0.X)
+        const index = self.curves.Len()
+        var copy = curve.Clone()
+        self.curves.Push($copy)
+        self.from.Push(num.Real(from))
+        self.to.Push(num.Real(to))
+        self.angle.Push(angle)
+        self.used.Push(0.0)
+        self.component.Push(-1.0)
+        var list = self.outgoing.Take(from)
+        var pos = 0
+        while pos < list.Len() && self.angleOf(list.At(pos)) <= angle {
+            pos += 1
+        }
+        list.Insert(pos, num.Real(index))
+        self.outgoing.Put(from, $list)
+    }
+
+    fn angleOf(self, half f64) f64 {
+        self.angle.At(num.Int(half))
+    }
+
+    fn Outgoing(&self, vertex i32) num.Numbers {
+        var list = self.outgoing.Take(vertex)
+        const copy = list.Copy()
+        self.outgoing.Put(vertex, $list)
+        copy
+    }
+
+    fn Group(&self) void {
+        var comp = 0.0
+        var h = 0
+        while h < self.Len() {
+            if self.component.At(h) < 0.0 {
+                self.flood(h, comp)
+                comp += 1.0
+            }
+            h += 1
+        }
+    }
+
+    fn flood(&self, start i32, comp f64) void {
+        var stack = num.NewNumbers()
+        stack.Push(num.Real(start))
+        while !stack.IsEmpty() {
+            const cur = num.Int(stack.Last())
+            stack.Truncate(stack.Len() - 1)
+            if self.component.At(cur) < 0.0 {
+                self.component.Set(cur, comp)
+                self.component.Set(twinOf(cur), comp)
+                self.pushFree(&stack, num.Int(self.to.At(cur)))
+                self.pushFree(&stack, num.Int(self.from.At(cur)))
+            }
+        }
+    }
+
+    fn pushFree(&self, &stack num.Numbers, vertex i32) void {
+        const list = self.Outgoing(vertex)
+        var k = 0
+        while k < list.Len() {
+            if self.component.At(num.Int(list.At(k))) < 0.0 {
+                stack.Push(list.At(k))
+            }
+            k += 1
+        }
+    }
+
+    fn Next(&self, cur i32) i32 {
+        const list = self.Outgoing(num.Int(self.to.At(cur)))
+        const tin = self.Curve(cur).Tangent(1.0)
+        const back = num.Atan2(-tin.Y, -tin.X)
+        const twin = twinOf(cur)
+        var next = -1
+        var best = num.Infinity()
+        var k = 0
+        while k < list.Len() {
+            const cand = num.Int(list.At(k))
+            const d = turnFrom(back, self.angle.At(cand))
+            if (cand != twin || list.Len() <= 1) && d < best {
+                best = d
+                next = cand
+            }
+            k += 1
+        }
+        if next < 0 return twin
+        next
+    }
+
+    fn Trace(&self, start i32) Option<Path> {
+        var loop = NewPath()
+        const first = self.Curve(start)
+        loop.MoveTo(first.Start.X, first.Start.Y)
+        var cur = start
+        var guard = 0
+        var going = true
+        while going {
+            self.used.Set(cur, 1.0)
+            loop.Push(self.Curve(cur).Segment)
+            const next = self.Next(cur)
+            going = next != start
+            guard += 1
+            const stuck = self.used.At(next) == 1.0 || guard > self.Len()
+            if going && stuck return .None
+            cur = next
+        }
+        loop.Close()
+        .Some(loop)
+    }
+}
+
+fn turnFrom(back f64, angle f64) f64 {
+    var d = back - angle
+    while d <= 0.000000001 {
+        d += 2.0 * num.Pi()
+    }
+    d
+}
+
+fn newHalfGraph() halfGraph {
+    halfGraph {
+        points = NewPoints()
+        curves = col.NewVec<CurveEdge>()
+        from = num.NewNumbers()
+        to = num.NewNumbers()
+        angle = num.NewNumbers()
+        used = num.NewNumbers()
+        component = num.NewNumbers()
+        outgoing = col.NewVec<num.Numbers>()
+    }
+}
+
+// Splits a set of paths at every crossing and returns each bounded region
+// they enclose, the way a paint bucket sees them.
+fn PlanarFaces(paths Paths) col.Vec<PlanarFace> {
+    const arr = NewArrangement(paths, num.NewNumbers(), false)
+    const snap = num.Max(arr.Epsilon * 200.0, 0.0001)
+    var graph = newHalfGraph()
+    var i = 0
+    while i < arr.PieceCount() {
+        graph.AddPiece(arr.PieceAt(i), snap)
+        i += 1
+    }
+    graph.Group()
+    var faces = faceSet {
+        Bounded = col.NewVec<PlanarFace>()
+        BoundedComp = num.NewNumbers()
+        Outers = NewPaths()
+        OuterComp = num.NewNumbers()
+    }
+    var h = 0
+    while h < graph.Len() {
+        if graph.used.At(h) == 0.0 {
+            const comp = graph.component.At(h)
+            faces.Add(graph.Trace(h), comp)
+        }
+        h += 1
+    }
+    faces.AttachOuters()
+    col.CloneVec(faces.Bounded)
+}
+
+struct faceSet {
+    Bounded col.Vec<PlanarFace>
+    BoundedComp num.Numbers
+    Outers Paths
+    OuterComp num.Numbers
+
+    fn Add(&self, traced Option<Path>, comp f64) void {
+        match traced {
+            Some(loop): self.addLoop(loop, comp)
+            None: {}
+        }
+    }
+
+    fn addLoop(&self, loop Path, comp f64) void {
+        const area = PathSignedArea(loop)
+        if area > 0.000001 {
+            var face = PlanarFace {
+                Path = loop.Copy()
+                Sample = InteriorPoint(loop)
+                Area = area
+            }
+            self.Bounded.Push($face)
+            self.BoundedComp.Push(comp)
+            return
+        }
+        self.Outers.Push(loop)
+        self.OuterComp.Push(comp)
+    }
+
+    fn AttachOuters(&self) void {
+        var i = 0
+        while i < self.Outers.Len() {
+            const outer = self.Outers.At(i)
+            const best = self.owner(outer, self.OuterComp.At(i))
+            if best >= 0 {
+                var face = self.Bounded.Take(best)
+                face.Path.Append(outer)
+                face.Sample = InteriorPoint(face.Path)
+                self.Bounded.Put(best, $face)
+            }
+            i += 1
+        }
+    }
+
+    fn owner(self, outer Path, comp f64) i32 {
+        const edges = Edges(outer, false)
+        if edges.IsEmpty() return -1
+        const probe = col.At(edges, 0).At(0.5)
+        var best = -1
+        var bestArea = num.Infinity()
+        var f = 0
+        while f < self.Bounded.Len() {
+            const face = col.At(self.Bounded, f)
+            const other = self.BoundedComp.At(f) != comp
+            const smaller = face.Area < bestArea
+            if other && smaller && PathContains(face.Path, probe, false) {
+                best = f
+                bestArea = face.Area
+            }
+            f += 1
+        }
+        best
+    }
+}
+
+// Returns the smallest face that holds a point, if any does.
+fn FaceAt(faces col.Vec<PlanarFace>, p Point) Option<PlanarFace> {
+    var best Option<PlanarFace> = .None
+    var bestArea = num.Infinity()
+    var i = 0
+    while i < faces.Len() {
+        const face = col.At(faces, i)
+        if face.Area < bestArea && PathContains(face.Path, p, false) {
+            bestArea = face.Area
+            best = .Some(face)
+        }
+        i += 1
+    }
+    best
+}

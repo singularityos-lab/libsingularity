@@ -1,0 +1,560 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+
+// How the outline of a stroke turns a corner.
+enum JoinKind {
+    // Meets in a sharp point up to the miter limit.
+    Miter
+    // Rounds the corner.
+    Round
+    // Cuts the corner straight.
+    Bevel
+}
+
+// How the ends of an open stroke are drawn.
+enum CapKind {
+    // Stops flat at the end point.
+    Butt
+    // Ends in a half circle.
+    Round
+    // Ends in a square half a width past the end point.
+    Square
+}
+
+// Where a stroke lies on its path.
+enum StrokeAlign {
+    // Straddles the path.
+    Center
+    // Lies inside a closed path.
+    Inside
+    // Lies outside a closed path.
+    Outside
+}
+
+// How wide a variable stroke is at a fraction of its length, on each
+// side.
+struct WidthPoint implements col.Cloner<WidthPoint> {
+    // Holds the fraction of the length, from 0 to 1.
+    T f64
+    // Holds the scale of the left half width.
+    Left f64
+    // Holds the scale of the right half width.
+    Right f64
+
+    // Returns a separate copy.
+    fn Clone(self) WidthPoint {
+        WidthPoint { T = self.T Left = self.Left Right = self.Right }
+    }
+}
+
+fn unitOr(p Point) Point {
+    const l = num.Hypot(p.X, p.Y)
+    if l < 0.000000000001 || !num.IsFinite(l) return Pt(1.0, 0.0)
+    Pt(p.X / l, p.Y / l)
+}
+
+fn normalPoint(e CurveEdge, t f64, d f64) Point {
+    const p = e.At(t)
+    const u = unitOr(e.Tangent(t))
+    Pt(p.X - u.Y * d, p.Y + u.X * d)
+}
+
+fn normalDerivative(e CurveEdge, t f64, d f64) Point {
+    const first = e.Tangent(t)
+    if !e.IsCurve() return first
+    const second = e.Second(t)
+    const length = num.Hypot(first.X, first.Y)
+    if length < 0.000000001 return first
+    const cross = first.X * second.Y - first.Y * second.X
+    const k = cross / (length * length * length)
+    Pt(first.X * (1.0 - d * k), first.Y * (1.0 - d * k))
+}
+
+fn fitOffset(&path Path, e CurveEdge, d f64, a f64, b f64, depth i32) void {
+    const start = normalPoint(e, a, d)
+    const end = normalPoint(e, b, d)
+    if !e.IsCurve() {
+        path.LineTo(end.X, end.Y)
+        return
+    }
+    const first = normalDerivative(e, a, d)
+    const last = normalDerivative(e, b, d)
+    const step = (b - a) / 3.0
+    const seg = CurveSeg(
+        start.X + first.X * step,
+        start.Y + first.Y * step,
+        end.X - last.X * step,
+        end.Y - last.Y * step,
+        end.X,
+        end.Y
+    )
+    var worst = 0.0
+    var i = 1
+    while i < 12 {
+        const t = num.Real(i) / 12.0
+        const off = normalPoint(e, a + (b - a) * t, d)
+        worst = num.Max(worst, SegPoint(start, seg, t).Distance(off))
+        i += 1
+    }
+    if worst > 0.02 && depth < 12 {
+        const middle = (a + b) / 2.0
+        fitOffset(&path, e, d, a, middle, depth + 1)
+        fitOffset(&path, e, d, middle, b, depth + 1)
+        return
+    }
+    path.Push(seg)
+}
+
+fn joinOffset(
+    &path Path,
+    before CurveEdge,
+    next CurveEdge,
+    d f64,
+    kind JoinKind,
+    limit f64
+) void {
+    const a = normalPoint(before, 1.0, d)
+    const b = normalPoint(next, 0.0, d)
+    if a.Distance(b) < 0.00000001 return
+    const incoming = unitOr(before.Tangent(1.0))
+    const outgoing = unitOr(next.Tangent(0.0))
+    const cross = incoming.X * outgoing.Y - incoming.Y * outgoing.X
+    const along = incoming.X * outgoing.X + incoming.Y * outgoing.Y
+    if cross * d >= 0.0 {
+        path.LineTo(next.Start.X, next.Start.Y)
+        path.LineTo(b.X, b.Y)
+        return
+    }
+    match kind {
+        Round: {
+            Arc(&path, next.Start, a, b, num.Atan2(cross, along))
+            return
+        }
+        Miter: {
+            if num.Abs(cross) > 0.0000000001 {
+                const dist = ((b.X - a.X) * outgoing.Y -
+                    (b.Y - a.Y) * outgoing.X) / cross
+                const corner = Pt(
+                    a.X + incoming.X * dist,
+                    a.Y + incoming.Y * dist
+                )
+                if corner.Distance(next.Start) <= num.Abs(d) * limit {
+                    path.LineTo(corner.X, corner.Y)
+                }
+            }
+        }
+        Bevel: {}
+    }
+    path.LineTo(b.X, b.Y)
+}
+
+fn offsetSide(
+    segs col.Vec<CurveEdge>,
+    closed bool,
+    d f64,
+    kind JoinKind,
+    limit f64
+) Path {
+    var path = NewPath()
+    if segs.IsEmpty() return path
+    const first = col.At(segs, 0)
+    const start = normalPoint(first, 0.0, d)
+    path.MoveTo(start.X, start.Y)
+    var before = first.Clone()
+    var i = 0
+    while i < segs.Len() {
+        const edge = col.At(segs, i)
+        if i > 0 {
+            joinOffset(&path, before, edge, d, kind, limit)
+        }
+        fitOffset(&path, edge, d, 0.0, 1.0, 0)
+        before = edge
+        i += 1
+    }
+    if closed {
+        joinOffset(&path, before, first, d, kind, limit)
+        path.Close()
+    }
+    path
+}
+
+fn contourEdges(contour Path) col.Vec<CurveEdge> {
+    var result = col.NewVec<CurveEdge>()
+    const move = contour.At(0)
+    var start = move.End()
+    var i = 1
+    while i < contour.Len() {
+        var s = contour.At(i)
+        if s.Is(.Close) {
+            s = Seg(.Line, move.X, move.Y)
+        }
+        const e = NewCurveEdge(start, s)
+        start = e.End()
+        if s.Is(.Curve) || e.Start.Distance(e.End()) > 0.0000000001 {
+            result.Push($e)
+        }
+        i += 1
+    }
+    result
+}
+
+// Pushes the outline of a path out by a distance, or in when it is
+// negative; a closed path grows or shrinks as a filled shape.
+fn CurveOffset(source Path, amount f64, kind JoinKind, limit f64) Path {
+    if num.Abs(amount) < 0.000000001 return source.Copy()
+    if AllClosed(source) {
+        const band = Stroke(
+            source,
+            num.Abs(amount) * 2.0,
+            kind,
+            .Butt,
+            limit,
+            .Center
+        )
+        var op = BoolOp.Subtract
+        if amount > 0.0 {
+            op = .Union
+        }
+        return CurveBoolean(source, band, op, false, false)
+    }
+    var result = NewPath()
+    const all = Edges(source, true)
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        const contour = list.At(c)
+        const segs = contourEdges(contour)
+        if !segs.IsEmpty() {
+            const closed = ContourClosed(contour)
+            var d = amount
+            if closed && leftIsInside(all, col.At(segs, 0)) {
+                d = 0.0 - amount
+            }
+            result.Append(offsetSide(segs, closed, d, kind, limit))
+        }
+        c += 1
+    }
+    result
+}
+
+fn leftIsInside(all col.Vec<CurveEdge>, edge CurveEdge) bool {
+    const middle = edge.At(0.5)
+    const dir = unitOr(edge.Tangent(0.5))
+    Winding(all, Pt(middle.X - dir.Y * 0.01, middle.Y + dir.X * 0.01)) != 0
+}
+
+// Rebuilds a path as the outline of the area it fills, removing overlaps.
+fn Clean(path Path) Path {
+    var list = NewPaths()
+    list.Push(path)
+    const arrangement = NewArrangement(list, num.NewNumbers(), true)
+    arrangement.Region(
+        fn(s String) bool {
+            InSet(s, 0)
+        }
+    )
+}
+
+fn capOffset(
+    &path Path,
+    center Point,
+    from Point,
+    to Point,
+    tangent Point,
+    radius f64,
+    kind CapKind
+) void {
+    match kind {
+        Round: Arc(&path, center, from, to, 0.0 - num.Pi())
+        Square: {
+            path.LineTo(
+                from.X + tangent.X * radius,
+                from.Y + tangent.Y * radius
+            )
+            path.LineTo(to.X + tangent.X * radius, to.Y + tangent.Y * radius)
+            path.LineTo(to.X, to.Y)
+        }
+        Butt: path.LineTo(to.X, to.Y)
+    }
+}
+
+// Returns the filled outline of a stroke along a path.
+fn Stroke(
+    source Path,
+    width f64,
+    kind JoinKind,
+    ends CapKind,
+    limit f64,
+    align StrokeAlign
+) Path {
+    var result = NewPath()
+    if width <= 0.0 return result
+    var w = width * 2.0
+    match align {
+        Center: {
+            w = width
+        }
+        Inside: {}
+        Outside: {}
+    }
+    const r = w / 2.0
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        result.Append(strokeContour(list.At(c), r, kind, ends, limit))
+        c += 1
+    }
+    var outline = Clean(result)
+    if outline.IsEmpty() {
+        outline = result
+    }
+    if !AllClosed(source) return outline
+    match align {
+        Inside: CurveBoolean(outline, source, .Intersect, false, false)
+        Outside: CurveBoolean(outline, source, .Subtract, false, false)
+        Center: outline
+    }
+}
+
+fn strokeContour(
+    contour Path,
+    r f64,
+    kind JoinKind,
+    ends CapKind,
+    limit f64
+) Path {
+    const segs = contourEdges(contour)
+    if segs.IsEmpty() {
+        var dot = NewPath()
+        match ends {
+            Round: {
+                if !contour.IsEmpty() {
+                    dot.AddEllipse(contour.At(0).X, contour.At(0).Y, r, r)
+                }
+            }
+            Butt: {}
+            Square: {}
+        }
+        return dot
+    }
+    const closed = ContourClosed(contour)
+    var right = offsetSide(segs, closed, r, kind, limit)
+    const left = ReversedPath(offsetSide(segs, closed, 0.0 - r, kind, limit))
+    if closed {
+        right.Append(left)
+        return right
+    }
+    const first = col.At(segs, 0)
+    const last = col.At(segs, segs.Len() - 1)
+    capOffset(
+        &right,
+        last.End(),
+        normalPoint(last, 1.0, r),
+        normalPoint(last, 1.0, 0.0 - r),
+        unitOr(last.Tangent(1.0)),
+        r,
+        ends
+    )
+    var i = 1
+    while i < left.Len() {
+        const s = left.At(i)
+        if !s.Is(.Close) {
+            right.Push(s)
+        }
+        i += 1
+    }
+    const t = unitOr(first.Tangent(0.0))
+    capOffset(
+        &right,
+        first.Start,
+        normalPoint(first, 0.0, 0.0 - r),
+        normalPoint(first, 0.0, r),
+        Pt(0.0 - t.X, 0.0 - t.Y),
+        r,
+        ends
+    )
+    right.Close()
+    right
+}
+
+// Cuts a path into dashes from a pattern of on and off lengths, starting
+// a phase into the pattern.
+fn Dash(source Path, pattern num.Numbers, phase f64) Path {
+    var total = 0.0
+    var i = 0
+    while i < pattern.Len() {
+        total += pattern.At(i)
+        i += 1
+    }
+    if pattern.IsEmpty() || total <= 0.0 return source.Copy()
+    var result = NewPath()
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        dashContour(&result, list.At(c), pattern, total, phase)
+        c += 1
+    }
+    result
+}
+
+fn dashContour(
+    &result Path,
+    contour Path,
+    pattern num.Numbers,
+    total f64,
+    phase f64
+) void {
+    const length = PathLength(contour)
+    var position = 0.0 - num.Mod(phase, total)
+    var index = 0
+    while position < length && index <= 100000 {
+        const part = pattern.At(index % pattern.Len())
+        const a = num.Max(position, 0.0)
+        const b = num.Min(position + part, length)
+        if index % 2 == 0 && b > a {
+            result.Append(SubPath(contour, a, b))
+        }
+        position += part
+        index += 1
+    }
+}
+
+// Returns the part of a contour between two distances along it.
+fn SubPath(contour Path, from f64, to f64) Path {
+    var result = NewPath()
+    var travelled = 0.0
+    const edges = Edges(contour, false)
+    var i = 0
+    while i < edges.Len() {
+        const e = col.At(edges, i)
+        const length = e.Length()
+        const s = travelled
+        const f = travelled + length
+        travelled = f
+        if f > from && s < to && length > 0.0 {
+            const curve = e.Bezier()
+            var ta = 0.0
+            if from > s {
+                ta = curve.TAtLength(from - s)
+            }
+            var tb = 1.0
+            if to < f {
+                tb = curve.TAtLength(to - s)
+            }
+            if result.IsEmpty() {
+                const p = e.At(ta)
+                result.MoveTo(p.X, p.Y)
+            }
+            result.Push(Portion(e.Start, e.Segment, ta, tb))
+        }
+        i += 1
+    }
+    result
+}
+
+fn sideOf(point WidthPoint, left bool) f64 {
+    if left return point.Left
+    point.Right
+}
+
+// Returns the width scale of a profile at a fraction of the length,
+// easing smoothly between its points.
+fn ProfileAt(profile col.Vec<WidthPoint>, t f64, left bool) f64 {
+    if profile.IsEmpty() return 1.0
+    const first = col.At(profile, 0)
+    if t <= first.T return sideOf(first, left)
+    var i = 0
+    while i + 1 < profile.Len() {
+        const a = col.At(profile, i)
+        const b = col.At(profile, i + 1)
+        if t >= a.T && t <= b.T {
+            var u = 0.0
+            if b.T - a.T >= 0.000000001 {
+                u = (t - a.T) / (b.T - a.T)
+            }
+            u = u * u * (3.0 - 2.0 * u)
+            const va = sideOf(a, left)
+            return va + (sideOf(b, left) - va) * u
+        }
+        i += 1
+    }
+    sideOf(col.At(profile, profile.Len() - 1), left)
+}
+
+// Returns the outline of a stroke whose width follows a profile along
+// the path.
+fn VariableWidth(
+    source Path,
+    width f64,
+    profile col.Vec<WidthPoint>,
+    ends CapKind
+) Path {
+    var result = NewPath()
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        result.Append(variableContour(list.At(c), width, profile, ends))
+        c += 1
+    }
+    const cleaned = Clean(result)
+    if cleaned.IsEmpty() return result
+    cleaned
+}
+
+fn variableContour(
+    contour Path,
+    width f64,
+    profile col.Vec<WidthPoint>,
+    ends CapKind
+) Path {
+    const length = PathLength(contour)
+    if length <= 0.0 return NewPath()
+    const samples = SamplePath(contour, num.Max(length / 400.0, 0.5))
+    var lefts = NewPoints()
+    var rights = NewPoints()
+    var i = 0
+    while i < samples.Len() {
+        const s = samples.At(i)
+        const t = s.Distance / length
+        const wl = width / 2.0 * ProfileAt(profile, t, true)
+        const wr = width / 2.0 * ProfileAt(profile, t, false)
+        const nx = 0.0 - num.Sin(s.Angle)
+        const ny = num.Cos(s.Angle)
+        lefts.Add(s.Point.X - nx * wl, s.Point.Y - ny * wl)
+        rights.Add(s.Point.X + nx * wr, s.Point.Y + ny * wr)
+        i += 1
+    }
+    const leftCurves = FitCurves(lefts, 0.15)
+    const rightCurves = FitCurves(rights, 0.15)
+    if ContourClosed(contour) {
+        var both = FromBeziers(leftCurves, true)
+        both.Append(ReversedPath(FromBeziers(rightCurves, true)))
+        return both
+    }
+    var p = FromBeziers(leftCurves, false)
+    const r = ReversedPath(FromBeziers(rightCurves, false))
+    const firstSample = samples.At(0)
+    const lastSample = samples.At(samples.Len() - 1)
+    const rs = r.At(0).End()
+    var rounded = false
+    match ends {
+        Round: {
+            rounded = true
+        }
+        Butt: {}
+        Square: {}
+    }
+    if rounded {
+        Arc(&p, lastSample.Point, lefts.Last(), rs, num.Pi())
+    } else {
+        p.LineTo(rs.X, rs.Y)
+    }
+    p.AppendRange(r, 1, r.Len())
+    if rounded {
+        Arc(&p, firstSample.Point, rights.At(0), lefts.At(0), num.Pi())
+    }
+    p.Close()
+    p
+}

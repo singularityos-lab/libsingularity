@@ -1,0 +1,18 @@
+package singularity.vector
+
+import sit.cairo as cairo
+
+// Adds a path to the current path of a cairo context.
+fn ToCairo(path Path, cr cairo.Context) void {
+    var i = 0
+    while i < path.Len() {
+        const s = path.At(i)
+        match s.Kind {
+            Move: cr.MoveTo(s.X, s.Y)
+            Line: cr.LineTo(s.X, s.Y)
+            Curve: cr.CurveTo(s.X1, s.Y1, s.X2, s.Y2, s.X, s.Y)
+            Close: cr.ClosePath()
+        }
+        i += 1
+    }
+}

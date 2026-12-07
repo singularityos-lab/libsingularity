@@ -1,0 +1,432 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+
+// How a live corner is cut.
+enum CornerKind {
+    // Rounds the corner with an arc.
+    Round
+    // Scoops the corner inwards.
+    Inverted
+    // Cuts the corner with a straight line.
+    Chamfer
+}
+
+// Returns the number a corner kind is stored under.
+fn CornerKindCode(kind CornerKind) i32 {
+    match kind {
+        Round: 0
+        Inverted: 1
+        Chamfer: 2
+    }
+}
+
+// Reads a corner kind from its stored number; anything else rounds.
+fn CornerKindOf(code i32) CornerKind {
+    if code == 1 return .Inverted
+    if code == 2 return .Chamfer
+    .Round
+}
+
+// Corner settings for single anchors, keyed by the index of the segment
+// that ends at the anchor.
+struct CornerOverrides {
+    radii num.Numbers
+    kinds num.Numbers
+
+    // Sets the radius of the corner at an anchor.
+    fn SetRadius(&self, anchor i32, radius f64) void {
+        setPair(&self.radii, anchor, radius)
+    }
+
+    // Sets the kind of the corner at an anchor.
+    fn SetKind(&self, anchor i32, kind CornerKind) void {
+        setPair(&self.kinds, anchor, num.Real(CornerKindCode(kind)))
+    }
+
+    // Returns the radius set for an anchor, or a fallback.
+    fn RadiusAt(self, anchor i32, fallback f64) f64 {
+        pairValue(self.radii, anchor, fallback)
+    }
+
+    // Returns the kind set for an anchor, or a fallback.
+    fn KindAt(self, anchor i32, fallback CornerKind) CornerKind {
+        const code = num.Real(CornerKindCode(fallback))
+        CornerKindOf(num.Int(pairValue(self.kinds, anchor, code)))
+    }
+}
+
+// Makes an empty set of corner settings.
+fn NewCornerOverrides() CornerOverrides {
+    CornerOverrides { radii = num.NewNumbers() kinds = num.NewNumbers() }
+}
+
+fn pairIndex(pairs num.Numbers, key i32) i32 {
+    var i = 0
+    while i < pairs.Len() {
+        if pairs.At(i) == num.Real(key) return i
+        i += 2
+    }
+    - 1
+}
+
+fn setPair(&pairs num.Numbers, key i32, value f64) void {
+    const at = pairIndex(pairs, key)
+    if at >= 0 {
+        pairs.Set(at + 1, value)
+        return
+    }
+    pairs.Push2(num.Real(key), value)
+}
+
+fn pairValue(pairs num.Numbers, key i32, fallback f64) f64 {
+    const at = pairIndex(pairs, key)
+    if at < 0 return fallback
+    pairs.At(at + 1)
+}
+
+fn turnAngle(a Point, b Point) f64 {
+    num.Abs(num.Atan2(a.X * b.Y - a.Y * b.X, a.X * b.X + a.Y * b.Y))
+}
+
+// Redraws a path with fewer anchors, keeping corners sharper than an angle
+// in degrees; straight output uses lines instead of fitted curves.
+fn SimplifyPath(
+    source Path,
+    tolerance f64,
+    cornerAngle f64,
+    straight bool
+) Path {
+    var result = NewPath()
+    const limit = cornerAngle * num.Pi() / 180.0
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        simplifyContour(&result, list.At(c), tolerance, limit, straight)
+        c += 1
+    }
+    result
+}
+
+fn simplifyContour(
+    &result Path,
+    contour Path,
+    tolerance f64,
+    limit f64,
+    straight bool
+) void {
+    const edges = Edges(contour, false)
+    if edges.IsEmpty() return
+    const before = result.Len()
+    var pts = NewPoints()
+    var i = 0
+    while i < edges.Len() {
+        const edge = col.At(edges, i)
+        if i > 0 {
+            const prev = col.At(edges, i - 1)
+            if turnAngle(prev.Tangent(1.0), edge.Tangent(0.0)) > limit {
+                emitRun(&result, pts, before, tolerance, straight)
+                pts = NewPoints()
+            }
+        }
+        sampleEdge(&pts, edge, tolerance)
+        i += 1
+    }
+    emitRun(&result, pts, before, tolerance, straight)
+    if ContourClosed(contour) {
+        result.Close()
+    }
+}
+
+fn sampleEdge(&pts Points, edge CurveEdge, tolerance f64) void {
+    const step = num.Max(tolerance / 2.0, 0.25)
+    const n = num.Int(num.Clamp(num.Ceil(edge.Length() / step), 2.0, 400.0))
+    var k = 0
+    if !pts.IsEmpty() {
+        k = 1
+    }
+    while k <= n {
+        pts.Push(edge.At(num.Real(k) / num.Real(n)))
+        k += 1
+    }
+}
+
+fn emitRun(
+    &result Path,
+    pts Points,
+    before i32,
+    tolerance f64,
+    straight bool
+) void {
+    if pts.IsEmpty() return
+    if result.Len() == before {
+        result.MoveTo(pts.At(0).X, pts.At(0).Y)
+    }
+    if straight {
+        const reduced = Simplify(pts, tolerance)
+        var q = 1
+        while q < reduced.Len() {
+            result.LineTo(reduced.At(q).X, reduced.At(q).Y)
+            q += 1
+        }
+        return
+    }
+    const curves = FitCurves(pts, tolerance)
+    var i = 0
+    while i < curves.Len() {
+        const b = curves.At(i)
+        result.CurveTo(b.P1.X, b.P1.Y, b.P2.X, b.P2.Y, b.P3.X, b.P3.Y)
+        i += 1
+    }
+}
+
+// Counts the anchors of a path.
+fn AnchorCount(path Path) i32 {
+    Anchors(path).Len()
+}
+
+// Rounds, scoops or cuts the corners of a path.
+//
+// Each anchor takes its radius and kind from the overrides, keyed by the
+// index of the segment ending there, or else the uniform ones; anchors on
+// a straight run stay sharp.
+fn LiveCorners(
+    source Path,
+    overrides CornerOverrides,
+    uniform f64,
+    uniformKind CornerKind
+) Path {
+    var result = NewPath()
+    var offset = 0
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        const contour = list.At(c)
+        const setup = cornerSetup {
+            Offset = offset
+            Uniform = uniform
+            Kind = uniformKind
+        }
+        roundContour(&result, contour, setup, overrides)
+        offset += contour.Len()
+        c += 1
+    }
+    result
+}
+
+struct cornerSetup {
+    Offset i32
+    Uniform f64
+    Kind CornerKind
+}
+
+fn cornerEdges(
+    &edges col.Vec<CurveEdge>,
+    &anchors num.Numbers,
+    contour Path,
+    offset i32
+) void {
+    const move = contour.At(0)
+    const origin = Pt(move.X, move.Y)
+    var start = origin
+    var i = 1
+    while i < contour.Len() {
+        var s = contour.At(i)
+        var skip = false
+        if s.Is(.Close) {
+            skip = start.Distance(origin) < 0.000000001
+            s = Seg(.Line, move.X, move.Y)
+        }
+        const edge = NewCurveEdge(start, s)
+        const end = edge.End()
+        const keep = s.Is(.Curve) || start.Distance(end) > 0.0000000001
+        if !skip && keep {
+            edges.Push($edge)
+            anchors.Push(num.Real(offset + i - 1))
+        }
+        if !skip {
+            start = end
+        }
+        i += 1
+    }
+}
+
+fn roundContour(
+    &result Path,
+    contour Path,
+    setup cornerSetup,
+    overrides CornerOverrides
+) void {
+    const closed = ContourClosed(contour)
+    var edges = col.NewVec<CurveEdge>()
+    var anchors = num.NewNumbers()
+    cornerEdges(&edges, &anchors, contour, setup.Offset)
+    const n = edges.Len()
+    if n == 0 {
+        result.Append(contour)
+        return
+    }
+    var radius = num.NewNumbers()
+    var kinds = num.NewNumbers()
+    var v = 0
+    while v < n {
+        var r = 0.0
+        var k = 0
+        if closed || v > 0 {
+            var anchor = num.Int(anchors.At(v))
+            if v == 0 {
+                anchor = setup.Offset
+            }
+            r = overrides.RadiusAt(anchor, setup.Uniform)
+            k = CornerKindCode(overrides.KindAt(anchor, setup.Kind))
+            const a = col.At(edges, (v - 1 + n) % n).Tangent(1.0)
+            const b = col.At(edges, v).Tangent(0.0)
+            if turnAngle(a, b) < 0.02 {
+                r = 0.0
+            }
+        }
+        radius.Push(r)
+        kinds.Push(num.Real(k))
+        v += 1
+    }
+    emitCorners(&result, edges, radius, kinds, closed)
+}
+
+fn emitCorners(
+    &result Path,
+    edges col.Vec<CurveEdge>,
+    radius num.Numbers,
+    kinds num.Numbers,
+    closed bool
+) void {
+    const n = edges.Len()
+    var ta = num.NewNumbers()
+    var tb = num.NewNumbers()
+    var i = 0
+    while i < n {
+        const e = col.At(edges, i)
+        const length = e.Length()
+        const bz = e.Bezier()
+        const rs = num.Min(radius.At(i), length / 2.0)
+        var re = 0.0
+        if closed || i + 1 < n {
+            re = num.Min(radius.At((i + 1) % n), length / 2.0)
+        }
+        ta.Push(trimStart(bz, rs))
+        tb.Push(trimEnd(bz, length, re))
+        i += 1
+    }
+    const first = col.At(edges, 0).At(ta.At(0))
+    result.MoveTo(first.X, first.Y)
+    i = 0
+    while i < n {
+        const e = col.At(edges, i)
+        result.Push(Portion(e.Start, e.Segment, ta.At(i), tb.At(i)))
+        const nv = (i + 1) % n
+        if !closed && i + 1 >= n break
+        if tb.At(i) < 1.0 || ta.At(nv) > 0.0 {
+            const next = col.At(edges, nv)
+            const kind = CornerKindOf(num.Int(kinds.At(nv)))
+            cutCorner(&result, e, next, Pt(tb.At(i), ta.At(nv)), kind)
+        }
+        i += 1
+    }
+    if closed {
+        result.Close()
+    }
+}
+
+fn trimStart(bz Bezier, r f64) f64 {
+    if r > 0.0 return bz.TAtLength(r)
+    0.0
+}
+
+fn trimEnd(bz Bezier, length f64, r f64) f64 {
+    if r > 0.0 return bz.TAtLength(length - r)
+    1.0
+}
+
+fn cutCorner(
+    &result Path,
+    e CurveEdge,
+    next CurveEdge,
+    at Point,
+    kind CornerKind
+) void {
+    const from = e.At(at.X)
+    const to = next.At(at.Y)
+    const corner = e.End()
+    match kind {
+        Chamfer: result.LineTo(to.X, to.Y)
+        Inverted: scoopCorner(&result, from, to, corner)
+        Round: {
+            const turn = turnAngle(e.Tangent(at.X), next.Tangent(at.Y))
+            arcCorner(&result, from, to, corner, turn)
+        }
+    }
+}
+
+fn scoopCorner(&result Path, from Point, to Point, corner Point) void {
+    const mid = Pt(from.X + to.X - corner.X, from.Y + to.Y - corner.Y)
+    const c1 = Mix(from, mid, 0.55)
+    const c2 = Mix(to, mid, 0.55)
+    result.CurveTo(c1.X, c1.Y, c2.X, c2.Y, to.X, to.Y)
+}
+
+fn arcCorner(
+    &result Path,
+    from Point,
+    to Point,
+    corner Point,
+    angle f64
+) void {
+    var k = 0.33
+    if angle >= 0.01 {
+        const half = num.Clamp(num.Tan(angle / 2.0), 0.01, 1000.0)
+        k = 4.0 / 3.0 * num.Tan(angle / 4.0) / half
+    }
+    k = num.Clamp(k, 0.05, 1.0)
+    const h1 = Mix(from, corner, k)
+    const h2 = Mix(to, corner, k)
+    result.CurveTo(h1.X, h1.Y, h2.X, h2.Y, to.X, to.Y)
+}
+
+// Draws a Catmull-Rom spline through points as Bezier curves; tension 1
+// is the classic curve.
+fn CatmullPath(pts Points, closed bool, tension f64) Path {
+    var p = NewPath()
+    const n = pts.Len()
+    if n == 0 return p
+    p.MoveTo(pts.At(0).X, pts.At(0).Y)
+    if n == 1 return p
+    var count = n - 1
+    if closed {
+        count = n
+    }
+    const k = tension / 6.0
+    var i = 0
+    while i < count {
+        var p0 = pts.At(num.MaxInt(i - 1, 0))
+        var p3 = pts.At(num.MinInt(i + 2, n - 1))
+        if closed {
+            p0 = pts.At((i - 1 + n) % n)
+            p3 = pts.At((i + 2) % n)
+        }
+        const p1 = pts.At(i)
+        const p2 = pts.At((i + 1) % n)
+        p.CurveTo(
+            p1.X + (p2.X - p0.X) * k,
+            p1.Y + (p2.Y - p0.Y) * k,
+            p2.X - (p3.X - p1.X) * k,
+            p2.Y - (p3.Y - p1.Y) * k,
+            p2.X,
+            p2.Y
+        )
+        i += 1
+    }
+    if closed {
+        p.Close()
+    }
+    p
+}

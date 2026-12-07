@@ -1,0 +1,7 @@
+format foundation.package/v1
+name singularity.collections
+version 0.1.0
+language 1
+fcs strict
+source src
+test_source tests

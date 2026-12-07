@@ -1,0 +1,837 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+import std.bytes
+
+// How a bitmap is split into colour layers before tracing.
+enum TraceMode {
+    // Splits dark from light at a threshold.
+    Bw
+    // Splits into even grey levels.
+    Gray
+    // Splits into the main colours of the image.
+    Color
+}
+
+// Returns the name a trace mode is stored under.
+fn TraceModeId(mode TraceMode) String {
+    match mode {
+        Bw: "bw"
+        Gray: "gray"
+        Color: "color"
+    }
+}
+
+// Reads a trace mode from its stored name; anything unknown is colour.
+fn TraceModeFromId(id String) TraceMode {
+    if id == "bw" return .Bw
+    if id == "gray" return .Gray
+    .Color
+}
+
+// Settings for tracing a bitmap.
+struct TraceOptions {
+    // Holds how the image is split into layers.
+    Mode TraceMode
+    // Holds the number of grey levels or colours.
+    Colors i32
+    // Holds the darkness threshold for black and white, 0 to 255.
+    Threshold i32
+    // Holds the smallest area in pixels a shape keeps.
+    Noise f64
+    // Holds how closely curves follow the pixels; higher is tighter.
+    Accuracy f64
+    // Holds the turn in degrees from which a corner stays sharp.
+    Corner f64
+    // Tells whether near-white areas are left out.
+    IgnoreWhite bool
+    // Tells whether shapes use straight lines only.
+    Straight bool
+}
+
+// Returns the default trace settings: black and white at the middle
+// threshold.
+fn DefaultTraceOptions() TraceOptions {
+    TraceOptions {
+        Mode = .Bw
+        Colors = 6
+        Threshold = 128
+        Noise = 4.0
+        Accuracy = 1.0
+        Corner = 60.0
+        IgnoreWhite = false
+        Straight = false
+    }
+}
+
+// One colour of a traced bitmap and the shapes that carry it.
+struct TraceLayer implements col.Cloner<TraceLayer> {
+    // Holds the red component, 0 to 1.
+    R f64
+    // Holds the green component, 0 to 1.
+    G f64
+    // Holds the blue component, 0 to 1.
+    B f64
+    // Holds the shapes.
+    Path Path
+    // Holds the number of pixels of this colour.
+    Pixels i32
+
+    // Returns a separate copy.
+    fn Clone(self) TraceLayer {
+        TraceLayer {
+            R = self.R
+            G = self.G
+            B = self.B
+            Path = self.Path.Copy()
+            Pixels = self.Pixels
+        }
+    }
+}
+
+fn isBw(mode TraceMode) bool {
+    match mode {
+        Bw: true
+        Gray: false
+        Color: false
+    }
+}
+
+fn offsetOf(index i32) u64 {
+    match u64.From(index) {
+        Ok(value): value
+        Err(error): {
+            discard error
+            0
+        }
+    }
+}
+
+fn byteAt(data bytes.Bytes, index u64) f64 {
+    match data.At(index) {
+        Ok(value): num.RealOfUnsigned(value)
+        Err(error): {
+            discard error
+            0.0
+        }
+    }
+}
+
+fn unpackPixels(
+    rgba bytes.Bytes,
+    width i32,
+    height i32,
+    stride i32
+) num.Numbers {
+    var px = num.NewNumbers()
+    var y = 0
+    while y < height {
+        var x = 0
+        while x < width {
+            const o = y * stride + x * 4
+            var c = 0
+            while c < 4 {
+                px.Push(byteAt(rgba, offsetOf(o + c)))
+                c += 1
+            }
+            x += 1
+        }
+        y += 1
+    }
+    px
+}
+
+fn alphaOf(px num.Numbers, i i32) f64 {
+    px.At(i * 4 + 3) / 255.0
+}
+
+fn channelOver(px num.Numbers, i i32, c i32) f64 {
+    const a = alphaOf(px, i)
+    (px.At(i * 4 + c) / 255.0) * a + (1.0 - a)
+}
+
+// Traces an RGBA bitmap into filled shapes, one layer per colour, the
+// largest colour first.
+fn BitmapTrace(
+    rgba bytes.Bytes,
+    width i32,
+    height i32,
+    stride i32,
+    options TraceOptions
+) col.Vec<TraceLayer> {
+    var layers = col.NewVec<TraceLayer>()
+    if width <= 0 || height <= 0 return layers
+    const px = unpackPixels(rgba, width, height, stride)
+    var labels = num.NewNumbers()
+    var palette = num.NewNumbers()
+    match options.Mode {
+        Color: {
+            palette = Quantize(
+                px,
+                width,
+                height,
+                num.MaxInt(2, options.Colors),
+                &labels
+            )
+        }
+        Bw: {
+            palette = grayLabels(px, width * height, options, &labels)
+        }
+        Gray: {
+            palette = grayLabels(px, width * height, options, &labels)
+        }
+    }
+    const order = labelOrder(labels, palette.Len() / 3, options.Mode)
+    var pos = 0
+    while pos < order.Ranked.Len() {
+        const layer = traceLayer(
+            labels,
+            palette,
+            order,
+            pos,
+            width,
+            height,
+            options
+        )
+        match layer {
+            Some(found): layers.Push($found)
+            None: {}
+        }
+        pos += 1
+    }
+    layers
+}
+
+fn grayLabels(
+    px num.Numbers,
+    n i32,
+    options TraceOptions,
+    &labels num.Numbers
+) num.Numbers {
+    var levels = num.MaxInt(2, options.Colors)
+    if isBw(options.Mode) {
+        levels = 2
+    }
+    var i = 0
+    while i < n {
+        const a = alphaOf(px, i)
+        const raw = 0.2126 * px.At(i * 4) + 0.7152 * px.At(i * 4 + 1) +
+            0.0722 * px.At(i * 4 + 2)
+        const lum = raw * a + 255.0 * (1.0 - a)
+        labels.Push(num.Real(grayLevel(lum, levels, options.Threshold)))
+        i += 1
+    }
+    var palette = num.NewNumbers()
+    i = 0
+    while i < levels {
+        var v = (num.Real(i) + 0.5) / num.Real(levels)
+        if levels == 2 {
+            v = num.Real(i)
+        }
+        palette.Push2(v, v)
+        palette.Push(v)
+        i += 1
+    }
+    palette
+}
+
+fn grayLevel(lum f64, levels i32, threshold i32) i32 {
+    if levels == 2 && lum < num.Real(threshold) return 0
+    if levels == 2 return 1
+    num.ClampInt(num.Int(lum / 256.0 * num.Real(levels)), 0, levels - 1)
+}
+
+struct layerOrder {
+    Ranked num.Numbers
+    Rank num.Numbers
+    Counts num.Numbers
+}
+
+fn labelOrder(labels num.Numbers, k i32, mode TraceMode) layerOrder {
+    var counts = num.NewNumbers()
+    var order = num.NewNumbers()
+    var i = 0
+    while i < k {
+        counts.Push(0.0)
+        order.Push(num.Real(i))
+        i += 1
+    }
+    i = 0
+    while i < labels.Len() {
+        const l = num.Int(labels.At(i))
+        counts.Set(l, counts.At(l) + 1.0)
+        i += 1
+    }
+    sortByCount(&order, counts)
+    if isBw(mode) {
+        order = num.NumbersOf([1.0, 0.0])
+    }
+    var rank = num.NewNumbers()
+    i = 0
+    while i < k {
+        rank.Push(0.0)
+        i += 1
+    }
+    i = 0
+    while i < k {
+        rank.Set(num.Int(order.At(i)), num.Real(i))
+        i += 1
+    }
+    layerOrder { Ranked = order Rank = rank Counts = counts }
+}
+
+fn sortByCount(&order num.Numbers, counts num.Numbers) void {
+    const k = order.Len()
+    var i = 0
+    while i < k {
+        var j = i + 1
+        while j < k {
+            const ci = counts.At(num.Int(order.At(i)))
+            if counts.At(num.Int(order.At(j))) > ci {
+                const t = order.At(i)
+                order.Set(i, order.At(j))
+                order.Set(j, t)
+            }
+            j += 1
+        }
+        i += 1
+    }
+}
+
+fn isWhite(palette num.Numbers, label i32) bool {
+    palette.At(label * 3) > 0.96 && palette.At(label * 3 + 1) > 0.96 &&
+        palette.At(label * 3 + 2) > 0.96
+}
+
+fn traceLayer(
+    labels num.Numbers,
+    palette num.Numbers,
+    order layerOrder,
+    pos i32,
+    width i32,
+    height i32,
+    options TraceOptions
+) Option<TraceLayer> {
+    const label = num.Int(order.Ranked.At(pos))
+    if order.Counts.At(label) == 0.0 return .None
+    if options.IgnoreWhite && isWhite(palette, label) return .None
+    if isBw(options.Mode) && label == 1 return .None
+    const mask = layerMask(labels, palette, order, pos, options)
+    const path = TraceMask(mask, width, height, options)
+    if path.IsEmpty() return .None
+    .Some(TraceLayer {
+        R = palette.At(label * 3)
+        G = palette.At(label * 3 + 1)
+        B = palette.At(label * 3 + 2)
+        Path = path
+        Pixels = num.Int(order.Counts.At(label))
+    })
+}
+
+fn layerMask(
+    labels num.Numbers,
+    palette num.Numbers,
+    order layerOrder,
+    pos i32,
+    options TraceOptions
+) num.Numbers {
+    const label = num.Int(order.Ranked.At(pos))
+    var mask = num.NewNumbers()
+    var i = 0
+    while i < labels.Len() {
+        const li = num.Int(labels.At(i))
+        var on = num.Int(order.Rank.At(li)) >= pos
+        if isBw(options.Mode) {
+            on = li == label
+        }
+        if options.IgnoreWhite && isWhite(palette, li) {
+            on = false
+        }
+        var bit = 0.0
+        if on {
+            bit = 1.0
+        }
+        mask.Push(bit)
+        i += 1
+    }
+    mask
+}
+
+fn sqDistance(s num.Numbers, i i32, c num.Numbers, j i32) f64 {
+    const dr = s.At(i * 3) - c.At(j * 3)
+    const dg = s.At(i * 3 + 1) - c.At(j * 3 + 1)
+    const db = s.At(i * 3 + 2) - c.At(j * 3 + 2)
+    dr * dr + dg * dg + db * db
+}
+
+fn nearestCenter(s num.Numbers, i i32, centers num.Numbers, k i32) i32 {
+    var best = 0
+    var bd = num.Infinity()
+    var j = 0
+    while j < k {
+        const d = sqDistance(s, i, centers, j)
+        if d < bd {
+            bd = d
+            best = j
+        }
+        j += 1
+    }
+    best
+}
+
+// Picks up to k main colours of unpacked RGBA pixels with seeded k-means,
+// writes each pixel's colour number into labels and returns the colours as
+// red, green and blue triples from 0 to 1.
+fn Quantize(
+    px num.Numbers,
+    width i32,
+    height i32,
+    k i32,
+    &labels num.Numbers
+) num.Numbers {
+    var rand = num.NewRandom(7)
+    const n = width * height
+    const step = num.MaxInt(1, num.Int(num.Sqrt(num.Real(n) / 20000.0)))
+    var samples = num.NewNumbers()
+    var y = 0
+    while y < height {
+        var x = 0
+        while x < width {
+            pushOver(&samples, px, y * width + x)
+            x += step
+        }
+        y += step
+    }
+    var i = 0
+    const m = samples.Len() / 3
+    const count = num.MinInt(k, m)
+    var centers = seedCenters(samples, m, count, &rand)
+    var iter = 0
+    while iter < 16 {
+        centers = refineCenters(samples, m, centers, count)
+        iter += 1
+    }
+    var all = num.NewNumbers()
+    while i < n {
+        pushOver(&all, px, i)
+        labels.Push(num.Real(nearestCenter(all, i, centers, count)))
+        i += 1
+    }
+    centers
+}
+
+fn pushOver(&out num.Numbers, px num.Numbers, i i32) void {
+    out.Push2(channelOver(px, i, 0), channelOver(px, i, 1))
+    out.Push(channelOver(px, i, 2))
+}
+
+fn seedCenters(
+    samples num.Numbers,
+    m i32,
+    k i32,
+    &rand num.Random
+) num.Numbers {
+    var centers = num.NewNumbers()
+    var c = 0
+    while c < k * 3 {
+        centers.Push(0.0)
+        c += 1
+    }
+    const first = rand.IntRange(0, m)
+    copyCenter(&centers, 0, samples, first)
+    var dist = num.NewNumbers()
+    c = 0
+    while c < m {
+        dist.Push(0.0)
+        c += 1
+    }
+    var ci = 1
+    while ci < k {
+        var total = 0.0
+        var i = 0
+        while i < m {
+            const best = closestOf(samples, i, centers, ci)
+            dist.Set(i, best)
+            total += best
+            i += 1
+        }
+        const chosen = pickWeighted(dist, rand.NextDouble() * total)
+        copyCenter(&centers, ci, samples, chosen)
+        ci += 1
+    }
+    centers
+}
+
+fn closestOf(samples num.Numbers, i i32, centers num.Numbers, ci i32) f64 {
+    var best = num.Infinity()
+    var j = 0
+    while j < ci {
+        best = num.Min(best, sqDistance(samples, i, centers, j))
+        j += 1
+    }
+    best
+}
+
+fn pickWeighted(dist num.Numbers, start f64) i32 {
+    var pick = start
+    var i = 0
+    while i < dist.Len() {
+        pick -= dist.At(i)
+        if pick <= 0.0 return i
+        i += 1
+    }
+    dist.Len() - 1
+}
+
+fn copyCenter(
+    &centers num.Numbers,
+    at i32,
+    samples num.Numbers,
+    from i32
+) void {
+    var c = 0
+    while c < 3 {
+        centers.Set(at * 3 + c, samples.At(from * 3 + c))
+        c += 1
+    }
+}
+
+fn refineCenters(
+    samples num.Numbers,
+    m i32,
+    centers num.Numbers,
+    k i32
+) num.Numbers {
+    var sum = num.NewNumbers()
+    var cnt = num.NewNumbers()
+    var j = 0
+    while j < k {
+        sum.Push2(0.0, 0.0)
+        sum.Push(0.0)
+        cnt.Push(0.0)
+        j += 1
+    }
+    var i = 0
+    while i < m {
+        const best = nearestCenter(samples, i, centers, k)
+        cnt.Set(best, cnt.At(best) + 1.0)
+        var c = 0
+        while c < 3 {
+            const at = best * 3 + c
+            sum.Set(at, sum.At(at) + samples.At(i * 3 + c))
+            c += 1
+        }
+        i += 1
+    }
+    var result = centers.Copy()
+    j = 0
+    while j < k {
+        if cnt.At(j) > 0.0 {
+            averageCenter(&result, j, sum, cnt.At(j))
+        }
+        j += 1
+    }
+    result
+}
+
+fn averageCenter(&centers num.Numbers, j i32, sum num.Numbers, count f64) void {
+    var c = 0
+    while c < 3 {
+        centers.Set(j * 3 + c, sum.At(j * 3 + c) / count)
+        c += 1
+    }
+}
+
+struct boundary {
+    outs num.Numbers
+    counts num.Numbers
+    edges i32
+    vw i32
+
+    fn Add(&self, a i32, b i32) void {
+        const at = num.Int(self.counts.At(a))
+        self.outs.Set(a * 2 + at, num.Real(b))
+        self.counts.Set(a, num.Real(at + 1))
+        self.edges += 1
+    }
+
+    fn Count(self, v i32) i32 {
+        num.Int(self.counts.At(v))
+    }
+
+    fn Take(&self, v i32, pick i32) i32 {
+        const to = num.Int(self.outs.At(v * 2 + pick))
+        if pick == 0 {
+            self.outs.Set(v * 2, self.outs.At(v * 2 + 1))
+        }
+        self.counts.Set(v, num.Real(self.Count(v) - 1))
+        to
+    }
+
+    fn Choose(self, cur i32, prevDir i32) i32 {
+        if self.Count(cur) < 2 || prevDir < 0 return 0
+        var pick = 0
+        var best = 99
+        var i = 0
+        while i < self.Count(cur) {
+            const to = num.Int(self.outs.At(cur * 2 + i))
+            const turn = (dirOf(cur, to, self.vw) - prevDir + 4) % 4
+            const pref = turnPreference(turn)
+            if pref < best {
+                best = pref
+                pick = i
+            }
+            i += 1
+        }
+        pick
+    }
+
+    fn Walk(&self, s i32) Points {
+        var loop = NewPoints()
+        var cur = s
+        var prevDir = -1
+        var guard = 0
+        var going = true
+        while going {
+            loop.Push(Pt(num.Real(cur % self.vw), num.Real(cur / self.vw)))
+            if self.Count(cur) == 0 return loop
+            const to = self.Take(cur, self.Choose(cur, prevDir))
+            prevDir = dirOf(cur, to, self.vw)
+            cur = to
+            guard += 1
+            going = cur != s && guard <= self.edges
+        }
+        loop
+    }
+}
+
+fn turnPreference(turn i32) i32 {
+    if turn == 1 return 0
+    if turn == 0 return 1
+    if turn == 3 return 2
+    3
+}
+
+fn dirOf(a i32, b i32, vw i32) i32 {
+    const dx = b % vw - a % vw
+    const dy = b / vw - a / vw
+    if dx > 0 return 0
+    if dy > 0 return 1
+    if dx < 0 return 2
+    3
+}
+
+fn maskOn(mask num.Numbers, i i32) bool {
+    mask.At(i) != 0.0
+}
+
+fn newBoundary(width i32, height i32) boundary {
+    const vw = width + 1
+    const count = vw * (height + 1)
+    var outs = num.NewNumbers()
+    var counts = num.NewNumbers()
+    var i = 0
+    while i < count {
+        outs.Push2(-1.0, -1.0)
+        counts.Push(0.0)
+        i += 1
+    }
+    boundary { outs = outs counts = counts edges = 0 vw = vw }
+}
+
+fn addPixelEdges(&g boundary, mask num.Numbers, x i32, y i32, width i32) void {
+    const vw = width + 1
+    const height = mask.Len() / width
+    const i = y * width + x
+    if y == 0 || !maskOn(mask, i - width) {
+        g.Add(y * vw + x, y * vw + x + 1)
+    }
+    if x == width - 1 || !maskOn(mask, i + 1) {
+        g.Add(y * vw + x + 1, (y + 1) * vw + x + 1)
+    }
+    if y == height - 1 || !maskOn(mask, i + width) {
+        g.Add((y + 1) * vw + x + 1, (y + 1) * vw + x)
+    }
+    if x == 0 || !maskOn(mask, i - 1) {
+        g.Add((y + 1) * vw + x, y * vw + x)
+    }
+}
+
+// Traces the outlines of the set cells of a mask, one number per pixel
+// row by row, into smoothed shapes.
+fn TraceMask(
+    mask num.Numbers,
+    width i32,
+    height i32,
+    options TraceOptions
+) Path {
+    var g = newBoundary(width, height)
+    var y = 0
+    while y < height {
+        var x = 0
+        while x < width {
+            if maskOn(mask, y * width + x) {
+                addPixelEdges(&g, mask, x, y, width)
+            }
+            x += 1
+        }
+        y += 1
+    }
+    var result = NewPath()
+    const count = (width + 1) * (height + 1)
+    var s = 0
+    while s < count {
+        while g.Count(s) > 0 {
+            const loop = g.Walk(s)
+            if num.Abs(SignedArea(loop)) >= options.Noise {
+                result.Append(smoothLoop(loop, options))
+            }
+        }
+        s += 1
+    }
+    result
+}
+
+fn smoothLoop(loop Points, options TraceOptions) Path {
+    const n = loop.Len()
+    var ring = NewPoints()
+    var i = 0
+    while i < n {
+        ring.Push(Mix(loop.At(i), loop.At((i + 1) % n), 0.5))
+        i += 1
+    }
+    if n > 0 {
+        ring.Push(ring.At(0))
+    }
+    const accuracy = num.Max(options.Accuracy, 0.1)
+    var reduced = Simplify(ring, 0.6 / accuracy)
+    if reduced.Len() > 1 {
+        reduced.Truncate(reduced.Len() - 1)
+    }
+    if options.Straight || reduced.Len() < 4 return PolygonPath(reduced, true)
+    const corners = sharpCorners(reduced, options.Corner * num.Pi() / 180.0)
+    if corners.IsEmpty() return roundLoop(reduced)
+    fitCornerRuns(reduced, corners, 0.5 / accuracy)
+}
+
+fn sharpCorners(pts Points, limit f64) num.Numbers {
+    const m = pts.Len()
+    var corners = num.NewNumbers()
+    var i = 0
+    while i < m {
+        const a = pts.At((i - 1 + m) % m)
+        const b = pts.At(i)
+        const c = pts.At((i + 1) % m)
+        const u = Pt(b.X - a.X, b.Y - a.Y)
+        const v = Pt(c.X - b.X, c.Y - b.Y)
+        if turnAngle(u, v) > limit {
+            corners.Push(num.Real(i))
+        }
+        i += 1
+    }
+    corners
+}
+
+fn hullOf(pts Points) Rect {
+    var hull = NewRect(pts.At(0).X, pts.At(0).Y, 0.0, 0.0)
+    var i = 0
+    while i < pts.Len() {
+        hull = hull.Include(pts.At(i).X, pts.At(i).Y)
+        i += 1
+    }
+    hull
+}
+
+fn roundLoop(reduced Points) Path {
+    const smooth = CatmullPath(reduced, true, 1.0)
+    const bb = smooth.Bounds()
+    const hb = hullOf(reduced)
+    const spills = bb.X < hb.X - 2.0 || bb.Y < hb.Y - 2.0 ||
+        bb.X2() > hb.X2() + 2.0 || bb.Y2() > hb.Y2() + 2.0
+    if spills return PolygonPath(reduced, true)
+    smooth
+}
+
+fn cornerRun(reduced Points, a i32, b i32) Points {
+    const m = reduced.Len()
+    var run = NewPoints()
+    var i = a
+    var going = true
+    while going {
+        run.Push(reduced.At(i))
+        going = i != b || run.Len() <= 1
+        i = (i + 1) % m
+        if run.Len() > m + 1 {
+            going = false
+        }
+    }
+    run
+}
+
+fn fitCornerRuns(reduced Points, corners num.Numbers, err f64) Path {
+    var path = NewPath()
+    const start = reduced.At(num.Int(corners.At(0)))
+    path.MoveTo(start.X, start.Y)
+    const count = corners.Len()
+    var ci = 0
+    while ci < count {
+        const a = num.Int(corners.At(ci))
+        const b = num.Int(corners.At((ci + 1) % count))
+        const run = cornerRun(reduced, a, b)
+        if run.Len() == 2 {
+            path.LineTo(run.At(1).X, run.At(1).Y)
+        } else {
+            emitFitted(&path, run, err)
+        }
+        ci += 1
+    }
+    path.Close()
+    path
+}
+
+fn emitFitted(&path Path, run Points, err f64) void {
+    const fitted = FitCurves(run, err)
+    if fittedSane(fitted, run, err) {
+        var i = 0
+        while i < fitted.Len() {
+            const c = fitted.At(i)
+            path.CurveTo(c.P1.X, c.P1.Y, c.P2.X, c.P2.Y, c.P3.X, c.P3.Y)
+            i += 1
+        }
+        return
+    }
+    var j = 1
+    while j < run.Len() {
+        path.LineTo(run.At(j).X, run.At(j).Y)
+        j += 1
+    }
+}
+
+fn fittedSane(fitted Beziers, run Points, err f64) bool {
+    const hull = hullOf(run).Inflate(err * 2.0 + 0.5)
+    var i = 0
+    while i < fitted.Len() {
+        const c = fitted.At(i)
+        var k = 1
+        while k < 8 {
+            const q = c.At(num.Real(k) / 8.0)
+            if !hull.Contains(q.X, q.Y) return false
+            if runDistance(run, q) > err * 3.0 + 0.75 return false
+            k += 1
+        }
+        i += 1
+    }
+    true
+}
+
+fn runDistance(run Points, q Point) f64 {
+    var best = num.Infinity()
+    var j = 0
+    while j + 1 < run.Len() {
+        const d = SegmentDistance(run.At(j), run.At(j + 1), q.X, q.Y)
+        best = num.Min(best, d)
+        j += 1
+    }
+    best
+}

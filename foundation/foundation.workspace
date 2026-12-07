@@ -2,3 +2,6 @@ format foundation.workspace/v1
 member singularity singularity library
 member system singularity.system library
 member services singularity.services library
+member collections singularity.collections library
+member numeric singularity.numeric library
+member vector singularity.vector library

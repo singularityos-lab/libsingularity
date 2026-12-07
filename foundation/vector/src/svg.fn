@@ -1,0 +1,458 @@
+package singularity.vector
+
+import singularity.numeric as num
+import std.text
+import texts
+
+fn isDigitCode(c u64) bool {
+    c >= 48 && c <= 57
+}
+
+fn isLetterCode(c u64) bool {
+    c >= 65 && c <= 90 || c >= 97 && c <= 122
+}
+
+fn isLowerCode(c u64) bool {
+    c >= 97 && c <= 122
+}
+
+fn upperCode(c u64) u64 {
+    if isLowerCode(c) return c - 32
+    c
+}
+
+fn isSeparator(c u64) bool {
+    c == 32 || c >= 9 && c <= 13 || c == 44
+}
+
+struct svgScanner {
+    Src String
+    Length u64
+    Pos u64
+
+    fn AtEnd(self) bool {
+        self.Pos >= self.Length
+    }
+
+    fn Peek(self) u64 {
+        if self.AtEnd() return 0
+        texts.ByteAt(self.Src, self.Pos)
+    }
+
+    fn SkipSpace(&self) void {
+        while !self.AtEnd() && isSeparator(self.Peek()) {
+            self.Pos += 1
+        }
+    }
+
+    fn Flag(&self) Option<f64> {
+        self.SkipSpace()
+        const c = self.Peek()
+        if c != 48 && c != 49 return .None
+        self.Pos += 1
+        if c == 49 return .Some(1.0)
+        .Some(0.0)
+    }
+
+    fn skipDigits(&self) bool {
+        var digits = false
+        while isDigitCode(self.Peek()) {
+            self.Pos += 1
+            digits = true
+        }
+        digits
+    }
+
+    fn Number(&self) Option<f64> {
+        self.SkipSpace()
+        const start = self.Pos
+        if self.Peek() == 45 || self.Peek() == 43 {
+            self.Pos += 1
+        }
+        var digits = self.skipDigits()
+        if self.Peek() == 46 {
+            self.Pos += 1
+            digits = self.skipDigits() || digits
+        }
+        if !digits {
+            self.Pos = start
+            return .None
+        }
+        self.exponent()
+        num.ParseReal(texts.Slice(self.Src, start, self.Pos))
+    }
+
+    fn exponent(&self) void {
+        if self.Peek() != 101 && self.Peek() != 69 return
+        const save = self.Pos
+        self.Pos += 1
+        if self.Peek() == 45 || self.Peek() == 43 {
+            self.Pos += 1
+        }
+        if !self.skipDigits() {
+            self.Pos = save
+        }
+    }
+
+    fn Read(&self, count i32) Option<num.Numbers> {
+        var values = num.NewNumbers()
+        var ok = true
+        var i = 0
+        while i < count && ok {
+            match self.Number() {
+                Some(value): values.Push(value)
+                None: {
+                    ok = false
+                }
+            }
+            i += 1
+        }
+        if !ok return .None
+        .Some(values)
+    }
+
+    fn ReadArc(&self) Option<num.Numbers> {
+        var values = num.NewNumbers()
+        var ok = true
+        var i = 0
+        while i < 7 && ok {
+            var next Option<f64> = .None
+            if i == 3 || i == 4 {
+                next = self.Flag()
+            } else {
+                next = self.Number()
+            }
+            match next {
+                Some(value): values.Push(value)
+                None: {
+                    ok = false
+                }
+            }
+            i += 1
+        }
+        if !ok return .None
+        .Some(values)
+    }
+}
+
+struct svgState {
+    Cx f64
+    Cy f64
+    Sx f64
+    Sy f64
+    Lcx f64
+    Lcy f64
+    Lqx f64
+    Lqy f64
+    Cmd u64
+    Prev u64
+}
+
+// Reads SVG path data, the d attribute, into a path; reading stops at the
+// first command it cannot follow.
+fn ParseSvg(d String) Path {
+    var p = NewPath()
+    var sc = svgScanner { Src = text.Copy(d) Length = text.ByteLen(d) Pos = 0 }
+    var st = svgState {
+        Cx = 0.0
+        Cy = 0.0
+        Sx = 0.0
+        Sy = 0.0
+        Lcx = 0.0
+        Lcy = 0.0
+        Lqx = 0.0
+        Lqy = 0.0
+        Cmd = 0
+        Prev = 0
+    }
+    var going = true
+    while going {
+        sc.SkipSpace()
+        if sc.AtEnd() return p
+        const c = sc.Peek()
+        if isLetterCode(c) {
+            st.Cmd = c
+            sc.Pos += 1
+        }
+        if !isLetterCode(c) && st.Cmd == 0 return p
+        going = svgCommand(&p, &sc, &st)
+        if going {
+            st.Prev = st.Cmd
+        }
+    }
+    p
+}
+
+fn svgCommand(&p Path, &sc svgScanner, &st svgState) bool {
+    const up = upperCode(st.Cmd)
+    var origin = Pt(0.0, 0.0)
+    if isLowerCode(st.Cmd) {
+        origin = Pt(st.Cx, st.Cy)
+    }
+    if up == 77 || up == 76 || up == 72 || up == 86 {
+        return svgLines(&p, &sc, &st, origin)
+    }
+    if up == 90 {
+        p.Close()
+        st.Cx = st.Sx
+        st.Cy = st.Sy
+        return true
+    }
+    if up == 67 || up == 83 return svgCubic(&p, &sc, &st, origin)
+    if up == 81 || up == 84 return svgQuad(&p, &sc, &st, origin)
+    if up == 65 return svgArcCommand(&p, &sc, &st, origin)
+    false
+}
+
+fn svgLines(&p Path, &sc svgScanner, &st svgState, o Point) bool {
+    const up = upperCode(st.Cmd)
+    var count = 2
+    if up == 72 || up == 86 {
+        count = 1
+    }
+    var ok = false
+    match sc.Read(count) {
+        Some(v): {
+            applyLine(&p, &st, o, v)
+            ok = true
+        }
+        None: {}
+    }
+    ok
+}
+
+fn applyLine(&p Path, &st svgState, o Point, v num.Numbers) void {
+    const up = upperCode(st.Cmd)
+    if up == 72 {
+        st.Cx = o.X + v.At(0)
+    }
+    if up == 86 {
+        st.Cy = o.Y + v.At(0)
+    }
+    if up == 77 || up == 76 {
+        st.Cx = o.X + v.At(0)
+        st.Cy = o.Y + v.At(1)
+    }
+    if up != 77 {
+        p.LineTo(st.Cx, st.Cy)
+        return
+    }
+    st.Sx = st.Cx
+    st.Sy = st.Cy
+    p.MoveTo(st.Cx, st.Cy)
+    if isLowerCode(st.Cmd) {
+        st.Cmd = 108
+        return
+    }
+    st.Cmd = 76
+}
+
+fn svgCubic(&p Path, &sc svgScanner, &st svgState, o Point) bool {
+    const up = upperCode(st.Cmd)
+    var count = 6
+    if up == 83 {
+        count = 4
+    }
+    var ok = false
+    match sc.Read(count) {
+        Some(v): {
+            applyCubic(&p, &st, o, v)
+            ok = true
+        }
+        None: {}
+    }
+    ok
+}
+
+fn applyCubic(&p Path, &st svgState, o Point, v num.Numbers) void {
+    var first = Pt(st.Cx, st.Cy)
+    var at = 0
+    if v.Len() == 6 {
+        first = Pt(o.X + v.At(0), o.Y + v.At(1))
+        at = 2
+    }
+    const before = upperCode(st.Prev)
+    if v.Len() == 4 && (before == 67 || before == 83) {
+        first = Pt(2.0 * st.Cx - st.Lcx, 2.0 * st.Cy - st.Lcy)
+    }
+    const x2 = o.X + v.At(at)
+    const y2 = o.Y + v.At(at + 1)
+    const x = o.X + v.At(at + 2)
+    const y = o.Y + v.At(at + 3)
+    p.CurveTo(first.X, first.Y, x2, y2, x, y)
+    st.Lcx = x2
+    st.Lcy = y2
+    st.Cx = x
+    st.Cy = y
+}
+
+fn svgQuad(&p Path, &sc svgScanner, &st svgState, o Point) bool {
+    const up = upperCode(st.Cmd)
+    var count = 4
+    if up == 84 {
+        count = 2
+    }
+    var ok = false
+    match sc.Read(count) {
+        Some(v): {
+            applyQuad(&p, &st, o, v)
+            ok = true
+        }
+        None: {}
+    }
+    ok
+}
+
+fn applyQuad(&p Path, &st svgState, o Point, v num.Numbers) void {
+    var q = Pt(st.Cx, st.Cy)
+    var at = 0
+    if v.Len() == 4 {
+        q = Pt(o.X + v.At(0), o.Y + v.At(1))
+        at = 2
+    }
+    const before = upperCode(st.Prev)
+    if v.Len() == 2 && (before == 81 || before == 84) {
+        q = Pt(2.0 * st.Cx - st.Lqx, 2.0 * st.Cy - st.Lqy)
+    }
+    const x = o.X + v.At(at)
+    const y = o.Y + v.At(at + 1)
+    const k = 2.0 / 3.0
+    p.CurveTo(
+        st.Cx + k * (q.X - st.Cx),
+        st.Cy + k * (q.Y - st.Cy),
+        x + k * (q.X - x),
+        y + k * (q.Y - y),
+        x,
+        y
+    )
+    st.Lqx = q.X
+    st.Lqy = q.Y
+    st.Cx = x
+    st.Cy = y
+}
+
+fn svgArcCommand(&p Path, &sc svgScanner, &st svgState, o Point) bool {
+    var ok = false
+    match sc.ReadArc() {
+        Some(v): {
+            const x = o.X + v.At(5)
+            const y = o.Y + v.At(6)
+            const large = v.At(3) != 0.0
+            const sweep = v.At(4) != 0.0
+            p.SvgArc(
+                st.Cx,
+                st.Cy,
+                v.At(0),
+                v.At(1),
+                v.At(2),
+                large,
+                sweep,
+                x,
+                y
+            )
+            st.Cx = x
+            st.Cy = y
+            ok = true
+        }
+        None: {}
+    }
+    ok
+}
+
+// Returns the pixels in an inch at 96 dots per inch.
+fn PxPerIn() f64 {
+    96.0
+}
+
+// Returns the pixels in a centimetre.
+fn PxPerCm() f64 {
+    96.0 / 2.54
+}
+
+// Returns the pixels in a millimetre.
+fn PxPerMm() f64 {
+    96.0 / 25.4
+}
+
+// Returns the pixels in a point.
+fn PxPerPt() f64 {
+    96.0 / 72.0
+}
+
+// Returns how many millimetres a unit is; unknown units count as one.
+fn MmPer(unit String) f64 {
+    const metric = metricMm(unit)
+    if metric > 0.0 return metric
+    imperialMm(unit)
+}
+
+fn metricMm(unit String) f64 {
+    if unit == "mm" return 1.0
+    if unit == "cm" return 10.0
+    if unit == "m" return 1000.0
+    if unit == "km" return 1000000.0
+    0.0
+}
+
+fn imperialMm(unit String) f64 {
+    if unit == "in" return 25.4
+    if unit == "ft" return 304.8
+    if unit == "yd" return 914.4
+    if unit == "mi" return 1609344.0
+    if unit == "pt" return 25.4 / 72.0
+    if unit == "px" return 25.4 / 96.0
+    1.0
+}
+
+// Reads a CSS length such as 12mm or 3in into pixels; text without a
+// length gives the fallback.
+fn ParseLength(value String, fallback f64) f64 {
+    const t = texts.Trim(value)
+    if t == "" return fallback
+    const length = text.ByteLen(t)
+    var i u64 = 0
+    while i < length && lengthByte(t, i) {
+        i += 1
+    }
+    const amount = num.ParseReal(texts.Slice(t, 0, i))
+    var v = 0.0
+    match amount {
+        Some(found): {
+            v = found
+        }
+        None: {}
+    }
+    const unit = texts.Lower(texts.Trim(texts.Slice(t, i, length)))
+    v * pxPerUnit(unit)
+}
+
+fn lengthByte(t String, i u64) bool {
+    const c = texts.ByteAt(t, i)
+    if c == 101 || c == 69 return exponentFollows(t, i + 1)
+    isDigitCode(c) || c == 46 || c == 45 || c == 43
+}
+
+fn exponentFollows(t String, i u64) bool {
+    if i >= text.ByteLen(t) return false
+    const c = texts.ByteAt(t, i)
+    isDigitCode(c) || c == 45 || c == 43
+}
+
+fn pxPerUnit(unit String) f64 {
+    if unit == "in" return PxPerIn()
+    if unit == "cm" return PxPerCm()
+    if unit == "mm" return PxPerMm()
+    if unit == "pt" return PxPerPt()
+    if unit == "pc" return PxPerPt() * 12.0
+    1.0
+}
+
+// Writes a pixel length as centimetres, such as 2.54cm.
+fn Cm(px f64) String {
+    Fmt(px / PxPerCm(), 4) + "cm"
+}
+
+// Writes a pixel length as inches without a unit.
+fn Inches(px f64) String {
+    Fmt(px / PxPerIn(), 6)
+}

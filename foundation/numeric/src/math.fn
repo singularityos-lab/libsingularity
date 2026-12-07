@@ -1,0 +1,231 @@
+package singularity.numeric
+
+import reals
+
+extern c fn sinNative(value f64) f64 as sin
+extern c fn cosNative(value f64) f64 as cos
+extern c fn tanNative(value f64) f64 as tan
+extern c fn asinNative(value f64) f64 as asin
+extern c fn acosNative(value f64) f64 as acos
+extern c fn atanNative(value f64) f64 as atan
+extern c fn atan2Native(y f64, x f64) f64 as atan2
+extern c fn hypotNative(x f64, y f64) f64 as hypot
+extern c fn powNative(base f64, power f64) f64 as pow
+extern c fn ceilNative(value f64) f64 as ceil
+extern c fn fmodNative(value f64, divisor f64) f64 as fmod
+extern c fn cbrtNative(value f64) f64 as cbrt
+extern c fn log10Native(value f64) f64 as log10
+extern c fn log2Native(value f64) f64 as log2
+extern c fn truncNative(value f64) f64 as trunc
+
+// Returns the ratio of a circle to its diameter.
+fn Pi() f64 {
+    3.141592653589793
+}
+
+// Returns a number larger than any other.
+fn Infinity() f64 {
+    1.0 / 0.0
+}
+
+// Returns the sine of an angle in radians.
+fn Sin(angle f64) f64 {
+    sinNative(angle)
+}
+
+// Returns the cosine of an angle in radians.
+fn Cos(angle f64) f64 {
+    cosNative(angle)
+}
+
+// Returns the tangent of an angle in radians.
+fn Tan(angle f64) f64 {
+    tanNative(angle)
+}
+
+// Returns the angle in radians whose sine is the value.
+fn Asin(value f64) f64 {
+    asinNative(value)
+}
+
+// Returns the angle in radians whose cosine is the value.
+fn Acos(value f64) f64 {
+    acosNative(value)
+}
+
+// Returns the angle in radians whose tangent is the value.
+fn Atan(value f64) f64 {
+    atanNative(value)
+}
+
+// Returns the angle in radians of the point (x, y) from the x axis.
+fn Atan2(y f64, x f64) f64 {
+    atan2Native(y, x)
+}
+
+// Returns the length of the hypotenuse of a right triangle.
+fn Hypot(x f64, y f64) f64 {
+    hypotNative(x, y)
+}
+
+// Returns a base raised to a power.
+fn Pow(base f64, power f64) f64 {
+    powNative(base, power)
+}
+
+// Returns the smallest whole number that is not below the value.
+fn Ceil(value f64) f64 {
+    ceilNative(value)
+}
+
+// Returns the largest whole number that is not above the value.
+fn Floor(value f64) f64 {
+    reals.Floor(value)
+}
+
+// Returns the nearest whole number, a half going away from zero.
+fn Round(value f64) f64 {
+    reals.Rounded(value)
+}
+
+// Returns the whole part of a number toward zero, as a real number.
+fn Trunc(value f64) f64 {
+    truncNative(value)
+}
+
+// Returns the remainder of a division, with the sign of the value.
+fn Mod(value f64, divisor f64) f64 {
+    fmodNative(value, divisor)
+}
+
+// Returns the square root.
+fn Sqrt(value f64) f64 {
+    reals.Sqrt(value)
+}
+
+// Returns the cube root.
+fn Cbrt(value f64) f64 {
+    cbrtNative(value)
+}
+
+// Returns e raised to a power.
+fn Exp(power f64) f64 {
+    reals.Exp(power)
+}
+
+// Returns the natural logarithm.
+fn Log(value f64) f64 {
+    reals.Log(value)
+}
+
+// Returns the logarithm in base 10.
+fn Log10(value f64) f64 {
+    log10Native(value)
+}
+
+// Returns the logarithm in base 2.
+fn Log2(value f64) f64 {
+    log2Native(value)
+}
+
+// Returns a number without its sign.
+fn Abs(value f64) f64 {
+    reals.Abs(value)
+}
+
+// Returns the smaller of two numbers.
+fn Min(left f64, right f64) f64 {
+    reals.Smaller(left, right)
+}
+
+// Returns the larger of two numbers.
+fn Max(left f64, right f64) f64 {
+    reals.Larger(left, right)
+}
+
+// Returns a number kept between two bounds.
+fn Clamp(value f64, low f64, high f64) f64 {
+    if value < low return low
+    if value > high return high
+    value
+}
+
+// Returns the smaller of two whole numbers.
+fn MinInt(left i32, right i32) i32 {
+    if right < left return right
+    left
+}
+
+// Returns the larger of two whole numbers.
+fn MaxInt(left i32, right i32) i32 {
+    if right > left return right
+    left
+}
+
+// Returns a whole number kept between two bounds.
+fn ClampInt(value i32, low i32, high i32) i32 {
+    if value < low return low
+    if value > high return high
+    value
+}
+
+// Reports whether a value is not a number.
+fn IsNaN(value f64) bool {
+    value != value
+}
+
+// Reports whether a value is a finite number.
+fn IsFinite(value f64) bool {
+    value == value && value - value == 0.0
+}
+
+// Turns a whole number into a real number.
+fn Real(value i32) f64 {
+    f64.From(value)
+}
+
+// Returns the whole part of a number toward zero; a number outside the
+// range of 32 bits gives the nearest bound, and one that is not a number
+// gives 0.
+fn Int(value f64) i32 {
+    const whole = reals.Whole(value)
+    if whole > 2147483647 return 2147483647
+    if whole < -2147483648 return -2147483648
+    const result = i32.From(whole) else {
+        return 0
+    }
+    result
+}
+
+// Returns the nearest whole number as an integer.
+fn RoundInt(value f64) i32 {
+    Int(reals.Rounded(value))
+}
+
+// Returns the whole number just above the value as an integer.
+fn CeilInt(value f64) i32 {
+    Int(ceilNative(value))
+}
+
+// Returns the whole number just below the value as an integer.
+fn FloorInt(value f64) i32 {
+    Int(reals.Floor(value))
+}
+
+// Writes a number with fixed decimals.
+fn Fixed(value f64, decimals u32) String {
+    reals.Fixed(value, decimals)
+}
+
+// Writes a number with the fewest digits that read back as it.
+fn Shortest(value f64) String {
+    reals.Shortest(value)
+}
+
+// Reads a number written in decimal, or nothing when the text does not
+// begin with one.
+fn ParseReal(value String) Option<f64> {
+    const scanned = reals.Scan(value)
+    if scanned.Used == 0 return .None
+    .Some(scanned.Value)
+}

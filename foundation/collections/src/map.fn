@@ -1,0 +1,234 @@
+package singularity.collections
+
+import std.text
+
+fn keyAt(keys Vec<String>, index i32) String {
+    var found = ""
+    keys.Visit(
+        index,
+        fn(value String) void capture(&found) {
+            found = value + ""
+        }
+    )
+    found
+}
+
+fn compareAt(keys Vec<String>, index i32, key String) i32 {
+    var result = 0
+    const wanted = key + ""
+    keys.Visit(
+        index,
+        fn(value String) void capture(&result, wanted) {
+            result = text.Compare(value, wanted)
+        }
+    )
+    result
+}
+
+struct place {
+    Index i32
+    Found bool
+}
+
+fn search(keys Vec<String>, key String) place {
+    var low = 0
+    var high = keys.Len() - 1
+    while low <= high {
+        const middle = low + (high - low) / 2
+        const order = compareAt(keys, middle, key)
+        if order == 0 return place { Index = middle Found = true }
+        if order < 0 {
+            low = middle + 1
+        } else {
+            high = middle - 1
+        }
+    }
+    place { Index = low Found = false }
+}
+
+// Values found by a text key, kept in key order.
+struct Map<V> {
+    keys Vec<String>
+    values Vec<V>
+
+    // Counts the entries.
+    fn Len(self) i32 {
+        self.keys.Len()
+    }
+
+    // Reports whether the map holds nothing.
+    fn IsEmpty(self) bool {
+        self.keys.IsEmpty()
+    }
+
+    // Reports whether a key has a value.
+    fn Has(self, key String) bool {
+        search(self.keys, key).Found
+    }
+
+    // Returns the position of a key in key order, or -1.
+    fn IndexOf(self, key String) i32 {
+        const at = search(self.keys, key)
+        if at.Found return at.Index
+        - 1
+    }
+
+    // Gives a key a value, dropping the value it had.
+    fn Set(&self, key String, $value V) void {
+        const at = search(self.keys, key)
+        if at.Found {
+            self.values.Put(at.Index, $value)
+            return
+        }
+        self.keys.Insert(at.Index, key + "")
+        self.values.Insert(at.Index, $value)
+    }
+
+    // Takes a key and its value out of the map.
+    fn Remove(&self, key String) Option<V> {
+        const at = search(self.keys, key)
+        if !at.Found return .None
+        discard self.keys.RemoveAt(at.Index)
+        .Some(self.values.RemoveAt(at.Index))
+    }
+
+    // Reads the value of a key in place; reports whether there was one.
+    fn Visit(self, key String, visit fn(V) void) bool {
+        const at = search(self.keys, key)
+        if !at.Found return false
+        self.values.Visit(at.Index, visit)
+        true
+    }
+
+    // Changes the value of a key in place; reports whether there was one.
+    fn Edit(&self, key String, change fn(&V) void) bool {
+        const at = search(self.keys, key)
+        if !at.Found return false
+        self.values.Edit(at.Index, change)
+        true
+    }
+
+    // Returns the key at a position in key order.
+    fn KeyAt(self, index i32) String {
+        keyAt(self.keys, index)
+    }
+
+    // Reads the value at a position in key order.
+    fn VisitAt(self, index i32, visit fn(V) void) void {
+        self.values.Visit(index, visit)
+    }
+
+    // Moves the value at a position out; put it back with PutAt.
+    fn TakeAt(&self, index i32) V {
+        self.values.Take(index)
+    }
+
+    // Puts a value back at a position.
+    fn PutAt(&self, index i32, $value V) void {
+        self.values.Put(index, $value)
+    }
+
+    // Reads every entry in key order.
+    fn Each(self, visit fn(String, V) void) void {
+        entriesIn(
+            self.values.root,
+            self.values.depth,
+            0,
+            self.values.length,
+            self.keys,
+            visit
+        )
+    }
+
+    // Removes every entry.
+    fn Clear(&self) void {
+        self.keys.Clear()
+        self.values.Clear()
+    }
+}
+
+// Makes an empty map.
+fn NewMap<V>() Map<V> {
+    Map<V> { keys = NewVec<String>() values = NewVec<V>() }
+}
+
+// Returns a copy of the value of a key.
+fn Get<V Cloner<V>>(map Map<V>, key String) Option<V> {
+    var found Option<V> = .None
+    discard map.Visit(
+        key,
+        fn(value V) void capture(&found) {
+            found = .Some(value.Clone())
+        }
+    )
+    found
+}
+
+// Returns a separate map with copies of every value.
+fn CloneMap<V Cloner<V>>(map Map<V>) Map<V> {
+    var result = NewMap<V>()
+    map.Each(
+        fn(key String, value V) void capture(&result) {
+            result.Set(key, value.Clone())
+        }
+    )
+    result
+}
+
+fn entryItem<V>(
+    item Option<V>,
+    index i32,
+    keys Vec<String>,
+    visit fn(String, V) void
+) void {
+    match item {
+        Some(value): visit(keyAt(keys, index), value)
+        None: {}
+    }
+}
+
+fn entryKid<V>(
+    kid Option<own node<V>>,
+    depth i32,
+    base i32,
+    limit i32,
+    keys Vec<String>,
+    visit fn(String, V) void
+) void {
+    match kid {
+        Some(child): entriesIn(child, depth, base, limit, keys, visit)
+        None: {}
+    }
+}
+
+fn entriesIn<V>(
+    at node<V>,
+    depth i32,
+    base i32,
+    limit i32,
+    keys Vec<String>,
+    visit fn(String, V) void
+) void {
+    var k usize = 0
+    while k < 16 {
+        const offset = i32.From(k) else {
+            return
+        }
+        if depth == 0 {
+            if base + offset >= limit return
+            entryItem(at.items[k], base + offset, keys, visit)
+        } else {
+            const span = capacityAt(depth - 1)
+            if base + offset * span >= limit return
+            entryKid(
+                at.kids[k],
+                depth - 1,
+                base + offset * span,
+                limit,
+                keys,
+                visit
+            )
+        }
+        k += 1
+    }
+}

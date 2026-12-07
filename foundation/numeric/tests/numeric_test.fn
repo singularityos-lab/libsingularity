@@ -1,0 +1,48 @@
+package singularity.numeric
+
+test "numbers grow, shrink and keep their order" {
+    var list = NewNumbers()
+    expect(list.IsEmpty())
+    list.Push(3.0)
+    list.Push2(1.0, 2.0)
+    expect(list.Len() == 3)
+    expect(list.At(0) == 3.0)
+    list.Insert(1, 9.0)
+    expect(list.At(1) == 9.0)
+    list.Remove(1, 1)
+    expect(list.At(1) == 1.0)
+    list.Sort()
+    expect(list.At(0) == 1.0 && list.At(2) == 3.0)
+    list.Reverse(1)
+    expect(list.At(0) == 3.0)
+    const copy = list.Copy()
+    list.Truncate(1)
+    expect(list.Len() == 1 && copy.Len() == 3)
+    expect(copy.Last() == 1.0)
+}
+
+test "pairs reverse as whole points" {
+    var list = NumbersOf([1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    list.Reverse(2)
+    expect(list.At(0) == 5.0 && list.At(1) == 6.0 && list.At(5) == 2.0)
+}
+
+test "trigonometry and rounding" {
+    expect(Abs(Sin(Pi() / 2.0) - 1.0) < 0.000000000001)
+    expect(Abs(Atan2(1.0, 1.0) - Pi() / 4.0) < 0.000000000001)
+    expect(Hypot(3.0, 4.0) == 5.0)
+    expect(CeilInt(1.2) == 2 && FloorInt(-1.2) == -2 && RoundInt(2.5) == 3)
+    expect(Int(1000000000000.0) == 2147483647)
+    expect(IsNaN(0.0 / 0.0) && !IsFinite(Infinity()))
+}
+
+test "the generator repeats GLib's numbers for a seed" {
+    var r = NewRandom(5489)
+    expect(r.NextU32() == 3499211612)
+    expect(r.NextU32() == 581869302)
+    var g = NewRandom(7)
+    const a = g.IntRange(0, 10)
+    expect(a >= 0 && a < 10)
+    const d = g.NextDouble()
+    expect(d >= 0.0 && d < 1.0)
+}

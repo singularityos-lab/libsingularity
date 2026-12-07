@@ -1,0 +1,11 @@
+format foundation.package/v1
+name singularity.vector
+version 0.1.0
+language 1
+fcs strict
+source src
+test_source tests
+dependency singularity.collections 0.1.0 path ../collections
+dependency singularity.numeric 0.1.0 path ../numeric
+dependency sit.cairo 0.1.0 path ../../../sit/foundation/cairo
+dependency texts ^0.1.13 registry foundation

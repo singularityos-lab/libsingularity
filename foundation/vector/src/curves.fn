@@ -1,0 +1,662 @@
+package singularity.vector
+
+import singularity.numeric as num
+
+// A cubic Bezier curve from P0 to P3 pulled by P1 and P2.
+struct Bezier {
+    // Holds the start point.
+    P0 Point
+    // Holds the first control point.
+    P1 Point
+    // Holds the second control point.
+    P2 Point
+    // Holds the end point.
+    P3 Point
+
+    // Returns the point at a parameter from 0 to 1.
+    fn At(self, t f64) Point {
+        BezierPoint(
+            self.P0.X,
+            self.P0.Y,
+            self.P1.X,
+            self.P1.Y,
+            self.P2.X,
+            self.P2.Y,
+            self.P3.X,
+            self.P3.Y,
+            t
+        )
+    }
+
+    // Returns the first derivative at a parameter.
+    fn Derivative(self, t f64) Point {
+        const u = 1.0 - t
+        const a = 3.0 * u * u
+        const b = 6.0 * u * t
+        const c = 3.0 * t * t
+        Point {
+            X = a * (self.P1.X - self.P0.X) + b * (self.P2.X - self.P1.X) + c *
+                (self.P3.X - self.P2.X)
+            Y = a * (self.P1.Y - self.P0.Y) + b * (self.P2.Y - self.P1.Y) + c *
+                (self.P3.Y - self.P2.Y)
+        }
+    }
+
+    // Returns the direction of travel at a parameter, in radians.
+    fn AngleAt(self, t f64) f64 {
+        var d = self.Derivative(t)
+        if num.Hypot(d.X, d.Y) < 0.000000000001 {
+            d = self.Derivative(t + 0.001 if t < 0.5 else t - 0.001)
+            if num.Hypot(d.X, d.Y) < 0.000000000001 {
+                d = Pt(self.P3.X - self.P0.X, self.P3.Y - self.P0.Y)
+            }
+        }
+        num.Atan2(d.Y, d.X)
+    }
+
+    // Returns the part before a parameter.
+    fn Left(self, t f64) Bezier {
+        const a = Lerp(self.P0, self.P1, t)
+        const b = Lerp(self.P1, self.P2, t)
+        const c = Lerp(self.P2, self.P3, t)
+        const d = Lerp(a, b, t)
+        const e = Lerp(b, c, t)
+        Bezier { P0 = self.P0 P1 = a P2 = d P3 = Lerp(d, e, t) }
+    }
+
+    // Returns the part after a parameter.
+    fn Right(self, t f64) Bezier {
+        const a = Lerp(self.P0, self.P1, t)
+        const b = Lerp(self.P1, self.P2, t)
+        const c = Lerp(self.P2, self.P3, t)
+        const d = Lerp(a, b, t)
+        const e = Lerp(b, c, t)
+        Bezier { P0 = Lerp(d, e, t) P1 = e P2 = c P3 = self.P3 }
+    }
+
+    // Returns the part between two parameters.
+    fn Sub(self, t0 f64, t1 f64) Bezier {
+        if t0 >= 1.0 {
+            const end = self.P3
+            return Bezier { P0 = end P1 = end P2 = end P3 = end }
+        }
+        const right = self.Right(t0)
+        const tt = (t1 - t0) / (1.0 - t0)
+        right.Left(num.Clamp(tt, 0.0, 1.0))
+    }
+
+    // Returns the length of the curve.
+    fn Length(self) f64 {
+        self.LengthTo(1.0)
+    }
+
+    // Returns the length of the curve up to a parameter.
+    fn LengthTo(self, t f64) f64 {
+        if t <= 0.0 return 0.0
+        const n = 64
+        var total = 0.0
+        var before = self.P0
+        var i = 1
+        while i <= n {
+            const p = self.At(t * num.Real(i) / num.Real(n))
+            total += before.Distance(p)
+            before = p
+            i += 1
+        }
+        total
+    }
+
+    // Returns the parameter reached after a length along the curve.
+    fn TAtLength(self, length f64) f64 {
+        if length <= 0.0 return 0.0
+        const n = 256
+        var total = 0.0
+        var before = self.P0
+        var i = 1
+        while i <= n {
+            const tt = num.Real(i) / num.Real(n)
+            const p = self.At(tt)
+            const d = before.Distance(p)
+            if total + d >= length {
+                var f = 0.0
+                if d > 0.0 {
+                    f = (length - total) / d
+                }
+                return (tt - 1.0 / num.Real(n)) + f / num.Real(n)
+            }
+            total += d
+            before = p
+            i += 1
+        }
+        1.0
+    }
+
+    // Returns the parameter of the point nearest to (px, py).
+    fn NearestT(self, px f64, py f64) f64 {
+        var bestT = 0.0
+        var best = num.Infinity()
+        const n = 64
+        var i = 0
+        while i <= n {
+            const t = num.Real(i) / num.Real(n)
+            const p = self.At(t)
+            const d = num.Hypot(p.X - px, p.Y - py)
+            if d < best {
+                best = d
+                bestT = t
+            }
+            i += 1
+        }
+        var lo = num.Max(0.0, bestT - 1.0 / num.Real(n))
+        var hi = num.Min(1.0, bestT + 1.0 / num.Real(n))
+        var k = 0
+        while k < 30 {
+            const m1 = lo + (hi - lo) / 3.0
+            const m2 = hi - (hi - lo) / 3.0
+            const a = self.At(m1)
+            const b = self.At(m2)
+            if num.Hypot(a.X - px, a.Y - py) < num.Hypot(b.X - px, b.Y - py) {
+                hi = m2
+            } else {
+                lo = m1
+            }
+            k += 1
+        }
+        (lo + hi) / 2.0
+    }
+
+    // Returns the curve run backwards.
+    fn Reversed(self) Bezier {
+        Bezier { P0 = self.P3 P1 = self.P2 P2 = self.P1 P3 = self.P0 }
+    }
+
+    // Returns points along the curve, close enough for the tolerance.
+    fn Flatten(self, tolerance f64) Points {
+        const length = self.P0.Distance(self.P1) + self.P1.Distance(self.P2) +
+            self.P2.Distance(self.P3)
+        const n = num.ClampInt(
+            num.CeilInt(num.Sqrt(length / num.Max(tolerance, 0.01)) * 1.5),
+            1,
+            400
+        )
+        var pts = NewPoints()
+        pts.Push(self.P0)
+        var i = 1
+        while i <= n {
+            pts.Push(self.At(num.Real(i) / num.Real(n)))
+            i += 1
+        }
+        pts
+    }
+}
+
+// Makes a curve.
+fn NewBezier(p0 Point, p1 Point, p2 Point, p3 Point) Bezier {
+    Bezier { P0 = p0 P1 = p1 P2 = p2 P3 = p3 }
+}
+
+// Makes a curve that is a straight line.
+fn LineBezier(a Point, b Point) Bezier {
+    Bezier {
+        P0 = a
+        P1 = Pt(a.X + (b.X - a.X) / 3.0, a.Y + (b.Y - a.Y) / 3.0)
+        P2 = Pt(a.X + (b.X - a.X) * 2.0 / 3.0, a.Y + (b.Y - a.Y) * 2.0 / 3.0)
+        P3 = b
+    }
+}
+
+// Returns the point a fraction of the way from a to b.
+fn Lerp(a Point, b Point, t f64) Point {
+    Point { X = a.X + (b.X - a.X) * t Y = a.Y + (b.Y - a.Y) * t }
+}
+
+// A list of cubic curves.
+struct Beziers {
+    data num.Numbers
+
+    // Counts the curves.
+    fn Len(self) i32 {
+        self.data.Len() / 8
+    }
+
+    // Reports whether there is no curve.
+    fn IsEmpty(self) bool {
+        self.data.IsEmpty()
+    }
+
+    // Returns the curve at a position.
+    fn At(self, index i32) Bezier {
+        const b = index * 8
+        Bezier {
+            P0 = Pt(self.data.At(b), self.data.At(b + 1))
+            P1 = Pt(self.data.At(b + 2), self.data.At(b + 3))
+            P2 = Pt(self.data.At(b + 4), self.data.At(b + 5))
+            P3 = Pt(self.data.At(b + 6), self.data.At(b + 7))
+        }
+    }
+
+    // Adds a curve at the end.
+    fn Push(&self, curve Bezier) void {
+        self.data.Push2(curve.P0.X, curve.P0.Y)
+        self.data.Push2(curve.P1.X, curve.P1.Y)
+        self.data.Push2(curve.P2.X, curve.P2.Y)
+        self.data.Push2(curve.P3.X, curve.P3.Y)
+    }
+}
+
+// Makes an empty list of curves.
+fn NewBeziers() Beziers {
+    Beziers { data = num.NewNumbers() }
+}
+
+// Returns the length of a run of points, joined back to the start when
+// closed.
+fn PolylineLength(pts Points, closed bool) f64 {
+    var length = 0.0
+    var i = 1
+    while i < pts.Len() {
+        length += pts.At(i - 1).Distance(pts.At(i))
+        i += 1
+    }
+    if closed && pts.Len() > 1 {
+        length += pts.At(pts.Len() - 1).Distance(pts.At(0))
+    }
+    length
+}
+
+// A point on a run of points and the direction of travel there.
+struct Along {
+    // Holds the point.
+    At Point
+    // Holds the direction in radians.
+    Angle f64
+}
+
+// Returns the point a length along a run of points.
+fn PolylineAt(pts Points, length f64) Along {
+    if pts.IsEmpty() return Along { At = Pt(0.0, 0.0) Angle = 0.0 }
+    if pts.Len() == 1 return Along { At = pts.At(0) Angle = 0.0 }
+    var angle = 0.0
+    var acc = 0.0
+    var i = 1
+    while i < pts.Len() {
+        const a = pts.At(i - 1)
+        const b = pts.At(i)
+        const d = a.Distance(b)
+        angle = num.Atan2(b.Y - a.Y, b.X - a.X)
+        if acc + d >= length && d > 0.0 {
+            const f = num.Clamp((length - acc) / d, 0.0, 1.0)
+            return Along { At = Lerp(a, b, f) Angle = angle }
+        }
+        acc += d
+        i += 1
+    }
+    Along { At = pts.At(pts.Len() - 1) Angle = angle }
+}
+
+// Returns points spread evenly along a run, about a spacing apart.
+fn Resample(pts Points, spacing f64) Points {
+    if pts.Len() < 2 || spacing <= 0.0 return pts.Copy()
+    const total = PolylineLength(pts, false)
+    const n = num.MaxInt(1, num.RoundInt(total / spacing))
+    var result = NewPoints()
+    var i = 0
+    while i <= n {
+        result.Push(PolylineAt(pts, total * num.Real(i) / num.Real(n)).At)
+        i += 1
+    }
+    result
+}
+
+// Returns the signed area of a ring of points.
+fn SignedArea(pts Points) f64 {
+    var area = 0.0
+    const n = pts.Len()
+    var i = 0
+    while i < n {
+        const p = pts.At(i)
+        const q = pts.At((i + 1) % n)
+        area += p.X * q.Y - q.X * p.Y
+        i += 1
+    }
+    area / 2.0
+}
+
+struct farPoint {
+    Index i32
+    Distance f64
+}
+
+fn farthest(pts Points, a i32, b i32) farPoint {
+    var best = farPoint { Index = -1 Distance = -1.0 }
+    var k = a + 1
+    while k < b {
+        const p = pts.At(k)
+        const d = SegmentDistance(pts.At(a), pts.At(b), p.X, p.Y)
+        if d > best.Distance {
+            best = farPoint { Index = k Distance = d }
+        }
+        k += 1
+    }
+    best
+}
+
+// Drops the points of a run that stray less than a tolerance from the
+// line through their neighbours (Ramer, Douglas and Peucker).
+fn Simplify(pts Points, tolerance f64) Points {
+    if pts.Len() < 3 return pts.Copy()
+    var keep = num.NewNumbers()
+    var i = 0
+    while i < pts.Len() {
+        keep.Push(0.0)
+        i += 1
+    }
+    keep.Set(0, 1.0)
+    keep.Set(pts.Len() - 1, 1.0)
+    var stack = num.NewNumbers()
+    stack.Push2(0.0, num.Real(pts.Len() - 1))
+    while !stack.IsEmpty() {
+        const b = num.Int(stack.Last())
+        stack.Truncate(stack.Len() - 1)
+        const a = num.Int(stack.Last())
+        stack.Truncate(stack.Len() - 1)
+        const far = farthest(pts, a, b)
+        if far.Index > a && far.Distance > tolerance {
+            keep.Set(far.Index, 1.0)
+            stack.Push2(num.Real(far.Index), num.Real(b))
+            stack.Push2(num.Real(a), num.Real(far.Index))
+        }
+    }
+    var result = NewPoints()
+    i = 0
+    while i < pts.Len() {
+        if keep.At(i) != 0.0 {
+            result.Push(pts.At(i))
+        }
+        i += 1
+    }
+    result
+}
+
+// Where two lines cross: the point and how far along each line it lies.
+struct Crossing {
+    // Holds the point.
+    Hit Point
+    // Holds the fraction along the first line.
+    T f64
+    // Holds the fraction along the second line.
+    U f64
+}
+
+// Returns where the line through a and b crosses the line through c and
+// d, or nothing when they are parallel.
+fn SegmentIntersection(a Point, b Point, c Point, d Point) Option<Crossing> {
+    const rx = b.X - a.X
+    const ry = b.Y - a.Y
+    const sx = d.X - c.X
+    const sy = d.Y - c.Y
+    const den = rx * sy - ry * sx
+    if num.Abs(den) < 0.000000000001 return .None
+    const qx = c.X - a.X
+    const qy = c.Y - a.Y
+    const t = (qx * sy - qy * sx) / den
+    const u = (qx * ry - qy * rx) / den
+    .Some(Crossing { Hit = Pt(a.X + rx * t, a.Y + ry * t) T = t U = u })
+}
+
+// Returns a smooth curve through a run of points, sampled in steps
+// between each pair (Catmull and Rom).
+fn SmoothCatmullRom(pts Points, steps i32) Points {
+    if pts.Len() < 3 return pts.Copy()
+    var result = NewPoints()
+    const n = pts.Len()
+    var i = 0
+    while i < n - 1 {
+        const p0 = pts.At(num.MaxInt(0, i - 1))
+        const p1 = pts.At(i)
+        const p2 = pts.At(i + 1)
+        const p3 = pts.At(num.MinInt(n - 1, i + 2))
+        const curve = NewBezier(
+            p1,
+            Pt(p1.X + (p2.X - p0.X) / 6.0, p1.Y + (p2.Y - p0.Y) / 6.0),
+            Pt(p2.X - (p3.X - p1.X) / 6.0, p2.Y - (p3.Y - p1.Y) / 6.0),
+            p2
+        )
+        var s = 0 if i == 0 else 1
+        while s <= steps {
+            result.Push(curve.At(num.Real(s) / num.Real(steps)))
+            s += 1
+        }
+        i += 1
+    }
+    result
+}
+
+fn minus(a Point, b Point) Point {
+    Pt(a.X - b.X, a.Y - b.Y)
+}
+
+fn unit(v Point) Point {
+    const l = num.Hypot(v.X, v.Y)
+    if l > 0.000000000001 return Pt(v.X / l, v.Y / l)
+    Pt(0.0, 0.0)
+}
+
+fn dot(a Point, b Point) f64 {
+    a.X * b.X + a.Y * b.Y
+}
+
+// Fits cubic curves through a run of points, no point further than an
+// error from them (Schneider).
+fn FitCurves(pts Points, error f64) Beziers {
+    var result = NewBeziers()
+    if pts.Len() < 2 return result
+    if pts.Len() == 2 {
+        result.Push(LineBezier(pts.At(0), pts.At(1)))
+        return result
+    }
+    const t1 = unit(minus(pts.At(1), pts.At(0)))
+    const t2 = unit(minus(pts.At(pts.Len() - 2), pts.At(pts.Len() - 1)))
+    fitCubic(pts, 0, pts.Len() - 1, t1, t2, error, &result, 0)
+    result
+}
+
+fn fitCubic(
+    pts Points,
+    first i32,
+    last i32,
+    t1 Point,
+    t2 Point,
+    error f64,
+    &result Beziers,
+    depth i32
+) void {
+    const n = last - first + 1
+    if n == 2 {
+        const a = pts.At(first)
+        const b = pts.At(last)
+        const d = a.Distance(b) / 3.0
+        result.Push(
+            NewBezier(
+                a,
+                Pt(a.X + t1.X * d, a.Y + t1.Y * d),
+                Pt(b.X + t2.X * d, b.Y + t2.Y * d),
+                b
+            )
+        )
+        return
+    }
+    var u = chordParams(pts, first, last)
+    var curve = generateBezier(pts, first, last, u, t1, t2)
+    var worst = maxError(pts, first, last, curve, u)
+    if worst.Error < error {
+        result.Push(curve)
+        return
+    }
+    if worst.Error < error * 4.0 {
+        var it = 0
+        while it < 4 {
+            reparameterize(pts, first, last, &u, curve)
+            curve = generateBezier(pts, first, last, u, t1, t2)
+            worst = maxError(pts, first, last, curve, u)
+            if worst.Error < error {
+                result.Push(curve)
+                return
+            }
+            it += 1
+        }
+    }
+    if depth > 24 {
+        result.Push(curve)
+        return
+    }
+    const split = num.ClampInt(worst.Split, first + 1, last - 1)
+    const tc = unit(minus(pts.At(split - 1), pts.At(split + 1)))
+    fitCubic(pts, first, split, t1, tc, error, &result, depth + 1)
+    fitCubic(
+        pts,
+        split,
+        last,
+        Pt(0.0 - tc.X, 0.0 - tc.Y),
+        t2,
+        error,
+        &result,
+        depth + 1
+    )
+}
+
+fn chordParams(pts Points, first i32, last i32) num.Numbers {
+    var u = num.NewNumbers()
+    u.Push(0.0)
+    var i = first + 1
+    while i <= last {
+        u.Push(u.Last() + pts.At(i).Distance(pts.At(i - 1)))
+        i += 1
+    }
+    const total = u.At(last - first)
+    var k = 0
+    while k < u.Len() {
+        if total > 0.0 {
+            u.Set(k, u.At(k) / total)
+        } else {
+            u.Set(k, 0.0)
+        }
+        k += 1
+    }
+    u
+}
+
+fn generateBezier(
+    pts Points,
+    first i32,
+    last i32,
+    u num.Numbers,
+    t1 Point,
+    t2 Point
+) Bezier {
+    var c00 = 0.0
+    var c01 = 0.0
+    var c11 = 0.0
+    var x0 = 0.0
+    var x1 = 0.0
+    const p0 = pts.At(first)
+    const p3 = pts.At(last)
+    var i = 0
+    while i < u.Len() {
+        const t = u.At(i)
+        const m = 1.0 - t
+        const b0 = m * m * m
+        const b1 = 3.0 * t * m * m
+        const b2 = 3.0 * t * t * m
+        const b3 = t * t * t
+        const a1 = Pt(t1.X * b1, t1.Y * b1)
+        const a2 = Pt(t2.X * b2, t2.Y * b2)
+        c00 += dot(a1, a1)
+        c01 += dot(a1, a2)
+        c11 += dot(a2, a2)
+        const p = pts.At(first + i)
+        const rest = Pt(
+            p.X - (p0.X * (b0 + b1) + p3.X * (b2 + b3)),
+            p.Y - (p0.Y * (b0 + b1) + p3.Y * (b2 + b3))
+        )
+        x0 += dot(a1, rest)
+        x1 += dot(a2, rest)
+        i += 1
+    }
+    const det = c00 * c11 - c01 * c01
+    var alpha1 = 0.0
+    var alpha2 = 0.0
+    if num.Abs(det) > 0.000000000001 {
+        alpha1 = (x0 * c11 - x1 * c01) / det
+        alpha2 = (c00 * x1 - c01 * x0) / det
+    }
+    const seg = p0.Distance(p3)
+    const eps = 0.000001 * seg
+    if alpha1 < eps || alpha2 < eps {
+        alpha1 = seg / 3.0
+        alpha2 = seg / 3.0
+    }
+    NewBezier(
+        p0,
+        Pt(p0.X + t1.X * alpha1, p0.Y + t1.Y * alpha1),
+        Pt(p3.X + t2.X * alpha2, p3.Y + t2.Y * alpha2),
+        p3
+    )
+}
+
+struct fitError {
+    Error f64
+    Split i32
+}
+
+fn maxError(
+    pts Points,
+    first i32,
+    last i32,
+    curve Bezier,
+    u num.Numbers
+) fitError {
+    var split = (first + last) / 2
+    var best = 0.0
+    var i = first + 1
+    while i < last {
+        const p = curve.At(u.At(i - first))
+        const d = p.Distance(pts.At(i))
+        if d > best {
+            best = d
+            split = i
+        }
+        i += 1
+    }
+    fitError { Error = best Split = split }
+}
+
+fn reparameterize(
+    pts Points,
+    first i32,
+    last i32,
+    &u num.Numbers,
+    curve Bezier
+) void {
+    var i = first
+    while i <= last {
+        const t = u.At(i - first)
+        const q = curve.At(t)
+        const d1 = curve.Derivative(t)
+        const m = 1.0 - t
+        const d2 = Pt(
+            6.0 * m * (curve.P2.X - 2.0 * curve.P1.X + curve.P0.X) + 6.0 * t *
+            (curve.P3.X - 2.0 * curve.P2.X + curve.P1.X),
+            6.0 * m * (curve.P2.Y - 2.0 * curve.P1.Y + curve.P0.Y) + 6.0 * t *
+            (curve.P3.Y - 2.0 * curve.P2.Y + curve.P1.Y)
+        )
+        const p = pts.At(i)
+        const top = (q.X - p.X) * d1.X + (q.Y - p.Y) * d1.Y
+        const bottom = d1.X * d1.X + d1.Y * d1.Y + (q.X - p.X) * d2.X +
+            (q.Y - p.Y) * d2.Y
+        if num.Abs(bottom) > 0.000000000001 {
+            u.Set(i - first, num.Clamp(t - top / bottom, 0.0, 1.0))
+        }
+        i += 1
+    }
+}

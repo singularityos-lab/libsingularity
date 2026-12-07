@@ -1,0 +1,1397 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+
+// One segment of a path with the point it starts from, ready for cutting
+// at parameters and for counting how it winds around points.
+struct CurveEdge implements col.Cloner<CurveEdge> {
+    // Holds where the segment starts.
+    Start Point
+    // Holds the segment.
+    Segment Segment
+    // Holds the index of the path the edge came from, or -1.
+    Source i32
+    // Holds the parameters where the edge is to be cut, 0 and 1 included.
+    Cuts num.Numbers
+    monotone num.Numbers
+    // Tells that a walk has already used the edge.
+    Used bool
+
+    // Returns a separate copy.
+    fn Clone(self) CurveEdge {
+        CurveEdge {
+            Start = self.Start
+            Segment = self.Segment
+            Source = self.Source
+            Cuts = self.Cuts.Copy()
+            monotone = self.monotone.Copy()
+            Used = self.Used
+        }
+    }
+
+    // Reports whether the edge is a curve.
+    fn IsCurve(self) bool {
+        self.Segment.Is(.Curve)
+    }
+
+    // Returns where the edge ends.
+    fn End(self) Point {
+        Pt(self.Segment.X, self.Segment.Y)
+    }
+
+    // Returns the point at a parameter from 0 to 1.
+    fn At(self, t f64) Point {
+        SegPoint(self.Start, self.Segment, t)
+    }
+
+    // Returns the direction of travel at a parameter.
+    fn Tangent(self, t f64) Point {
+        SegTangent(self.Start, self.Segment, t)
+    }
+
+    // Returns the second derivative at a parameter.
+    fn Second(self, t f64) Point {
+        if !self.IsCurve() return Pt(0.0, 0.0)
+        const s = self.Segment
+        const p = self.Start
+        Pt(
+            6.0 * ((1.0 - t) * (s.X2 - 2.0 * s.X1 + p.X) +
+                t * (s.X - 2.0 * s.X2 + s.X1)),
+            6.0 * ((1.0 - t) * (s.Y2 - 2.0 * s.Y1 + p.Y) +
+                t * (s.Y - 2.0 * s.Y2 + s.Y1))
+        )
+    }
+
+    // Returns a box holding the edge and its control points.
+    fn Hull(self) Rect {
+        var box = RectFromPoints(
+            self.Start.X,
+            self.Start.Y,
+            self.Segment.X,
+            self.Segment.Y
+        )
+        if self.IsCurve() {
+            box = box.Include(self.Segment.X1, self.Segment.Y1)
+            box = box.Include(self.Segment.X2, self.Segment.Y2)
+        }
+        box
+    }
+
+    // Returns the part of the edge between two parameters.
+    fn Part(self, a f64, b f64) CurveEdge {
+        var edge = NewCurveEdge(
+            self.At(a),
+            Portion(self.Start, self.Segment, a, b)
+        )
+        edge.Source = self.Source
+        edge
+    }
+
+    // Returns the edge run backwards.
+    fn Reversed(self) CurveEdge {
+        var segment = Seg(self.Segment.Kind, self.Start.X, self.Start.Y)
+        if self.IsCurve() {
+            segment = CurveSeg(
+                self.Segment.X2,
+                self.Segment.Y2,
+                self.Segment.X1,
+                self.Segment.Y1,
+                self.Start.X,
+                self.Start.Y
+            )
+        }
+        var edge = NewCurveEdge(self.End(), segment)
+        edge.Source = self.Source
+        edge
+    }
+
+    // Counts how many times the edge winds around a point, crossing the
+    // ray that leaves it toward the right.
+    fn Winding(self, p Point) i32 {
+        var count = 0
+        var i = 0
+        while i + 1 < self.monotone.Len() {
+            count += self.windingPiece(
+                self.monotone.At(i),
+                self.monotone.At(i + 1),
+                p
+            )
+            i += 1
+        }
+        count
+    }
+
+    fn windingPiece(self, from f64, to f64, p Point) i32 {
+        const first = self.At(from)
+        const last = self.At(to)
+        const upward = first.Y <= p.Y && p.Y < last.Y
+        const downward = last.Y <= p.Y && p.Y < first.Y
+        if !upward && !downward return 0
+        var low = from
+        var high = to
+        var step = 0
+        while step < 48 {
+            const middle = (low + high) / 2.0
+            if (self.At(middle).Y < p.Y) == upward {
+                low = middle
+            } else {
+                high = middle
+            }
+            step += 1
+        }
+        if self.At((low + high) / 2.0).X <= p.X return 0
+        if upward return 1
+        - 1
+    }
+
+    // Marks a parameter where the edge is to be cut.
+    fn Cut(&self, at f64) void {
+        if at < -0.00000001 || at > 1.00000001 || !num.IsFinite(at) return
+        const t = num.Clamp(at, 0.0, 1.0)
+        var i = 0
+        while i < self.Cuts.Len() {
+            if num.Abs(self.Cuts.At(i) - t) < 0.000000001 return
+            i += 1
+        }
+        self.Cuts.Push(t)
+    }
+
+    // Returns the length of the edge.
+    fn Length(self) f64 {
+        if !self.IsCurve() return self.Start.Distance(self.End())
+        self.Bezier().Length()
+    }
+
+    // Returns the edge as a cubic curve, a line becoming a straight one.
+    fn Bezier(self) Bezier {
+        if !self.IsCurve() return LineBezier(self.Start, self.End())
+        NewBezier(
+            self.Start,
+            Pt(self.Segment.X1, self.Segment.Y1),
+            Pt(self.Segment.X2, self.Segment.Y2),
+            self.End()
+        )
+    }
+}
+
+// Makes an edge from a start point and a segment, finding where a curve
+// turns up or down.
+fn NewCurveEdge(start Point, segment Segment) CurveEdge {
+    var monotone = num.NumbersOf([0.0, 1.0])
+    if segment.Is(.Curve) {
+        addExtrema(&monotone, start.Y, segment.Y1, segment.Y2, segment.Y)
+        monotone.Sort()
+    }
+    CurveEdge {
+        Start = start
+        Segment = segment
+        Source = -1
+        Cuts = num.NumbersOf([0.0, 1.0])
+        monotone = monotone
+        Used = false
+    }
+}
+
+fn addExtrema(&list num.Numbers, y0 f64, y1 f64, y2 f64, y3 f64) void {
+    const a = 0.0 - y0 + 3.0 * y1 - 3.0 * y2 + y3
+    const b = 2.0 * (y0 - 2.0 * y1 + y2)
+    const c = y1 - y0
+    const disc = b * b - 4.0 * a * c
+    if num.Abs(a) > 0.00000000000001 && disc >= 0.0 {
+        const root = num.Sqrt(disc)
+        addInside(&list, (0.0 - b - root) / (2.0 * a))
+        addInside(&list, (0.0 - b + root) / (2.0 * a))
+        return
+    }
+    if num.Abs(b) > 0.00000000000001 {
+        addInside(&list, (0.0 - c) / b)
+    }
+}
+
+fn addInside(&list num.Numbers, t f64) void {
+    if t > 0.0 && t < 1.0 {
+        list.Push(t)
+    }
+}
+
+// A place on a path: the segment, the parameter on it, the point and its
+// distance from what was looked for.
+struct PathHit {
+    // Holds the index of the segment.
+    Segment i32
+    // Holds the parameter on the segment.
+    T f64
+    // Holds the point.
+    Point Point
+    // Holds the distance, or for a line hit the fraction along the line.
+    Distance f64
+}
+
+// A point sampled along a path with its direction and the distance
+// travelled to reach it.
+struct PathSample {
+    // Holds the point.
+    Point Point
+    // Holds the direction in radians.
+    Angle f64
+    // Holds the distance from the start of the path.
+    Distance f64
+}
+
+// A list of places on a path, stored flat.
+struct PathHits {
+    data num.Numbers
+
+    // Counts the places.
+    fn Len(self) i32 {
+        self.data.Len() / 5
+    }
+
+    // Reports whether there are no places.
+    fn IsEmpty(self) bool {
+        self.data.IsEmpty()
+    }
+
+    // Returns the place at a position.
+    fn At(self, index i32) PathHit {
+        const o = index * 5
+        PathHit {
+            Segment = num.Int(self.data.At(o))
+            T = self.data.At(o + 1)
+            Point = Pt(self.data.At(o + 2), self.data.At(o + 3))
+            Distance = self.data.At(o + 4)
+        }
+    }
+
+    // Adds a place.
+    fn Push(&self, hit PathHit) void {
+        self.data.Push2(num.Real(hit.Segment), hit.T)
+        self.data.Push2(hit.Point.X, hit.Point.Y)
+        self.data.Push(hit.Distance)
+    }
+}
+
+// Makes an empty list of places.
+fn NewPathHits() PathHits {
+    PathHits { data = num.NewNumbers() }
+}
+
+// A list of samples along a path, stored flat.
+struct PathSamples {
+    data num.Numbers
+
+    // Counts the samples.
+    fn Len(self) i32 {
+        self.data.Len() / 4
+    }
+
+    // Reports whether there are no samples.
+    fn IsEmpty(self) bool {
+        self.data.IsEmpty()
+    }
+
+    // Returns the sample at a position.
+    fn At(self, index i32) PathSample {
+        const o = index * 4
+        PathSample {
+            Point = Pt(self.data.At(o), self.data.At(o + 1))
+            Angle = self.data.At(o + 2)
+            Distance = self.data.At(o + 3)
+        }
+    }
+
+    // Adds a sample.
+    fn Push(&self, sample PathSample) void {
+        self.data.Push2(sample.Point.X, sample.Point.Y)
+        self.data.Push2(sample.Angle, sample.Distance)
+    }
+}
+
+// Makes an empty list of samples.
+fn NewPathSamples() PathSamples {
+    PathSamples { data = num.NewNumbers() }
+}
+
+// Returns the point a fraction of the way from a to b.
+fn Mix(a Point, b Point, t f64) Point {
+    Lerp(a, b, t)
+}
+
+// Returns the point of a segment at a parameter.
+fn SegPoint(start Point, edge Segment, t f64) Point {
+    const end = Pt(edge.X, edge.Y)
+    if !edge.Is(.Curve) return Mix(start, end, t)
+    const c1 = Pt(edge.X1, edge.Y1)
+    const c2 = Pt(edge.X2, edge.Y2)
+    const a = Mix(start, c1, t)
+    const b = Mix(c1, c2, t)
+    const c = Mix(c2, end, t)
+    Mix(Mix(a, b, t), Mix(b, c, t), t)
+}
+
+// Returns the direction of a segment at a parameter.
+fn SegTangent(start Point, s Segment, t f64) Point {
+    if !s.Is(.Curve) return Pt(s.X - start.X, s.Y - start.Y)
+    const u = 1.0 - t
+    const d = Pt(
+        3.0 * u * u * (s.X1 - start.X) + 6.0 * u * t * (s.X2 - s.X1) + 3.0 * t *
+        t * (s.X - s.X2),
+        3.0 * u * u * (s.Y1 - start.Y) + 6.0 * u * t * (s.Y2 - s.Y1) + 3.0 * t *
+        t * (s.Y - s.Y2)
+    )
+    if num.Hypot(d.X, d.Y) >= 0.000000001 return d
+    if t < 0.5 return Pt(s.X2 - start.X, s.Y2 - start.Y)
+    Pt(s.X - s.X1, s.Y - s.Y1)
+}
+
+// Returns the part of a segment between two parameters as a segment.
+fn Portion(start Point, edge Segment, a f64, b f64) Segment {
+    const finish = SegPoint(start, edge, b)
+    if !edge.Is(.Curve) return Seg(.Line, finish.X, finish.Y)
+    const span = b - a
+    const first = SegPoint(start, edge, a)
+    const da = SegTangent(start, edge, a)
+    const db = SegTangent(start, edge, b)
+    CurveSeg(
+        first.X + da.X * span / 3.0,
+        first.Y + da.Y * span / 3.0,
+        finish.X - db.X * span / 3.0,
+        finish.Y - db.Y * span / 3.0,
+        finish.X,
+        finish.Y
+    )
+}
+
+// Splits a path into contours, each starting with a move and ending at a
+// close or before the next move; points that are not finite are dropped.
+fn Contours(path Path) Paths {
+    var result = NewPaths()
+    var current = NewPath()
+    var flags = contourFlags { Open = false Closed = false }
+    var i = 0
+    while i < path.Len() {
+        const s = path.At(i)
+        if num.IsFinite(s.X) && num.IsFinite(s.Y) {
+            contourStep(&result, &current, &flags, s)
+        }
+        i += 1
+    }
+    flushContour(&result, &current, flags.Open)
+    result
+}
+
+fn inContour(s Segment) bool {
+    !s.Is(.Move) && !s.Is(.Close)
+}
+
+struct contourFlags {
+    Open bool
+    Closed bool
+}
+
+fn contourStep(
+    &result Paths,
+    &current Path,
+    &flags contourFlags,
+    s Segment
+) void {
+    if s.Is(.Move) {
+        flushContour(&result, &current, flags.Open)
+        flags.Open = true
+        flags.Closed = false
+    }
+    if !s.Is(.Move) && (!flags.Open || flags.Closed) {
+        if s.Is(.Close) return
+        var anchor = s
+        if flags.Open && !current.IsEmpty() {
+            anchor = current.At(0)
+        }
+        flushContour(&result, &current, flags.Open)
+        current.MoveTo(anchor.X, anchor.Y)
+        flags.Open = true
+        flags.Closed = false
+    }
+    current.Push(s)
+    if s.Is(.Close) {
+        flags.Closed = true
+    }
+}
+
+fn flushContour(&result Paths, &current Path, open bool) void {
+    if open {
+        result.Push(current)
+    }
+    current.Clear()
+}
+
+// Reports whether a contour ends closed.
+fn ContourClosed(contour Path) bool {
+    !contour.IsEmpty() && contour.Last().Is(.Close)
+}
+
+// Reports whether a path has contours and every one is closed.
+fn AllClosed(path Path) bool {
+    const list = Contours(path)
+    if list.IsEmpty() return false
+    var i = 0
+    while i < list.Len() {
+        if !ContourClosed(list.At(i)) return false
+        i += 1
+    }
+    true
+}
+
+// Returns the path with every contour run backwards.
+fn ReversedPath(path Path) Path {
+    var result = NewPath()
+    const list = Contours(path)
+    var c = 0
+    while c < list.Len() {
+        appendReversedContour(&result, list.At(c))
+        c += 1
+    }
+    result
+}
+
+fn appendReversedContour(&result Path, contour Path) void {
+    var last = contour.Len() - 1
+    const closed = contour.At(last).Is(.Close)
+    if closed {
+        last -= 1
+    }
+    if last < 0 return
+    const end = contour.At(last)
+    result.MoveTo(end.X, end.Y)
+    var i = last
+    while i > 0 {
+        const edge = contour.At(i)
+        const before = contour.At(i - 1)
+        if edge.Is(.Curve) {
+            result.CurveTo(
+                edge.X2,
+                edge.Y2,
+                edge.X1,
+                edge.Y1,
+                before.X,
+                before.Y
+            )
+        } else {
+            result.Push(Seg(edge.Kind, before.X, before.Y))
+        }
+        i -= 1
+    }
+    if closed {
+        result.Close()
+    }
+}
+
+// Returns the drawn edges of a path; a closing line is added to open
+// contours when asked.
+fn Edges(path Path, includeOpenClosing bool) col.Vec<CurveEdge> {
+    var result = col.NewVec<CurveEdge>()
+    const list = Contours(path)
+    var c = 0
+    while c < list.Len() {
+        appendEdges(&result, list.At(c), includeOpenClosing)
+        c += 1
+    }
+    result
+}
+
+fn appendEdges(
+    &result col.Vec<CurveEdge>,
+    contour Path,
+    includeOpenClosing bool
+) void {
+    if contour.IsEmpty() return
+    const move = contour.At(0)
+    const origin = Pt(move.X, move.Y)
+    var start = origin
+    var i = 1
+    while i < contour.Len() {
+        var s = contour.At(i)
+        var skip = false
+        if s.Is(.Close) {
+            skip = start.Distance(origin) < 0.0000000001
+            s = Seg(.Line, move.X, move.Y)
+        }
+        if !skip {
+            const edge = NewCurveEdge(start, s)
+            start = edge.End()
+            if s.Is(.Curve) || edge.Start.Distance(edge.End()) > 0.0000000001 {
+                result.Push($edge)
+            }
+        }
+        i += 1
+    }
+    if !ContourClosed(contour) && includeOpenClosing &&
+        start.Distance(origin) > 0.0000000001 {
+        result.Push(NewCurveEdge(start, Seg(.Line, move.X, move.Y)))
+    }
+}
+
+// Counts how many times a list of edges winds around a point.
+fn Winding(edges col.Vec<CurveEdge>, p Point) i32 {
+    var w = 0
+    edges.Each(
+        fn(index i32, edge CurveEdge) void capture(&w, p) {
+            discard index
+            w += edge.Winding(p)
+        }
+    )
+    w
+}
+
+// Reports whether a point is inside a filled path, by the non-zero rule
+// or by the even-odd rule.
+fn PathContains(path Path, p Point, evenOdd bool) bool {
+    const w = Winding(Edges(path, true), p)
+    if evenOdd return w % 2 != 0
+    w != 0
+}
+
+// Returns the place on a path nearest a point, if one is within a radius.
+fn Nearest(path Path, p Point, radius f64) Option<PathHit> {
+    var best Option<PathHit> = .None
+    var distance = radius
+    var start = Pt(0.0, 0.0)
+    var origin = start
+    var i = 0
+    while i < path.Len() {
+        const edge = path.At(i)
+        if edge.Is(.Move) {
+            origin = Pt(edge.X, edge.Y)
+            start = origin
+            if start.Distance(p) < distance {
+                distance = start.Distance(p)
+                best = .Some(PathHit {
+                    Segment = i
+                    T = 0.0
+                    Point = start
+                    Distance = distance
+                })
+            }
+        } else {
+            var actual = edge
+            if edge.Is(.Close) {
+                actual = Seg(.Line, origin.X, origin.Y)
+            }
+            const found = nearestOnSegment(start, actual, p, i)
+            if found.Distance < distance {
+                distance = found.Distance
+                best = .Some(found)
+            }
+            start = Pt(actual.X, actual.Y)
+        }
+        i += 1
+    }
+    best
+}
+
+fn nearestOnSegment(start Point, actual Segment, p Point, index i32) PathHit {
+    var best = PathHit {
+        Segment = index
+        T = 0.0
+        Point = start
+        Distance = num.Infinity()
+    }
+    var n = 1
+    if actual.Is(.Curve) {
+        n = 24
+    }
+    var k = 0
+    while k < n {
+        var a = num.Real(k) / num.Real(n)
+        var b = num.Real(k + 1) / num.Real(n)
+        var step = 0
+        while step < 30 {
+            const l = a + (b - a) / 3.0
+            const r = b - (b - a) / 3.0
+            if SegPoint(start, actual, l).Distance(p) <
+                SegPoint(start, actual, r).Distance(p) {
+                b = r
+            } else {
+                a = l
+            }
+            step += 1
+        }
+        const t = (a + b) / 2.0
+        const q = SegPoint(start, actual, t)
+        if q.Distance(p) < best.Distance {
+            best = PathHit {
+                Segment = index
+                T = t
+                Point = q
+                Distance = q.Distance(p)
+            }
+        }
+        k += 1
+    }
+    best
+}
+
+fn side(p Point, a Point, b Point) f64 {
+    (p.X - a.X) * (b.Y - a.Y) - (p.Y - a.Y) * (b.X - a.X)
+}
+
+// Returns where a straight line from a to b crosses a path, in order
+// along the path; the distance of each hit is its fraction along the
+// line.
+fn LineHits(path Path, a Point, b Point) PathHits {
+    var cuts = NewPathHits()
+    if a.Distance(b) < 0.00000001 return cuts
+    var start = Pt(0.0, 0.0)
+    var origin = start
+    var i = 0
+    while i < path.Len() {
+        const edge = path.At(i)
+        if edge.Is(.Move) {
+            origin = Pt(edge.X, edge.Y)
+            start = origin
+        } else {
+            var actual = edge
+            if edge.Is(.Close) {
+                actual = Seg(.Line, origin.X, origin.Y)
+            }
+            lineHitsOnSegment(&cuts, start, actual, a, b, i)
+            start = Pt(actual.X, actual.Y)
+        }
+        i += 1
+    }
+    cuts
+}
+
+fn sideBounds(start Point, actual Segment, a Point, b Point) num.Numbers {
+    const d0 = side(start, a, b)
+    const d3 = side(Pt(actual.X, actual.Y), a, b)
+    var d1 = d0 + (d3 - d0) / 3.0
+    var d2 = d0 + (d3 - d0) * 2.0 / 3.0
+    if actual.Is(.Curve) {
+        d1 = side(Pt(actual.X1, actual.Y1), a, b)
+        d2 = side(Pt(actual.X2, actual.Y2), a, b)
+    }
+    const pp = 0.0 - d0 + 3.0 * d1 - 3.0 * d2 + d3
+    const q = 3.0 * d0 - 6.0 * d1 + 3.0 * d2
+    const r = 3.0 * d1 - 3.0 * d0
+    var bounds = num.NumbersOf([0.0, 1.0])
+    const disc = 4.0 * q * q - 12.0 * pp * r
+    if num.Abs(pp) > 0.000000000001 && disc >= 0.0 {
+        const root = num.Sqrt(disc)
+        addInside(&bounds, (0.0 - 2.0 * q - root) / (6.0 * pp))
+        addInside(&bounds, (0.0 - 2.0 * q + root) / (6.0 * pp))
+    } else {
+        if num.Abs(q) > 0.000000000001 {
+            addInside(&bounds, (0.0 - r) / (2.0 * q))
+        }
+    }
+    bounds.Sort()
+    bounds
+}
+
+fn lineHitsOnSegment(
+    &cuts PathHits,
+    start Point,
+    actual Segment,
+    a Point,
+    b Point,
+    index i32
+) void {
+    const bounds = sideBounds(start, actual, a, b)
+    const length = a.Distance(b)
+    var n = 0
+    while n + 1 < bounds.Len() {
+        const t = rootBetween(
+            start,
+            actual,
+            a,
+            b,
+            bounds.At(n),
+            bounds.At(n + 1)
+        )
+        if t >= 0.0 {
+            const hit = SegPoint(start, actual, t)
+            const u = ((hit.X - a.X) * (b.X - a.X) +
+                (hit.Y - a.Y) * (b.Y - a.Y)) / (length * length)
+            if u >= 0.0 && u <= 1.0 && !repeatsLast(cuts, index, t) {
+                cuts.Push(PathHit {
+                    Segment = index
+                    T = t
+                    Point = hit
+                    Distance = u
+                })
+            }
+        }
+        n += 1
+    }
+}
+
+fn repeatsLast(cuts PathHits, index i32, t f64) bool {
+    if cuts.IsEmpty() return false
+    const last = cuts.At(cuts.Len() - 1)
+    last.Segment == index && num.Abs(last.T - t) < 0.0000001
+}
+
+fn rootBetween(
+    start Point,
+    actual Segment,
+    a Point,
+    b Point,
+    from f64,
+    to f64
+) f64 {
+    var low = from
+    var high = to
+    var dl = side(SegPoint(start, actual, low), a, b)
+    const dh = side(SegPoint(start, actual, high), a, b)
+    if num.Abs(dl) < 0.0000000001 && num.Abs(dh) < 0.0000000001 return -1.0
+    if dl * dh > 0.0 return -1.0
+    var step = 0
+    while step < 48 {
+        const middle = (low + high) / 2.0
+        const dm = side(SegPoint(start, actual, middle), a, b)
+        if dl * dm <= 0.0 {
+            high = middle
+        } else {
+            low = middle
+            dl = dm
+        }
+        step += 1
+    }
+    (low + high) / 2.0
+}
+
+// Cuts a path at places on its segments; contours that are not cut come
+// back joined into the first piece. Closed contours that were cut close
+// their pieces when asked.
+fn Split(path Path, cuts PathHits, closeRegions bool) Paths {
+    const list = Contours(path)
+    var result = NewPaths()
+    var untouched = NewPath()
+    var offset = 0
+    var c = 0
+    while c < list.Len() {
+        const contour = list.At(c)
+        var pieces = splitContour(contour, cuts, offset, closeRegions)
+        if pieces.IsEmpty() {
+            untouched.Append(contour)
+        } else {
+            result.Append(pieces)
+        }
+        offset += contour.Len()
+        c += 1
+    }
+    if untouched.IsEmpty() return result
+    if result.IsEmpty() {
+        result.Push(untouched)
+        return result
+    }
+    var joined = NewPaths()
+    var first = result.At(0)
+    first.Append(untouched)
+    joined.Push(first)
+    var i = 1
+    while i < result.Len() {
+        joined.Push(result.At(i))
+        i += 1
+    }
+    joined
+}
+
+fn cutPositions(
+    cuts PathHits,
+    index i32,
+    first bool,
+    last bool,
+    closed bool
+) num.Numbers {
+    var positions = num.NewNumbers()
+    var at = 0
+    while at < cuts.Len() {
+        const cut = cuts.At(at)
+        if cutCounts(cut, index, first, last, closed) {
+            positions.Push(cut.T)
+        }
+        at += 1
+    }
+    positions.Sort()
+    positions
+}
+
+fn cutCounts(
+    cut PathHit,
+    index i32,
+    first bool,
+    last bool,
+    closed bool
+) bool {
+    if cut.Segment != index || !num.IsFinite(cut.T) return false
+    if cut.T < 0.0 || cut.T > 1.0 return false
+    if closed return true
+    !(first && cut.T == 0.0) && !(last && cut.T == 1.0)
+}
+
+fn splitContour(
+    contour Path,
+    cuts PathHits,
+    offset i32,
+    closeRegions bool
+) Paths {
+    const closed = ContourClosed(contour)
+    var pieces = NewPaths()
+    var current = NewPath()
+    current.Push(contour.At(0))
+    var start = Pt(contour.At(0).X, contour.At(0).Y)
+    const origin = start
+    var state = cutState { Before = 0.0 Changed = false }
+    var i = 1
+    while i < contour.Len() {
+        var actual = contour.At(i)
+        if actual.Is(.Close) {
+            actual = Seg(.Line, origin.X, origin.Y)
+        }
+        const positions = cutPositions(
+            cuts,
+            offset + i,
+            i == 1,
+            i == contour.Len() - 1,
+            closed
+        )
+        state.Before = 0.0
+        var p = 0
+        while p < positions.Len() {
+            cutAt(&pieces, &current, &state, start, actual, positions.At(p))
+            p += 1
+        }
+        const moves = actual.Is(.Curve) ||
+            start.Distance(Pt(actual.X, actual.Y)) > 0.000000000001
+        if state.Before < 1.0 && moves {
+            current.Push(Portion(start, actual, state.Before, 1.0))
+        }
+        start = Pt(actual.X, actual.Y)
+        i += 1
+    }
+    if !state.Changed return NewPaths()
+    finishPieces(pieces, current, closed, closeRegions)
+}
+
+struct cutState {
+    Before f64
+    Changed bool
+}
+
+fn cutAt(
+    &pieces Paths,
+    &current Path,
+    &state cutState,
+    start Point,
+    actual Segment,
+    position f64
+) void {
+    var cutHere = true
+    if position > state.Before + 0.00000001 {
+        current.Push(Portion(start, actual, state.Before, position))
+    } else {
+        cutHere = position == 0.0 && current.Len() > 1
+    }
+    if !cutHere return
+    if current.Len() > 1 {
+        pieces.Push(current)
+    }
+    current = NewPath()
+    const hit = SegPoint(start, actual, position)
+    current.MoveTo(hit.X, hit.Y)
+    state.Before = position
+    state.Changed = true
+}
+
+fn finishPieces(
+    pieces Paths,
+    current Path,
+    closed bool,
+    closeRegions bool
+) Paths {
+    var last = current.Copy()
+    var start = 0
+    if closed && !pieces.IsEmpty() {
+        const first = pieces.At(0)
+        last.AppendRange(first, 1, first.Len())
+        start = 1
+    }
+    var result = NewPaths()
+    var i = start
+    while i < pieces.Len() {
+        var piece = pieces.At(i)
+        if closed && closeRegions {
+            piece.Close()
+        }
+        result.Push(piece)
+        i += 1
+    }
+    if last.Len() > 1 {
+        if closed && closeRegions {
+            last.Close()
+        }
+        result.Push(last)
+    }
+    result
+}
+
+// Joins two open single-contour paths at their nearest ends, with a line
+// when the ends are further apart than snap; other paths are only put
+// side by side.
+fn Join(a Path, b Path, snap f64) Path {
+    const ca = Contours(a)
+    const cb = Contours(b)
+    if ca.Len() != 1 || cb.Len() != 1 || ContourClosed(ca.At(0)) ||
+        ContourClosed(cb.At(0)) {
+        var r = a.Copy()
+        r.Append(b)
+        return r
+    }
+    var first = ca.At(0)
+    var second = cb.At(0)
+    const aEnd = first.Last().End()
+    const aStart = first.At(0).End()
+    const bStart = second.At(0).End()
+    const bEnd = second.Last().End()
+    const d1 = aEnd.Distance(bStart)
+    const d2 = aEnd.Distance(bEnd)
+    const d3 = aStart.Distance(bStart)
+    const d4 = aStart.Distance(bEnd)
+    const best = num.Min(num.Min(d1, d2), num.Min(d3, d4))
+    if best != d1 && best == d2 {
+        second = ReversedPath(second)
+    }
+    if best != d1 && best != d2 && best == d3 {
+        first = ReversedPath(first)
+    }
+    if best != d1 && best != d2 && best != d3 && best == d4 {
+        first = ReversedPath(first)
+        second = ReversedPath(second)
+    }
+    var result = first.Copy()
+    const start2 = second.At(0).End()
+    if result.Last().End().Distance(start2) > snap {
+        result.LineTo(start2.X, start2.Y)
+    }
+    result.AppendRange(second, 1, second.Len())
+    result
+}
+
+// Returns the length of every drawn edge of a path.
+fn PathLength(path Path) f64 {
+    var total = 0.0
+    Edges(path, false).Each(
+        fn(index i32, edge CurveEdge) void capture(&total) {
+            discard index
+            total += edge.Length()
+        }
+    )
+    total
+}
+
+// Returns points spread along a path about a step apart, with their
+// direction and the distance travelled.
+fn SamplePath(path Path, step f64) PathSamples {
+    var result = NewPathSamples()
+    var travelled = 0.0
+    const spacing = num.Max(step, 0.05)
+    Edges(path, false).Each(
+        fn(
+            index i32,
+            edge CurveEdge
+        ) void capture(&result, &travelled, spacing) {
+            discard index
+            const length = edge.Length()
+            const n = num.MaxInt(1, num.CeilInt(length / spacing))
+            var i = 1
+            if result.IsEmpty() {
+                i = 0
+            }
+            while i <= n {
+                const t = num.Real(i) / num.Real(n)
+                const d = edge.Tangent(t)
+                result.Push(PathSample {
+                    Point = edge.At(t)
+                    Angle = num.Atan2(d.Y, d.X)
+                    Distance = travelled + length * t
+                })
+                i += 1
+            }
+            travelled += length
+        }
+    )
+    result
+}
+
+// A point a distance along a path, its direction, and whether the path
+// was long enough to reach it.
+struct PathPoint {
+    // Holds the point.
+    Point Point
+    // Holds the direction in radians.
+    Angle f64
+    // Tells that the distance fell on the path; otherwise the point is
+    // its end.
+    Found bool
+}
+
+// Returns the point a distance along a path.
+fn PointAt(path Path, distance f64) PathPoint {
+    var result = PathPoint { Point = Pt(0.0, 0.0) Angle = 0.0 Found = false }
+    var travelled = 0.0
+    Edges(path, false).Each(
+        fn(
+            index i32,
+            edge CurveEdge
+        ) void capture(&result, &travelled, distance) {
+            discard index
+            if result.Found return
+            const length = edge.Length()
+            if travelled + length >= distance && length > 0.0 {
+                const t = edge.Bezier().TAtLength(distance - travelled)
+                const d = edge.Tangent(t)
+                result = PathPoint {
+                    Point = edge.At(t)
+                    Angle = num.Atan2(d.Y, d.X)
+                    Found = true
+                }
+                return
+            }
+            travelled += length
+            const d = edge.Tangent(1.0)
+            result = PathPoint {
+                Point = edge.End()
+                Angle = num.Atan2(d.Y, d.X)
+                Found = false
+            }
+        }
+    )
+    result
+}
+
+// Returns the signed area of a path from a fine flattening.
+fn PathSignedArea(path Path) f64 {
+    var area = 0.0
+    const polys = path.Flatten(0.2)
+    var i = 0
+    while i < polys.Len() {
+        area += SignedArea(polys.PointsAt(i))
+        i += 1
+    }
+    area
+}
+
+// Returns the box that holds the drawn path closely.
+fn TightBounds(path Path) Rect {
+    var box = EmptyRect()
+    const polys = path.Flatten(0.1)
+    var i = 0
+    while i < polys.points.Len() {
+        const p = polys.points.At(i)
+        box = box.Include(p.X, p.Y)
+        i += 1
+    }
+    box
+}
+
+// Splits a segment of a path at a parameter, adding an anchor there.
+fn InsertPoint(path Path, segment i32, t f64) Path {
+    var result = NewPath()
+    var start = Pt(0.0, 0.0)
+    var origin = start
+    var i = 0
+    while i < path.Len() {
+        const s = path.At(i)
+        if s.Is(.Move) {
+            origin = s.End()
+            result.Push(s)
+        } else {
+            if i == segment && !s.Is(.Close) {
+                result.Push(Portion(start, s, 0.0, t))
+                result.Push(Portion(start, s, t, 1.0))
+            }
+            if i == segment && s.Is(.Close) {
+                const middle = SegPoint(
+                    start,
+                    Seg(.Line, origin.X, origin.Y),
+                    t
+                )
+                result.LineTo(middle.X, middle.Y)
+                result.Push(s)
+            }
+            if i != segment {
+                result.Push(s)
+            }
+        }
+        if !s.Is(.Close) {
+            start = s.End()
+        }
+        i += 1
+    }
+    result
+}
+
+// Takes an anchor out of a path, keeping the shape of the curve around
+// it as far as it can.
+fn RemoveAnchor(path Path, index i32) Path {
+    if index < 0 || index >= path.Len() return path.Copy()
+    const s = path.At(index)
+    if s.Is(.Close) return path.Copy()
+    var result = NewPath()
+    var i = 0
+    while i < path.Len() {
+        if i != index {
+            result.Push(withoutAnchor(path, s, index, i))
+        }
+        i += 1
+    }
+    Cleanup(result)
+}
+
+fn withoutAnchor(path Path, removed Segment, index i32, i i32) Segment {
+    const c = path.At(i)
+    if i != index + 1 return c
+    if removed.Is(.Move) {
+        if c.Is(.Move) || c.Is(.Close) return c
+        return Seg(.Move, c.X, c.Y)
+    }
+    if c.Is(.Curve) && removed.Is(.Curve) {
+        return CurveSeg(removed.X1, removed.Y1, c.X2, c.Y2, c.X, c.Y)
+    }
+    if c.Is(.Line) && removed.Is(.Curve) {
+        return CurveSeg(removed.X1, removed.Y1, c.X, c.Y, c.X, c.Y)
+    }
+    c
+}
+
+// Drops the contours of a path that draw nothing.
+fn Cleanup(path Path) Path {
+    var result = NewPath()
+    const list = Contours(path)
+    var c = 0
+    while c < list.Len() {
+        const contour = list.At(c)
+        var drawn = 0
+        var i = 0
+        while i < contour.Len() {
+            const s = contour.At(i)
+            if s.Is(.Line) || s.Is(.Curve) {
+                drawn += 1
+            }
+            i += 1
+        }
+        if drawn > 0 {
+            result.Append(contour)
+        }
+        c += 1
+    }
+    result
+}
+
+// Returns the segments of a path that carry an anchor a person can
+// move; the closing point of a contour that comes back to its start is
+// left out.
+fn Anchors(path Path) col.Vec<i32> {
+    var list = col.NewVec<i32>()
+    var i = 0
+    while i < path.Len() {
+        if isAnchor(path, i) {
+            list.Push(i)
+        }
+        i += 1
+    }
+    list
+}
+
+fn isAnchor(path Path, i i32) bool {
+    const s = path.At(i)
+    if s.Is(.Close) return false
+    if s.Is(.Move) || i + 1 >= path.Len() || !path.At(i + 1).Is(.Close) {
+        return true
+    }
+    var m = i
+    while m > 0 && !path.At(m).Is(.Move) {
+        m -= 1
+    }
+    s.End().Distance(path.At(m).End()) >= 0.000001
+}
+
+// The segments that come into and go out of an anchor, -1 for none.
+struct AnchorLinks {
+    // Holds the segment that ends at the anchor.
+    Incoming i32
+    // Holds the segment that leaves the anchor.
+    Outgoing i32
+}
+
+// Returns the segments on either side of an anchor, going round the
+// start of a closed contour.
+fn PrevNext(path Path, anchor i32) AnchorLinks {
+    var links = AnchorLinks { Incoming = -1 Outgoing = -1 }
+    if anchor < 0 || anchor >= path.Len() return links
+    if !path.At(anchor).Is(.Move) {
+        links.Incoming = anchor
+    }
+    if anchor + 1 < path.Len() && !path.At(anchor + 1).Is(.Move) &&
+        !path.At(anchor + 1).Is(.Close) {
+        links.Outgoing = anchor + 1
+    }
+    var first = anchor
+    while first > 0 && !path.At(first).Is(.Move) {
+        first -= 1
+    }
+    var end = first + 1
+    while end < path.Len() && inContour(path.At(end)) {
+        end += 1
+    }
+    if end >= path.Len() || !path.At(end).Is(.Close) return links
+    closedLinks(path, anchor, first, end, links)
+}
+
+fn closedLinks(
+    path Path,
+    anchor i32,
+    first i32,
+    end i32,
+    links AnchorLinks
+) AnchorLinks {
+    var result = links
+    const last = end - 1
+    const coincident = path.At(first).End().Distance(path.At(last).End()) <
+        0.000001
+    if anchor == first {
+        result.Incoming = last if coincident else end
+    }
+    if anchor == last && coincident {
+        result.Outgoing = -1
+        if first + 1 < end {
+            result.Outgoing = first + 1
+        }
+    }
+    if anchor == last && !coincident {
+        result.Outgoing = end
+    }
+    result
+}
+
+// Makes a path from a run of joined curves.
+fn FromBeziers(curves Beziers, closed bool) Path {
+    var p = NewPath()
+    if curves.IsEmpty() return p
+    const first = curves.At(0)
+    p.MoveTo(first.P0.X, first.P0.Y)
+    var i = 0
+    while i < curves.Len() {
+        const c = curves.At(i)
+        p.CurveTo(c.P1.X, c.P1.Y, c.P2.X, c.P2.Y, c.P3.X, c.P3.Y)
+        i += 1
+    }
+    if closed {
+        p.Close()
+    }
+    p
+}
+
+// Makes a path from a run of corners.
+fn PolygonPath(pts Points, closed bool) Path {
+    var p = NewPath()
+    p.AddPolygon(pts, closed)
+    p
+}
+
+// Draws a circular arc around a centre from a point through an angle,
+// ending exactly at a point.
+fn Arc(&path Path, center Point, from Point, to Point, angle f64) void {
+    const radius = center.Distance(from)
+    const count = num.CeilInt(num.Abs(angle) / (num.Pi() / 2.0))
+    if count == 0 || radius < 0.0000000001 {
+        path.LineTo(to.X, to.Y)
+        return
+    }
+    const start = num.Atan2(from.Y - center.Y, from.X - center.X)
+    var i = 0
+    while i < count {
+        const a = start + angle * num.Real(i) / num.Real(count)
+        const b = start + angle * num.Real(i + 1) / num.Real(count)
+        const k = 4.0 / 3.0 * num.Tan((b - a) / 4.0)
+        const first = Pt(
+            center.X + radius * num.Cos(a),
+            center.Y + radius * num.Sin(a)
+        )
+        var last = Pt(
+            center.X + radius * num.Cos(b),
+            center.Y + radius * num.Sin(b)
+        )
+        if i + 1 == count {
+            last = to
+        }
+        path.CurveTo(
+            first.X - radius * num.Sin(a) * k,
+            first.Y + radius * num.Cos(a) * k,
+            last.X + radius * num.Sin(b) * k,
+            last.Y - radius * num.Cos(b) * k,
+            last.X,
+            last.Y
+        )
+        i += 1
+    }
+}
+
+// Sends every point of a path through a mapping, refitting curves so no
+// point strays further than the tolerance.
+fn MapPoints(source Path, mapping fn(Point) Point, tolerance f64) Path {
+    var result = NewPath()
+    const list = Contours(source)
+    var c = 0
+    while c < list.Len() {
+        const contour = list.At(c)
+        var curves = NewBeziers()
+        const origin = contour.At(0).End()
+        var start = origin
+        var i = 1
+        while i < contour.Len() {
+            var s = contour.At(i)
+            var skip = false
+            if s.Is(.Close) {
+                skip = start.Distance(origin) < 0.000000001
+                s = Seg(.Line, origin.X, origin.Y)
+            }
+            if !skip {
+                mapSegment(&curves, start, s, mapping, tolerance)
+                start = s.End()
+            }
+            i += 1
+        }
+        result.Append(FromBeziers(curves, ContourClosed(contour)))
+        c += 1
+    }
+    result
+}
+
+fn mapSegment(
+    &curves Beziers,
+    start Point,
+    s Segment,
+    mapping fn(Point) Point,
+    tolerance f64
+) void {
+    var curve = LineBezier(start, s.End())
+    if s.Is(.Curve) {
+        curve = NewBezier(start, Pt(s.X1, s.Y1), Pt(s.X2, s.Y2), s.End())
+    }
+    const n = num.ClampInt(num.CeilInt(curve.Length() / 6.0), 1, 64)
+    var pts = NewPoints()
+    var k = 0
+    while k <= n {
+        pts.Push(mapping(curve.At(num.Real(k) / num.Real(n))))
+        k += 1
+    }
+    const fitted = FitCurves(pts, tolerance)
+    var f = 0
+    while f < fitted.Len() {
+        curves.Push(fitted.At(f))
+        f += 1
+    }
+}

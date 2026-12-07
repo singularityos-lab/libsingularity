@@ -1,0 +1,11 @@
+format foundation.package/v1
+name singularity.numeric
+version 0.1.0
+language 1
+fcs strict
+source src
+test_source tests
+native_source native/numeric.c target linux
+native_link m target linux
+foreign c singularity-numeric 0.1.0 path native abi c/v1
+dependency reals ^0.1.4 registry foundation

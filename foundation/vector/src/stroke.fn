@@ -1,0 +1,255 @@
+package singularity.vector
+
+import singularity.numeric as num
+import texts
+
+// One sample of a pen: where it was, how hard it pressed, how it leant
+// and when.
+struct StrokeSample {
+    // Holds the horizontal position.
+    X f64
+    // Holds the vertical position.
+    Y f64
+    // Holds the pressure from 0 to 1.
+    Pressure f64
+    // Holds the horizontal lean from -1 to 1.
+    TiltX f64
+    // Holds the vertical lean from -1 to 1.
+    TiltY f64
+    // Holds the time of the sample.
+    Time f64
+
+    // Returns how far the pen leans, from 0 to 1.
+    fn Tilt(self) f64 {
+        num.Clamp(num.Hypot(self.TiltX, self.TiltY), 0.0, 1.0)
+    }
+}
+
+// Makes a sample at a point with full pressure and no lean.
+fn Sample(x f64, y f64, pressure f64) StrokeSample {
+    StrokeSample {
+        X = x
+        Y = y
+        Pressure = pressure
+        TiltX = 0.0
+        TiltY = 0.0
+        Time = 0.0
+    }
+}
+
+// Maps pen pressure through a cubic curve from (0, 0) to (1, 1) pulled by
+// two points.
+struct ResponseCurve {
+    // Holds the first pull point, horizontal.
+    X1 f64
+    // Holds the first pull point, vertical.
+    Y1 f64
+    // Holds the second pull point, horizontal.
+    X2 f64
+    // Holds the second pull point, vertical.
+    Y2 f64
+
+    // Returns the mapped value of an input from 0 to 1.
+    fn Map(self, value f64) f64 {
+        const v = num.Clamp(value, 0.0, 1.0)
+        var lo = 0.0
+        var hi = 1.0
+        var i = 0
+        while i < 40 {
+            const t = (lo + hi) / 2.0
+            if cubicAt(0.0, self.X1, self.X2, 1.0, t) < v {
+                lo = t
+            } else {
+                hi = t
+            }
+            i += 1
+        }
+        const y = cubicAt(0.0, self.Y1, self.Y2, 1.0, (lo + hi) / 2.0)
+        num.Clamp(y, 0.0, 1.0)
+    }
+
+    // Writes the curve as four numbers.
+    fn Text(self) String {
+        Fmt(self.X1, 4) + " " + Fmt(self.Y1, 4) + " " + Fmt(self.X2, 4) + " " +
+            Fmt(self.Y2, 4)
+    }
+}
+
+// Makes the straight response.
+fn LinearResponse() ResponseCurve {
+    ResponseCurve { X1 = 0.25 Y1 = 0.25 X2 = 0.75 Y2 = 0.75 }
+}
+
+// Reads a response written by Text; anything else gives the straight one.
+fn ParseResponse(value String) ResponseCurve {
+    const parts = texts.Split(texts.Trim(value), 32)
+    if parts.Len() != 4 return LinearResponse()
+    ResponseCurve {
+        X1 = parsedOr(parts.At(0))
+        Y1 = parsedOr(parts.At(1))
+        X2 = parsedOr(parts.At(2))
+        Y2 = parsedOr(parts.At(3))
+    }
+}
+
+fn parsedOr(value String) f64 {
+    match num.ParseReal(value) {
+        Some(number): number
+        None: 0.0
+    }
+}
+
+fn cubicAt(a f64, b f64, c f64, d f64, t f64) f64 {
+    const u = 1.0 - t
+    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
+}
+
+// Returns the outline of a stroke through centres of varying width, with
+// round ends when asked.
+fn StrokeOutline(centers Points, widths num.Numbers, roundCaps bool) Points {
+    const n = centers.Len()
+    var outline = NewPoints()
+    if n == 0 return outline
+    if n == 1 {
+        const r = num.Max(widths.At(0) / 2.0, 0.05)
+        return dotOutline(centers.At(0), r)
+    }
+    const sides = strokeSides(centers, widths)
+    const left = sides.PointsAt(0)
+    const right = sides.PointsAt(1)
+    outline.Append(left)
+    if roundCaps {
+        outline.Append(
+            capPoints(
+                centers.At(n - 1),
+                left.At(n - 1),
+                right.At(n - 1),
+                widths.At(n - 1) / 2.0
+            )
+        )
+    }
+    outline.Append(right.Reversed())
+    if roundCaps {
+        const start = centers.At(0)
+        outline.Append(
+            capPoints(start, right.At(0), left.At(0), widths.At(0) / 2.0)
+        )
+    }
+    outline
+}
+
+fn dotOutline(c Point, r f64) Points {
+    var outline = NewPoints()
+    var i = 0
+    while i < 16 {
+        const a = 2.0 * num.Pi() * num.Real(i) / 16.0
+        outline.Add(c.X + r * num.Cos(a), c.Y + r * num.Sin(a))
+        i += 1
+    }
+    outline
+}
+
+fn strokeSides(centers Points, widths num.Numbers) Polygons {
+    const n = centers.Len()
+    var left = NewPoints()
+    var right = NewPoints()
+    var i = 0
+    while i < n {
+        const from = num.MaxInt(0, num.MinInt(i - 1, n - 2))
+        const to = num.MinInt(n - 1, num.MaxInt(i + 1, 1))
+        var dx = centers.At(to).X - centers.At(from).X
+        var dy = centers.At(to).Y - centers.At(from).Y
+        var l = num.Hypot(dx, dy)
+        if l < 0.000000000001 {
+            dx = 1.0
+            dy = 0.0
+            l = 1.0
+        }
+        const nx = (0.0 - dy) / l
+        const ny = dx / l
+        const r = num.Max(widths.At(i) / 2.0, 0.01)
+        const c = centers.At(i)
+        left.Add(c.X + nx * r, c.Y + ny * r)
+        right.Add(c.X - nx * r, c.Y - ny * r)
+        i += 1
+    }
+    var sides = NewPolygons()
+    sides.PushPoints(left, false)
+    sides.PushPoints(right, false)
+    sides
+}
+
+fn capPoints(c Point, from Point, to Point, r f64) Points {
+    var outline = NewPoints()
+    const a0 = num.Atan2(from.Y - c.Y, from.X - c.X)
+    const a1 = num.Atan2(to.Y - c.Y, to.X - c.X)
+    var sweep = a1 - a0
+    while sweep > 0.0 {
+        sweep -= 2.0 * num.Pi()
+    }
+    if sweep < 0.000001 - 2.0 * num.Pi() {
+        sweep += 2.0 * num.Pi()
+    }
+    const steps = 8
+    var i = 1
+    while i < steps {
+        const a = a0 + sweep * num.Real(i) / num.Real(steps)
+        outline.Add(c.X + r * num.Cos(a), c.Y + r * num.Sin(a))
+        i += 1
+    }
+    outline
+}
+
+// Returns a closed path around an outline.
+fn OutlinePath(outline Points) Path {
+    var p = NewPath()
+    p.AddPolygon(outline, true)
+    p
+}
+
+// Smooths pen samples by easing each toward the last, more strongly as
+// the strength nears 1.
+struct Smoother {
+    strength f64
+    sx f64
+    sy f64
+    sp f64
+    started bool
+
+    // Returns the smoothed form of the next sample.
+    fn Push(&self, sample StrokeSample) StrokeSample {
+        if !self.started {
+            self.started = true
+            self.sx = sample.X
+            self.sy = sample.Y
+            self.sp = sample.Pressure
+            return sample
+        }
+        const k = 1.0 - self.strength
+        const sx = self.sx + (sample.X - self.sx) * k
+        const sy = self.sy + (sample.Y - self.sy) * k
+        const sp = self.sp + (sample.Pressure - self.sp) * k
+        self.sx = sx
+        self.sy = sy
+        self.sp = sp
+        StrokeSample {
+            X = self.sx
+            Y = self.sy
+            Pressure = self.sp
+            TiltX = sample.TiltX
+            TiltY = sample.TiltY
+            Time = sample.Time
+        }
+    }
+}
+
+// Makes a smoother of a strength from 0 to 0.98.
+fn NewSmoother(strength f64) Smoother {
+    Smoother {
+        strength = num.Clamp(strength, 0.0, 0.98)
+        sx = 0.0
+        sy = 0.0
+        sp = 0.0
+        started = false
+    }
+}
