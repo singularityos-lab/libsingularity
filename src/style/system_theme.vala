@@ -7,6 +7,12 @@ namespace Singularity.Style {
         private const string[] GTK4_FILES = { "gtk.css", "gtk-dark.css", "gtk-hc.css", "gtk-hc-dark.css" };
         private const string AUTO_KEY = "auto-gtk-theming";
         private const string ICON_KEY = "icon-theme";
+        private const string[] GLASS_KEYS = { "background-effect", "dink" };
+        private const string GLASS_SUFFIX = "-glass";
+        private const string GLASS_CSS = """
+window.background:not(.singularity-app):not(.popup):not(.tooltip) { background-color: alpha(@window_bg, 0.82); }
+window:not(.singularity-app) headerbar { background-color: alpha(@toolbar_bg, 0.55); }
+""";
 
         private static bool following = false;
         private static uint pending = 0;
@@ -23,6 +29,10 @@ namespace Singularity.Style {
                 desktop.changed[AUTO_KEY].connect(() => schedule());
             if (desktop != null && desktop.settings_schema.has_key(ICON_KEY))
                 desktop.changed[ICON_KEY].connect(() => schedule());
+            foreach (unowned string key in GLASS_KEYS) {
+                if (desktop != null && desktop.settings_schema.has_key(key))
+                    desktop.changed[key].connect(() => schedule());
+            }
             schedule();
         }
 
@@ -33,7 +43,8 @@ namespace Singularity.Style {
                 var style = StyleManager.get_default();
                 bool auto = desktop == null || !desktop.settings_schema.has_key(AUTO_KEY) || desktop.get_boolean(AUTO_KEY);
                 sync(ThemeMode.get_default().app_dark(), Accessibility.AccessibilityManager.get_default().high_contrast,
-                     auto, style.accent_hex, style.accent_fg_hex);
+                     auto, style.accent_hex, style.accent_fg_hex,
+                     BackgroundEffect.read(desktop) != BackgroundEffectMode.DISABLED);
                 return Source.REMOVE;
             });
         }
@@ -43,7 +54,7 @@ namespace Singularity.Style {
         }
 
         public static void sync(bool dark, bool high_contrast, bool singularity_theme,
-                                string accent_hex, string accent_fg_hex) {
+                                string accent_hex, string accent_fg_hex, bool glass = false) {
             var iface = Core.safe_settings("org.gnome.desktop.interface");
             if (iface != null) {
                 iface.set_string("color-scheme", dark ? "prefer-dark" : "default");
@@ -52,7 +63,7 @@ namespace Singularity.Style {
 
             string? theme = null;
             if (singularity_theme) {
-                theme = publish(scheme_of(dark, high_contrast), accent_hex, accent_fg_hex);
+                theme = publish(scheme_of(dark, high_contrast), accent_hex, accent_fg_hex, glass && !high_contrast);
                 if (iface != null && iface.get_string("gtk-theme") != theme) iface.set_string("gtk-theme", theme);
             }
             string icons = icon_theme(accent_hex);
@@ -70,16 +81,16 @@ namespace Singularity.Style {
             return StyleManager.resolve_icon_theme_for(chosen, accent_hex);
         }
 
-        public static string publish(string scheme, string accent_hex, string accent_fg_hex) {
+        public static string publish(string scheme, string accent_hex, string accent_fg_hex, bool glass = false) {
             string themes = Path.build_filename(Environment.get_user_data_dir(), "themes");
             string accent = accent_hex.down();
-            string name = "%s-%s-%s".printf(NAME, accent.replace("#", ""), scheme);
+            string name = "%s-%s-%s%s".printf(NAME, accent.replace("#", ""), scheme, glass ? GLASS_SUFFIX : "");
             remove_stale(themes, name);
 
             string? base_dir = find_base();
             if (base_dir == null) return NAME;
             string colors = "\n@define-color accent_color %s;\n@define-color accent_fg_color %s;\n"
-                .printf(accent, accent_fg_hex.down());
+                .printf(accent, accent_fg_hex.down()) + (glass ? GLASS_CSS : "");
             try {
                 string dir = Path.build_filename(themes, name);
                 DirUtils.create_with_parents(Path.build_filename(dir, "gtk-4.0"), 0755);
@@ -152,6 +163,7 @@ namespace Singularity.Style {
         private static bool is_variant(string entry) {
             if (!entry.has_prefix(NAME + "-")) return false;
             string rest = entry.substring(NAME.length + 1);
+            if (rest.has_suffix(GLASS_SUFFIX)) rest = rest.substring(0, rest.length - GLASS_SUFFIX.length);
             int dash = rest.index_of_char('-');
             if (dash != 6 || !(rest.substring(dash + 1) in SCHEMES)) return false;
             for (int i = 0; i < dash; i++) {
