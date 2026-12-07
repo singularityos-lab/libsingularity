@@ -7,5 +7,7 @@
     <file>style.dark.css</file>
     <file>style.light.css</file>
     <file>high-contrast.css</file>
+    <file>accent.css</file>
+    <file>accent-switch.css</file>
   </gresource>
 </gresources>

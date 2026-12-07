@@ -608,108 +608,19 @@ namespace Singularity.Style {
             string alpha50 = "rgba(%u, %u, %u, 0.50)".printf(ar, ag, ab);
             string alpha80 = "rgba(%u, %u, %u, 0.80)".printf(ar, ag, ab);
             string alpha85 = "rgba(%u, %u, %u, 0.85)".printf(ar, ag, ab);
-            string css = ("""
-                @define-color accent_color %s;
-                @define-color accent_bg @accent_color;
-                @define-color accent_bg_color @accent_color;
-                @define-color accent_fg %s;
-                @define-color accent_fg_color %s;
-                @define-color window_tint %s;
-                @define-color overview_bg @window_tint;
-                @define-color toolbar_bg %s;
-                @define-color headerbar_bg_color @toolbar_bg;
-
-                /* Standard GTK aliases for external apps and legacy widgets */
-                @define-color theme_selected_bg_color @accent_color;
-                @define-color theme_selected_fg_color @accent_fg;
-                @define-color selected_bg_color @accent_color;
-                @define-color selected_fg_color @accent_fg;
-                @define-color theme_fg_color @text_color;
-                @define-color theme_text_color @text_color;
-                @define-color theme_bg_color @window_bg;
-                @define-color theme_base_color @window_bg;
-
-                /* Ensure selection and focus states use the accent */
-                selection { background-color: @accent_color; color: @accent_fg; }
-                :selected { background-color: @accent_color; color: @accent_fg; }
-                :focus { border-color: @accent_color; }
-
-                /* Explicit rules for OSD and level indicators */
-                .osd-pill {
-                    background-color: @surface_overlay;
-                    border: 1px solid alpha(@text_color, 0.12);
-                    border-radius: 999px;
-                    padding: 8px 16px;
-                    box-shadow: 0 4px 12px alpha(@shadow_color, 0.3);
-                    min-width: 200px;
-                }
-                .singularity-blur .osd-pill { background-color: rgba(30, 30, 30, 0.6); }
-
-                levelbar block.filled { background-color: @accent_color; }
-                progressbar trough {
-                    background-color: alpha(@text_color, 0.1);
-                    border-radius: 99px;
-                    min-height: 6px;
-                    border: none;
-                }
-                progressbar progress {
-                    background-color: @accent_color;
-                    background-image: none;
-                    border-radius: 99px;
-                    min-height: 6px;
-                    border: none;
-                }
-                
-                /* Global overrides for common UI elements */
-                progress { 
-                    background-color: @accent_color; 
-                    background-image: none;
-                }
-                highlight { background-color: @accent_color; }
-                slider { background-color: @accent_color; }
-
-                /* Workspace previews - rgbacomputed here for box-shadow */
-                .workspace-preview.active .workspace-clipper {
-                    border-color: %s;
-                    box-shadow: 0 0 0 1px %s, 0 8px 32px rgba(0, 0, 0, 0.4);
-                }
-                .workspace-preview.selected .workspace-clipper {
-                    border-color: %s;
-                    border-width: 2px;
-                    box-shadow: 0 0 0 1px %s, 0 0 15px %s, 0 8px 32px rgba(0, 0, 0, 0.6);
-                }
-            """).printf(
-                hex_color,
-                accent_fg_hex, accent_fg_hex,
-                tint8, toolbar_hex,
-                alpha40, alpha20,
-                hex_color, hex_color, alpha40
-            );
-
-            // Extra rules via token substitution, only rules that need rgba()
-            // values not expressible via @define-color in style.css.
-            // Tokens: {HEX} {HOVER} {ACTIVE} {A10} {A15} {A20} {A25} {A28} {A35} {A40} {A80} {A85}
-            css += """
-                .workspace-button { color: {HEX}; }
-                .workspace-button:hover { background-color: {A20}; }
-
-                .search-result-row:active   { background-color: {A20}; }
-
-                .app-switcher-item.selected { background-color: {A28}; }
-
-                .quick-setting-tile.state-partial       { background-color: {A25}; }
-                .quick-setting-tile.state-partial:hover { background-color: {A35}; }
-                .quick-setting-group .quick-setting-tile.state-partial { background-color: {A25}; }
-                .quick-setting-group .quick-setting-tile.state-partial~.quick-setting-nav-btn { background-color: {A15}; }
-
-                .media-player-card .accent-button:hover { background-color: {A80}; }
-
-                .boxed-list > row:selected { background-color: {A20}; }
-                columnview row:selected    { background-color: {A20}; }
-
-                .greeter-password-entry:focus { border-color: {A80}; box-shadow: 0 0 0 2px {A28}; }
-            """
+            string css;
+            try {
+                css = (string) GLib.resources_lookup_data(
+                    "/dev/sinty/libsingularity/accent.css", 0).get_data();
+            } catch (Error e) {
+                warning("StyleManager: failed to load accent CSS: %s", e.message);
+                css = "@define-color accent_color {HEX};\n";
+            }
+            css = css
             .replace("{HEX}",          hex_color)
+            .replace("{FG}",            accent_fg_hex)
+            .replace("{TINT}",          tint8)
+            .replace("{TOOLBAR}",       toolbar_hex)
             .replace("{HOVER}",         hover_hex)
             .replace("{ACTIVE}",        active_hex)
             .replace("{A10}",           alpha10)
@@ -769,20 +680,15 @@ namespace Singularity.Style {
                 load_css(accent_provider, combined);
             }
 
-            string switch_css = """
-                /* Generic toggles */
-                switch:checked { background-color: {HEX}; border-color: {HEX}; }
-
-                /* Specific sidebar/shell toggles */
-                .singularity switch:checked { background-color: {HEX}; border-color: {HEX}; }
-                .navigation-sidebar switch:checked { background-color: {HEX}; }
-
-                /* Selection in shell lists */
-                .singularity listbox row:selected,
-                .singularity .boxed-list > row:selected {
-                    background-color: {A20};
-                }
-            """
+            string switch_css;
+            try {
+                switch_css = (string) GLib.resources_lookup_data(
+                    "/dev/sinty/libsingularity/accent-switch.css", 0).get_data();
+            } catch (Error e) {
+                warning("StyleManager: failed to load switch CSS: %s", e.message);
+                switch_css = "";
+            }
+            switch_css = switch_css
             .replace("{HEX}", hex_color)
             .replace("{A20}", alpha20);
 

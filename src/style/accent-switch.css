@@ -1,0 +1,9 @@
+switch:checked { background-color: {HEX}; border-color: {HEX}; }
+
+.singularity switch:checked { background-color: {HEX}; border-color: {HEX}; }
+.navigation-sidebar switch:checked { background-color: {HEX}; }
+
+.singularity listbox row:selected,
+.singularity .boxed-list > row:selected {
+    background-color: {A20};
+}

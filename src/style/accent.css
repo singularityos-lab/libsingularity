@@ -1,0 +1,83 @@
+@define-color accent_color {HEX};
+@define-color accent_bg @accent_color;
+@define-color accent_bg_color @accent_color;
+@define-color accent_fg {FG};
+@define-color accent_fg_color {FG};
+@define-color window_tint {TINT};
+@define-color overview_bg @window_tint;
+@define-color toolbar_bg {TOOLBAR};
+@define-color headerbar_bg_color @toolbar_bg;
+
+@define-color theme_selected_bg_color @accent_color;
+@define-color theme_selected_fg_color @accent_fg;
+@define-color selected_bg_color @accent_color;
+@define-color selected_fg_color @accent_fg;
+@define-color theme_fg_color @text_color;
+@define-color theme_text_color @text_color;
+@define-color theme_bg_color @window_bg;
+@define-color theme_base_color @window_bg;
+
+selection { background-color: @accent_color; color: @accent_fg; }
+:selected { background-color: @accent_color; color: @accent_fg; }
+:focus { border-color: @accent_color; }
+
+.osd-pill {
+    background-color: @surface_overlay;
+    border: 1px solid alpha(@text_color, 0.12);
+    border-radius: 999px;
+    padding: 8px 16px;
+    box-shadow: 0 4px 12px alpha(@shadow_color, 0.3);
+    min-width: 200px;
+}
+.singularity-blur .osd-pill { background-color: rgba(30, 30, 30, 0.6); }
+
+levelbar block.filled { background-color: @accent_color; }
+progressbar trough {
+    background-color: alpha(@text_color, 0.1);
+    border-radius: 99px;
+    min-height: 6px;
+    border: none;
+}
+progressbar progress {
+    background-color: @accent_color;
+    background-image: none;
+    border-radius: 99px;
+    min-height: 6px;
+    border: none;
+}
+
+progress {
+    background-color: @accent_color;
+    background-image: none;
+}
+highlight { background-color: @accent_color; }
+slider { background-color: @accent_color; }
+
+.workspace-preview.active .workspace-clipper {
+    border-color: {A40};
+    box-shadow: 0 0 0 1px {A20}, 0 8px 32px rgba(0, 0, 0, 0.4);
+}
+.workspace-preview.selected .workspace-clipper {
+    border-color: {HEX};
+    border-width: 2px;
+    box-shadow: 0 0 0 1px {HEX}, 0 0 15px {A40}, 0 8px 32px rgba(0, 0, 0, 0.6);
+}
+
+.workspace-button { color: {HEX}; }
+.workspace-button:hover { background-color: {A20}; }
+
+.search-result-row:active   { background-color: {A20}; }
+
+.app-switcher-item.selected { background-color: {A28}; }
+
+.quick-setting-tile.state-partial       { background-color: {A25}; }
+.quick-setting-tile.state-partial:hover { background-color: {A35}; }
+.quick-setting-group .quick-setting-tile.state-partial { background-color: {A25}; }
+.quick-setting-group .quick-setting-tile.state-partial~.quick-setting-nav-btn { background-color: {A15}; }
+
+.media-player-card .accent-button:hover { background-color: {A80}; }
+
+.boxed-list > row:selected { background-color: {A20}; }
+columnview row:selected    { background-color: {A20}; }
+
+.greeter-password-entry:focus { border-color: {A80}; box-shadow: 0 0 0 2px {A28}; }
