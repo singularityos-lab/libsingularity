@@ -54,10 +54,11 @@ struct ListPopover {
         editor.SetValign(.Center)
         editor.SetName(id)
         const editCode = codes.Edit
+        const edited = editor.Pointer()
         discard editor.ConnectClicked(
-            fn() void capture(popover, emitter, editCode, editor) {
+            fn() void capture(popover, emitter, editCode, edited) {
                 gtk.PopoverFrom(popover, false).Popdown()
-                emitter.EmitWith(editCode, editor)
+                emitter.EmitWith(editCode, gtk.WidgetFrom(edited, false))
             }
         )
         const remove = gtk.NewButtonFromIconName("user-trash-symbolic")
@@ -66,9 +67,10 @@ struct ListPopover {
         remove.SetValign(.Center)
         remove.SetName(id)
         const deleteCode = codes.Delete
+        const removed = remove.Pointer()
         discard remove.ConnectClicked(
-            fn() void capture(popover, emitter, deleteCode, remove) {
-                emitter.EmitWith(deleteCode, remove)
+            fn() void capture(popover, emitter, deleteCode, removed) {
+                emitter.EmitWith(deleteCode, gtk.WidgetFrom(removed, false))
                 gtk.PopoverFrom(popover, false).Popdown()
             }
         )
@@ -80,18 +82,19 @@ struct ListPopover {
         row.SetActivatable(true)
         const click = gtk.NewGestureClick()
         const activateCode = codes.Activate
+        const clicked = row.Pointer()
         discard click.ConnectReleased(
             fn(count i32, x f64, y f64) void capture(
                 popover,
                 emitter,
                 activateCode,
-                row
+                clicked
             ) {
                 discard count
                 discard x
                 discard y
                 gtk.PopoverFrom(popover, false).Popdown()
-                emitter.EmitWith(activateCode, row)
+                emitter.EmitWith(activateCode, gtk.WidgetFrom(clicked, false))
             }
         )
         row.AddController(click)
@@ -136,9 +139,10 @@ fn NewListPopover(
     const popover = gtk.NewPopover()
     popover.SetParent(gtk.WidgetFrom(anchor.Pointer(), false))
     popover.SetHasArrow(true)
+    const closing = popover.Pointer()
     discard popover.ConnectClosed(
-        fn() void capture(popover) {
-            popover.Unparent()
+        fn() void capture(closing) {
+            gtk.WidgetFrom(closing, false).Unparent()
         }
     )
     const root = gtk.NewBox(.Vertical, 0)
