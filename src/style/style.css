@@ -9416,3 +9416,62 @@ window.car-home.car-small .car-nav-destination,
 window.car-home.car-small .car-card-heading {
     font-size: 13px;
 }
+
+.singularity-pulse-trail {
+    color: @text_color;
+}
+
+.singularity-pulse-trail.matched {
+    color: @accent_color;
+}
+
+.singularity-pulse-trail.cancelled {
+    color: @error_color;
+}
+
+.pulse-overlay-window {
+    background-color: transparent;
+}
+
+.pulse-overlay {
+    padding: 18px 18px 20px 18px;
+    border-radius: 32px;
+    background-color: alpha(black, 0.72);
+    border: 1px solid alpha(white, 0.12);
+    box-shadow: 0 10px 30px alpha(black, 0.34);
+}
+
+.singularity-blur .pulse-overlay,
+.singularity-glass .pulse-overlay {
+    background-color: alpha(black, 0.30);
+    border-color: alpha(white, 0.18);
+}
+
+.pulse-overlay .singularity-pulse-trail {
+    color: white;
+}
+
+.pulse-overlay .singularity-pulse-trail.matched {
+    color: @accent_color;
+}
+
+.pulse-overlay .singularity-pulse-trail.cancelled {
+    color: alpha(white, 0.45);
+}
+
+.pulse-overlay-label {
+    min-height: 22px;
+    color: white;
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.pulse-overlay-label.cancelled {
+    color: alpha(white, 0.72);
+}
+
+.pulse-record-pad {
+    border-radius: 18px;
+    background-color: alpha(@text_color, 0.05);
+    border: 1px dashed alpha(@text_color, 0.18);
+}

@@ -324,6 +324,11 @@ libsingularity_resources = gnome.compile_resources(
 )
 
 libsingularity_sources = files(
+  'src/pulse/recognizer.vala',
+  'src/pulse/scribble.vala',
+  'src/pulse/store.vala',
+  'src/pulse/stroke.vala',
+  'src/pulse/trail_view.vala',
   'src/ui/windowing/toolbar.vala',
   'src/ui/windowing/snap_layouts.vala',
   'src/ui/windowing/titlebar_inset.vala',
@@ -1088,6 +1093,19 @@ if get_option('system')
     dependencies: [gio_dep, json_dep, m_dep],
   )
   test('led-scene', led_scene_test)
+
+  pulse_test = executable(
+    'pulse-test',
+    files(
+      'tests/pulse_test.vala',
+      'src/core/durable_file.vala',
+      'src/pulse/recognizer.vala',
+      'src/pulse/scribble.vala',
+      'src/pulse/store.vala',
+    ),
+    dependencies: [gio_dep, gee_dep, json_dep, m_dep],
+  )
+  test('pulse', pulse_test, env: ['TMPDIR=' + meson.current_build_dir()])
 
   process_usage_test = executable(
     'process-usage-test',
