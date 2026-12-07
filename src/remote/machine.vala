@@ -24,6 +24,7 @@ namespace Singularity.Remote {
         public string description_path { get; construct; }
         public string heads_path { get; private set; }
         public string state_path { get; private set; }
+        public string log_path { get; private set; }
         public bool running { get; private set; }
 
         /**
@@ -36,6 +37,7 @@ namespace Singularity.Remote {
         private string program = "sinty-virtualization";
 
         private const int READY_SECONDS = 30;
+        private const int64 LOG_LIMIT = 2 * 1024 * 1024;
 
         public GuestMachine (string name, string description_path) {
             Object (name: name, description_path: description_path);
@@ -45,6 +47,7 @@ namespace Singularity.Remote {
             heads_path = Path.build_filename (Environment.get_user_runtime_dir (),
                 "sinty-virtualization-%s.sock".printf (name));
             state_path = Path.build_filename (Environment.get_user_data_dir (), "sinty-virtualization", name);
+            log_path = Path.build_filename (state_path, "serial.log");
         }
 
         /** Finds the machine an installed app describes as `name`, or null. */
@@ -146,9 +149,13 @@ namespace Singularity.Remote {
             var args = arguments ();
             DirUtils.create_with_parents (Path.build_filename (state_path, "control"), 0700);
             FileUtils.remove (heads_path);
-            var launcher = new SubprocessLauncher (SubprocessFlags.STDERR_MERGE);
-            launcher.set_stdout_file_path (Path.build_filename (state_path, "serial.log"));
+            set_aside (log_path, log_path + ".old");
+            FileUtils.remove (log_path + ".1");
+            var launcher = new SubprocessLauncher (SubprocessFlags.STDOUT_PIPE | SubprocessFlags.STDERR_MERGE);
             process = launcher.spawnv (args);
+            var output = process.get_stdout_pipe ();
+            var path = log_path;
+            new Thread<void> ("machine-log", () => record (output, path));
             running = true;
             process.wait_async.begin (null, (obj, res) => {
                 int status = 0;
@@ -176,6 +183,40 @@ namespace Singularity.Remote {
                 Timeout.add (100, start.callback);
                 yield;
                 waited++;
+            }
+        }
+
+        private static void set_aside (string path, string aside) {
+            Posix.Stat info;
+            if (Posix.stat (path, out info) != 0) return;
+            if (info.st_size > LOG_LIMIT) {
+                FileUtils.remove (path);
+                return;
+            }
+            FileUtils.rename (path, aside);
+        }
+
+        private static void record (InputStream output, string path) {
+            var buffer = new uint8[65536];
+            var log = FileStream.open (path, "w");
+            int64 written = 0;
+            while (true) {
+                ssize_t got;
+                try {
+                    got = output.read (buffer);
+                } catch (Error e) {
+                    break;
+                }
+                if (got <= 0) break;
+                if (log == null) continue;
+                log.write (buffer[0:got]);
+                log.flush ();
+                written += got;
+                if (written < LOG_LIMIT) continue;
+                log = null;
+                FileUtils.rename (path, path + ".1");
+                log = FileStream.open (path, "w");
+                written = 0;
             }
         }
 

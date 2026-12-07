@@ -201,7 +201,10 @@ void main (string[] args) {
         var machine = Singularity.Remote.GuestMachine.find ("android");
         var fake = Path.build_filename (Environment.get_user_data_dir (), "fake-vmm");
         try {
-            FileUtils.set_contents (fake, "#!/bin/sh\nwhile [ \"$1\" != --heads ]; do shift; done\n: > \"$2\"\nexec sleep 30\n");
+            FileUtils.set_contents (fake, "#!/bin/sh\necho booting\nwhile [ \"$1\" != --heads ]; do shift; done\n: > \"$2\"\nexec sleep 30\n");
+            DirUtils.create_with_parents (machine.state_path, 0700);
+            FileUtils.set_contents (machine.log_path, "an earlier run that went on and on\n");
+            FileUtils.set_contents (machine.log_path + ".1", "older still\n");
         } catch (Error e) {
             error ("%s", e.message);
         }
@@ -221,6 +224,23 @@ void main (string[] args) {
         assert (failure == null);
         assert (machine.running);
         assert (FileUtils.test (machine.heads_path, FileTest.EXISTS));
+        string logged = "";
+        for (int i = 0; i < 50 && logged == ""; i++) {
+            Thread.usleep (100000);
+            try {
+                FileUtils.get_contents (machine.log_path, out logged);
+            } catch (Error e) {
+            }
+        }
+        assert (logged == "booting\n");
+        string earlier;
+        try {
+            FileUtils.get_contents (machine.log_path + ".old", out earlier);
+        } catch (Error e) {
+            error ("%s", e.message);
+        }
+        assert (earlier == "an earlier run that went on and on\n");
+        assert (!FileUtils.test (machine.log_path + ".1", FileTest.EXISTS));
         int status = 0;
         machine.stopped.connect ((s) => { status = s; loop.quit (); });
         machine.stop ();
