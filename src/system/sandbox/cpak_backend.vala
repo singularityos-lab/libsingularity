@@ -675,6 +675,48 @@ namespace Singularity.Sandbox {
             return ok;
         }
 
+        public override bool limits_domains {
+            get { return true; }
+        }
+
+        public static string[] domains_of(Json.Object? o) {
+            string[] result = {};
+            if (o == null || !o.has_member("networkDomains")) return result;
+            var node = o.get_member("networkDomains");
+            if (node.get_node_type() != Json.NodeType.ARRAY) return result;
+            foreach (var item in node.get_array().get_elements()) {
+                if (item.get_value_type() == typeof(string)) result += item.get_string();
+            }
+            return result;
+        }
+
+        public static string domains_value(string[] domains) {
+            var array = new Json.Array();
+            foreach (string d in domains) {
+                string clean = d.strip().down();
+                if (clean != "") array.add_string_element(clean);
+            }
+            var node = new Json.Node(Json.NodeType.ARRAY);
+            node.set_array(array);
+            return Json.to_string(node, false);
+        }
+
+        public override async string[] network_domains(App app) {
+            var record = yield record_for(app);
+            if (record == null) return {};
+            var user = load_override(override_path(record.origin, record.version));
+            return domains_of(user ?? record.declared);
+        }
+
+        public override async bool set_network_domains(App app, string[] domains) {
+            var record = yield record_for(app);
+            if (record == null) return false;
+            int status;
+            yield run({ "override", record.origin, "-k", "networkDomains", "-v", domains_value(domains) }, out status);
+            if (status == 0) changed(app.id);
+            return status == 0;
+        }
+
         public override async void refresh_runtime() {
             int status;
             string? output = yield run({ "ps", "--json" }, out status);

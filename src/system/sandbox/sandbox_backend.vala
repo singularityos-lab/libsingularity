@@ -142,6 +142,18 @@ namespace Singularity.Sandbox {
             return {};
         }
 
+        public virtual bool limits_domains {
+            get { return false; }
+        }
+
+        public virtual async string[] network_domains(App app) {
+            return {};
+        }
+
+        public virtual async bool set_network_domains(App app, string[] domains) {
+            return false;
+        }
+
         public async Permission? category_permission(App app, string category) {
             foreach (var permission in yield permissions(app)) {
                 if (permission.category == category) return permission;

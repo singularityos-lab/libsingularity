@@ -109,6 +109,7 @@ namespace Singularity.Privacy {
         public override async Grant[] load() {
             Grant[] result = {};
             int64 now = get_monotonic_time();
+            var leases = Leases.load();
             foreach (var permission in yield store.lookup(table, item_id)) {
                 var grant = new Grant(category, permission.app_id);
                 grant.has_switch = true;
@@ -121,6 +122,11 @@ namespace Singularity.Privacy {
                     grant.detail = recent != "" ? recent : (grant.active ? _("Allowed") : _("Denied"));
                 } else {
                     grant.detail = grant.active ? _("Allowed") : _("Denied");
+                }
+                if (grant.active) {
+                    foreach (var lease in leases) {
+                        if (lease.app_id == grant.app_id && lease.category == category) grant.detail = lease.detail();
+                    }
                 }
                 result += grant;
             }

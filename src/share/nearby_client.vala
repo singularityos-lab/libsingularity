@@ -11,6 +11,8 @@ namespace Singularity {
         public string verification { get; set; default = ""; }
         public int battery { get; set; default = -1; }
         public bool charging { get; set; default = false; }
+        public bool in_use { get; set; default = false; }
+        public int64 active_at { get; set; default = 0; }
         public bool always_allow_files { get; set; default = false; }
         public string address { get; set; default = ""; }
         public string[] plugins { get; set; default = {}; }
@@ -71,6 +73,9 @@ namespace Singularity {
             var b = dict.lookup_value("battery", VariantType.INT32);
             battery = b != null ? b.get_int32() : -1;
             charging = flag(dict, "charging");
+            in_use = flag(dict, "in-use");
+            var at = dict.lookup_value("active-at", VariantType.INT64);
+            active_at = at != null ? at.get_int64() : 0;
             always_allow_files = flag(dict, "always-allow-files");
             address = str(dict, "address", "");
             var p = dict.lookup_value("plugins", VariantType.STRING_ARRAY);
@@ -331,6 +336,24 @@ namespace Singularity {
             var result = new Gee.ArrayList<NearbyDevice>();
             foreach (var d in devices) if (d.usable) result.add(d);
             return result;
+        }
+
+        public NearbyDevice? in_use_elsewhere() {
+            NearbyDevice? best = null;
+            foreach (var d in devices) {
+                if (!d.paired || !d.reachable || !d.in_use) continue;
+                if (best == null || d.active_at > best.active_at) best = d;
+            }
+            return best;
+        }
+
+        public async void set_active(bool active) {
+            if (!running) return;
+            try {
+                yield call("SetActive", new Variant("(b)", active));
+            } catch (Error e) {
+                debug("nearby: presence: %s", e.message);
+            }
         }
 
         public Gee.List<NearbyDevice> app_targets() {

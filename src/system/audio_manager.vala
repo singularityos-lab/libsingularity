@@ -126,6 +126,9 @@ namespace Singularity {
         private bool _refresh_again = false;
 
         private AudioSinkRedirect? sink_redirect = null;
+        private HashTable<uint32, string> stream_keys = new HashTable<uint32, string>(direct_hash, direct_equal);
+        private HashTable<uint32, string> stream_roles = new HashTable<uint32, string>(direct_hash, direct_equal);
+        private HashTable<uint32, uint32> stream_sinks = new HashTable<uint32, uint32>(direct_hash, direct_equal);
 
         private const string MONO_SINK = "singularity_mono";
         private bool mono_enabled = false;
@@ -275,6 +278,9 @@ namespace Singularity {
                         }
                     });
                     sink_inputs = new List<SinkInput?>();
+                    stream_keys.remove_all();
+                    stream_roles.remove_all();
+                    stream_sinks.remove_all();
                     context.get_sink_input_info_list((c, info, eol) => {
                         if (c != context) return;
                         if (eol != 0) {
@@ -304,6 +310,10 @@ namespace Singularity {
                             string? pid = info.proplist.gets(PulseAudio.Proplist.PROP_APPLICATION_PROCESS_ID);
                             input.pid = pid != null ? int.parse(pid) : 0;
                             input.binary = info.proplist.gets(PulseAudio.Proplist.PROP_APPLICATION_PROCESS_BINARY) ?? "";
+                            stream_keys[info.index] = AudioManager.app_key(info.proplist.gets(PulseAudio.Proplist.PROP_APPLICATION_ID),
+                                input.binary, input.app_name);
+                            stream_roles[info.index] = info.proplist.gets(PulseAudio.Proplist.PROP_MEDIA_ROLE) ?? "";
+                            stream_sinks[info.index] = info.sink;
                             sink_inputs.append(input);
                         }
                     });
@@ -439,6 +449,36 @@ namespace Singularity {
             var v = (uint32)((val / 100.0) * 65536.0);
             for (int i = 0; i < 2; i++) cvol.values[i] = v;
             context.set_sink_input_volume(index, cvol, null);
+        }
+
+        public static string app_key(string? app_id, string? binary, string? app_name) {
+            if (app_id != null && app_id.strip() != "") return app_id.strip();
+            if (binary != null && binary.strip() != "") return Path.get_basename(binary.strip());
+            return (app_name ?? "").strip();
+        }
+
+        public string stream_key(uint32 index) {
+            return stream_keys[index] ?? "";
+        }
+
+        public string stream_role(uint32 index) {
+            return stream_roles[index] ?? "";
+        }
+
+        public uint32 stream_sink(uint32 index) {
+            return stream_sinks.contains(index) ? stream_sinks[index] : PulseAudio.INVALID_INDEX;
+        }
+
+        public string sink_name(uint32 index) {
+            foreach (var s in sinks) {
+                if (s.index == index) return s.name;
+            }
+            return "";
+        }
+
+        public void move_app(uint32 index, string sink_name) {
+            if (context.get_state() != Context.State.READY || sink_name == "") return;
+            context.move_sink_input_by_name(index, sink_name, (c, success) => queue_refresh());
         }
 
         public void set_app_mute(uint32 index, bool muted) {
