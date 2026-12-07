@@ -1,0 +1,155 @@
+package singularity
+
+import sit.gtk
+
+fn escapeKey() u32 {
+    65307
+}
+
+// Holds a dialog: a card with a centred title, a close button and
+// content, kept above its parent window.
+struct AppDialog {
+    // Holds the window.
+    Window gtk.Window
+    // Holds the content of the card.
+    Content gtk.Box
+    close gtk.Button
+}
+
+// Creates a dialog for a parent window. Escape and the close button
+// destroy it.
+fn NewAppDialog(
+    parent gtk.IsWindow,
+    title String,
+    width i32,
+    modal bool
+) AppDialog {
+    const window = gtk.NewWindow()
+    window.AddCssClass("singularity")
+    window.AddCssClass("singularity-app")
+    window.AddCssClass("dialog")
+    window.SetTitle(title)
+    window.SetDecorated(false)
+    window.SetModal(modal)
+    window.SetTransientFor(gtk.WindowFrom(parent.Pointer(), false))
+    window.SetDefaultSize(width, -1)
+    const titlebar = gtk.NewBox(.Horizontal, 0)
+    titlebar.AddCssClass("dialog-titlebar")
+    const before = gtk.NewBox(.Horizontal, 0)
+    before.SetHexpand(true)
+    titlebar.Append(before)
+    const heading = gtk.NewLabel(title)
+    heading.AddCssClass("title")
+    heading.SetHalign(.Center)
+    titlebar.Append(heading)
+    const after = gtk.NewBox(.Horizontal, 0)
+    after.SetHexpand(true)
+    titlebar.Append(after)
+    const close = gtk.NewButton()
+    close.SetHasFrame(false)
+    close.AddCssClass("singularity-button")
+    close.AddCssClass("singularity-icon-button")
+    close.SetTooltipText("Close")
+    const icon = gtk.NewImageFromIconName("window-close-symbolic")
+    icon.SetPixelSize(16)
+    close.SetChild(icon)
+    const pointer = window.Pointer()
+    discard close.ConnectClicked(
+        fn() void capture(pointer) {
+            gtk.WindowFrom(pointer, false).Destroy()
+        }
+    )
+    titlebar.Append(close)
+    const content = gtk.NewBox(.Vertical, 0)
+    content.AddCssClass("dialog-content")
+    content.SetHexpand(true)
+    content.SetVexpand(true)
+    const card = gtk.NewBox(.Vertical, 0)
+    card.AddCssClass("dialog-card")
+    card.SetHexpand(true)
+    card.SetVexpand(true)
+    const handle = gtk.NewWindowHandle()
+    handle.SetChild(titlebar)
+    card.Append(handle)
+    card.Append(content)
+    const outer = gtk.NewBox(.Vertical, 0)
+    outer.SetMarginTop(20)
+    outer.SetMarginBottom(20)
+    outer.SetMarginStart(20)
+    outer.SetMarginEnd(20)
+    outer.Append(card)
+    window.SetChild(outer)
+    const keys = gtk.NewEventControllerKey()
+    keys.SetPropagationPhase(.Capture)
+    discard keys.ConnectKeyPressed(
+        fn(value u32, code u32, state u32) bool capture(pointer) {
+            discard code
+            discard state
+            if value != escapeKey() return false
+            gtk.WindowFrom(pointer, false).Destroy()
+            true
+        }
+    )
+    window.AddController(keys)
+    AppDialog { Window = window Content = content close = close }
+}
+
+// Holds a row with a number field.
+struct SpinRow {
+    // Holds the list row.
+    Row gtk.ListBoxRow
+    // Holds the number field.
+    Spin gtk.SpinButton
+}
+
+// Creates a row with a number field between min and max.
+fn NewSpinRow(
+    title String,
+    subtitle String,
+    min f64,
+    max f64,
+    step f64,
+    value f64
+) SpinRow {
+    const row = NewActionRow(title, subtitle)
+    const spin = gtk.NewSpinButtonWithRange(min, max, step)
+    spin.SetValign(.Center)
+    spin.SetValue(value)
+    row.AddSuffix(spin)
+    SpinRow { Row = gtk.ListBoxRowFrom(row.Row.Pointer(), false) Spin = spin }
+}
+
+// Creates a row that edits a hidden password, with a button that shows
+// it.
+fn NewPasswordRow(title String, value String) EntryRow {
+    const row = NewEntryRow(title, value)
+    row.Entry.SetVisibility(false)
+    row.Entry.SetInputPurpose(.Password)
+    const reveal = gtk.NewButton()
+    reveal.SetValign(.Center)
+    reveal.AddCssClass("flat")
+    reveal.AddCssClass("circular")
+    const image = gtk.NewImageFromIconName("view-reveal-symbolic")
+    reveal.SetChild(image)
+    const entry = row.Entry.Pointer()
+    const button = reveal.Pointer()
+    const picture = image.Pointer()
+    discard reveal.ConnectClicked(
+        fn() void capture(entry, button, picture) {
+            const field = gtk.EntryFrom(entry, false)
+            const pressed = gtk.WidgetFrom(button, false)
+            const shown = !pressed.HasCssClass("accent")
+            field.SetVisibility(shown)
+            const icon = gtk.ImageFrom(picture, false)
+            if shown {
+                icon.SetFromIconName("view-conceal-symbolic")
+                pressed.AddCssClass("accent")
+                return
+            }
+            icon.SetFromIconName("view-reveal-symbolic")
+            pressed.RemoveCssClass("accent")
+        }
+    )
+    row.AddSuffix(reveal)
+    row
+}

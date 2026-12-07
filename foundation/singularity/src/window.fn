@@ -1,6 +1,7 @@
 package singularity
 
 import sit.gdk
+import sit.gobject
 import sit.gtk
 
 // Holds a Singularity application window: sidebar, content and the
@@ -254,4 +255,55 @@ fn NewAppWindow(
         content = content
         bubbles = bubbles
     }
+}
+
+// Holds an application window whose content brings its own window
+// controls, as hover bubbles over each pane.
+struct ContentWindow {
+    // Holds the window.
+    Window gtk.ApplicationWindow
+    // Holds the content area.
+    Content gtk.Box
+}
+
+// Creates an application window with no bubble row of its own. Closing
+// it by the system posts closeCode with the window as the event item;
+// the application destroys it when ready.
+fn NewContentWindow(
+    application Application,
+    title String,
+    width i32,
+    height i32,
+    emitter Emitter,
+    closeCode u64
+) ContentWindow {
+    const window = gtk.NewApplicationWindow(application.Native)
+    window.SetShowMenubar(false)
+    window.SetTitle(title)
+    window.SetDefaultSize(width, height)
+    window.AddCssClass("singularity")
+    window.AddCssClass("singularity-app")
+    window.AddCssClass("floating-bubbles")
+    const hidden = gtk.NewBox(.Vertical, 0)
+    hidden.SetVisible(false)
+    window.SetTitlebar(hidden)
+    const pointer = window.Pointer()
+    discard window.ConnectCloseRequest(
+        fn() bool capture(emitter, closeCode, pointer) {
+            emitter.EmitWith(closeCode, gobject.ObjectFrom(pointer, false))
+            true
+        }
+    )
+    const frame = gtk.NewBox(.Vertical, 0)
+    frame.AddCssClass("singularity-app-frame")
+    frame.SetHexpand(true)
+    frame.SetVexpand(true)
+    frame.SetOverflow(.Hidden)
+    window.SetChild(frame)
+    const content = gtk.NewBox(.Vertical, 0)
+    content.AddCssClass("singularity-content")
+    content.SetHexpand(true)
+    content.SetVexpand(true)
+    frame.Append(content)
+    ContentWindow { Window = window Content = content }
 }

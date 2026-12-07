@@ -315,6 +315,32 @@ struct StatusPage {
     // Holds the page.
     Root gtk.Box
     child gtk.Box
+    heading gtk.Label
+
+    // Makes the page fit a small panel: tighter spacing and a smaller
+    // title.
+    fn SetCompact(self, compact bool) void {
+        var margin = 24
+        if compact {
+            margin = 12
+            self.Root.AddCssClass("compact")
+            self.Root.SetSpacing(6)
+            self.heading.RemoveCssClass("title-1")
+            self.heading.AddCssClass("title-4")
+            self.child.SetMarginTop(6)
+        }
+        if !compact {
+            self.Root.RemoveCssClass("compact")
+            self.Root.SetSpacing(12)
+            self.heading.RemoveCssClass("title-4")
+            self.heading.AddCssClass("title-1")
+            self.child.SetMarginTop(0)
+        }
+        self.Root.SetMarginTop(margin)
+        self.Root.SetMarginBottom(margin)
+        self.Root.SetMarginStart(margin)
+        self.Root.SetMarginEnd(margin)
+    }
 
     // Adds a widget below the description.
     fn Add(self, widget gtk.IsWidget) void {
@@ -349,7 +375,7 @@ fn NewStatusPage(icon String, title String, description String) StatusPage {
     const child = gtk.NewBox(.Vertical, 0)
     child.SetHalign(.Center)
     root.Append(gtk.WidgetFrom(child.Pointer(), false))
-    StatusPage { Root = root child = child }
+    StatusPage { Root = root child = child heading = heading }
 }
 
 // Creates an icon bubble for the floating bar.

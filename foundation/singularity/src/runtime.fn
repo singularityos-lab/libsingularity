@@ -82,6 +82,31 @@ struct Runtime {
         self.running = false
     }
 
+    // Tells whether the application shows its dark look.
+    fn AppDark(self) bool {
+        self.theme.AppDark()
+    }
+
+    // Returns the accent colour in use, as #rrggbb.
+    fn Accent(self) String {
+        self.theme.Accent()
+    }
+
+    // Keeps the application light or dark whatever the desktop says.
+    fn ForceScheme(self, dark bool) void {
+        self.theme.ForceScheme(dark)
+    }
+
+    // Lets the application follow the desktop light or dark look again.
+    fn FollowScheme(self) void {
+        self.theme.FollowScheme()
+    }
+
+    // Keeps one accent colour, as #rrggbb, whatever the desktop says.
+    fn ForceAccent(self, hex String) void {
+        self.theme.ForceAccent(hex)
+    }
+
     // Posts a message after a delay in milliseconds.
     fn After(self, milliseconds u32, code u64) u32 {
         const emitter = self.Emitter()
