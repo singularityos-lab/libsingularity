@@ -1169,6 +1169,17 @@ if get_option('system')
   )
   test('nm-import', nm_import_test, env: ['TMPDIR=' + meson.current_build_dir()])
 
+  wifi_band_test = executable(
+    'wifi-band-test',
+    files(
+      'tests/wifi_band_test.vala',
+      'src/system/nm_client.vala',
+    ),
+    vala_args: ['--pkg', 'posix'],
+    dependencies: [gio_dep, giounix_dep],
+  )
+  test('wifi-band', wifi_band_test)
+
   speech_test = executable(
     'speech-test',
     files(

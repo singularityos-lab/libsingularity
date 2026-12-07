@@ -396,9 +396,12 @@ namespace Singularity {
         public NmDeviceInfo device_info(string device) {
             string hw = prop_string(device, NM_DEVICE_IFACE, "HwAddress");
             uint speed = 0;
+            uint frequency = 0;
             if (has_interface(device, NM_WIRELESS_IFACE)) {
                 if (hw == "") hw = prop_string(device, NM_WIRELESS_IFACE, "HwAddress");
                 speed = prop_uint(device, NM_WIRELESS_IFACE, "Bitrate") / 1000;
+                string? ap = prop_path(device, NM_WIRELESS_IFACE, "ActiveAccessPoint");
+                if (ap != null && ap != "/") frequency = prop_uint(ap, NM_AP_IFACE, "Frequency");
             } else if (has_interface(device, NM_WIRED_IFACE)) {
                 if (hw == "") hw = prop_string(device, NM_WIRED_IFACE, "HwAddress");
                 speed = prop_uint(device, NM_WIRED_IFACE, "Speed");
@@ -428,7 +431,9 @@ namespace Singularity {
                         foreach (var entry in legacy) dns += ipv4_text(entry.get_uint32());
                 }
             }
-            return new NmDeviceInfo(device, device_iface(device), hw, speed, address, gateway, dns);
+            var info = new NmDeviceInfo(device, device_iface(device), hw, speed, address, gateway, dns);
+            info.frequency_mhz = frequency;
+            return info;
         }
 
         public string ip_address(string device, bool ipv6) {
@@ -549,11 +554,37 @@ namespace Singularity {
         public string ip4_address { get; construct; }
         public string ip4_gateway { get; construct; }
         public string[] ip4_dns { get; construct; }
+        public uint frequency_mhz { get; set; default = 0; }
 
         public NmDeviceInfo(string path, string iface, string hw_address, uint speed_mbps,
                             string ip4_address, string ip4_gateway, string[] ip4_dns) {
             Object(path: path, iface: iface, hw_address: hw_address, speed_mbps: speed_mbps,
                    ip4_address: ip4_address, ip4_gateway: ip4_gateway, ip4_dns: ip4_dns);
+        }
+    }
+
+    namespace WifiBand {
+        public uint channel(uint mhz) {
+            if (mhz == 2484) return 14;
+            if (mhz >= 2412 && mhz <= 2472) return (mhz - 2407) / 5;
+            if (mhz >= 5955 && mhz <= 7115) return (mhz - 5950) / 5;
+            if (mhz >= 5160 && mhz <= 5885) return (mhz - 5000) / 5;
+            return 0;
+        }
+
+        public string name(uint mhz) {
+            if (mhz >= 2400 && mhz < 2500) return _("2.4 GHz");
+            if (mhz >= 5955 && mhz <= 7125) return _("6 GHz");
+            if (mhz >= 5150 && mhz < 5955) return _("5 GHz");
+            return "";
+        }
+
+        public string describe(uint mhz) {
+            string band = name(mhz);
+            if (band == "") return "";
+            uint number = channel(mhz);
+            if (number == 0) return band;
+            return _("%s, channel %u").printf(band, number);
         }
     }
 
