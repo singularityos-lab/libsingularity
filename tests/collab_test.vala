@@ -465,6 +465,26 @@ void test_file_share_single() {
     assert(text == "%PDF-1.7 tiny");
 }
 
+void test_play_together_clock() {
+    var play = new PlayTogether("Video", "Film", true);
+    bool playing;
+    int64 position;
+    double rate;
+    assert(!play.current(out playing, out position, out rate));
+    play.report(false, 42000);
+    assert(play.current(out playing, out position, out rate));
+    assert(!playing && position == 42000);
+    play.report(true, 1000, 2.0);
+    Thread.usleep(300000);
+    assert(play.current(out playing, out position, out rate));
+    assert(playing && rate == 2.0);
+    assert(position >= 1550 && position <= 1900);
+    assert(!PlayTogether.needs_seek(10000, 10800));
+    assert(PlayTogether.needs_seek(10000, 12000));
+    assert(PlayTogether.is_remote_uri("https://example.org/a.mp4"));
+    assert(!PlayTogether.is_remote_uri("file:///home/a.mp4"));
+}
+
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/collab/text-converges", test_text_converges);
@@ -482,5 +502,6 @@ int main(string[] args) {
     Test.add_func("/collab/file-share-paths", test_file_share_paths);
     Test.add_func("/collab/file-share-single", test_file_share_single);
     Test.add_func("/collab/shared-folder-listing", test_shared_folder_listing);
+    Test.add_func("/collab/play-together-clock", test_play_together_clock);
     return Test.run();
 }

@@ -964,6 +964,29 @@ namespace Singularity.Widgets {
         }
 
         /**
+         * Create a context menu that opens below a bubble and frees
+         * itself once closed. Add items, then call `popup ()`.
+         */
+        public ContextMenu bubble_context_menu (Widget bubble) {
+            var menu = new ContextMenu (content_area);
+            Graphene.Rect bounds;
+            if (bubble.compute_bounds (content_area, out bounds)) {
+                var rect = Gdk.Rectangle ();
+                rect.x = (int) bounds.origin.x;
+                rect.y = (int) bounds.origin.y;
+                rect.width = (int) bounds.size.width;
+                rect.height = (int) bounds.size.height;
+                menu.pointing_to = rect;
+            }
+            menu.position = PositionType.BOTTOM;
+            menu.closed.connect (() => Idle.add (() => {
+                menu.unparent ();
+                return Source.REMOVE;
+            }));
+            return menu;
+        }
+
+        /**
          * Add a search bubble. Returns the underlying SearchEntry for any
          * extra setup (placeholder tweaks, key bindings, etc.). The
          * `action` is invoked on every search_changed.
