@@ -14,3 +14,5 @@ dependency sit.cairo 0.1.0 path ../../../sit/foundation/cairo
 dependency singularity.style 0.1.0 path ../../src
 dependency reals ^0.1.4 registry foundation
 dependency texts ^0.1.13 registry foundation
+dependency singularity.collections 0.1.0 path ../collections
+dependency linux 0.2.7 path ../../../foundation-linux
