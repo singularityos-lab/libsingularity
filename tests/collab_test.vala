@@ -227,6 +227,137 @@ void test_record_bindings() {
     assert(a.text("body").to_string() == "oh hi there");
 }
 
+File scratch_dir(string name) {
+    try {
+        return File.new_for_path(DirUtils.make_tmp("collab-" + name + "-XXXXXX"));
+    } catch (Error e) {
+        error(e.message);
+    }
+}
+
+void link_shares(out FileShare host, out FileShare guest) {
+    FileShare? h = null;
+    FileShare? g = null;
+    h = new FileShare((data) => Idle.add(() => {
+        g.handle("Host", data);
+        return Source.REMOVE;
+    }));
+    g = new FileShare((data) => Idle.add(() => {
+        h.handle("Guest", data);
+        return Source.REMOVE;
+    }));
+    host = h;
+    guest = g;
+}
+
+void test_file_share_fetch_and_upload() {
+    FileShare host, guest;
+    link_shares(out host, out guest);
+    var folder = scratch_dir("host");
+    var away = scratch_dir("guest");
+    var big = new uint8[FileShare.CHUNK * 2 + 17];
+    for (int i = 0; i < big.length; i++) big[i] = (uint8) (i * 7);
+    try {
+        folder.get_child("docs").make_directory();
+        FileUtils.set_data(folder.get_child("docs").get_child("plan.bin").get_path(), big);
+        FileUtils.set_contents(folder.get_child("empty.txt").get_path(), "");
+        FileUtils.set_contents(away.get_child("secret").get_path(), "outside");
+        FileUtils.symlink(away.get_child("secret").get_path(), folder.get_child("link").get_path());
+    } catch (Error e) {
+        error(e.message);
+    }
+    host.serve(folder);
+    var loop = new MainLoop();
+    Error? failure = null;
+    string[] refused = {};
+    guest.fetch.begin("docs/plan.bin", away.get_child("plan.bin"), null, (o, r) => {
+        try {
+            guest.fetch.end(r);
+        } catch (Error e) {
+            failure = e;
+        }
+        guest.fetch.begin("empty.txt", away.get_child("empty.txt"), null, (o2, r2) => {
+            try {
+                guest.fetch.end(r2);
+            } catch (Error e) {
+                failure = e;
+            }
+            guest.fetch.begin("link", away.get_child("link"), null, (o3, r3) => {
+                try {
+                    guest.fetch.end(r3);
+                } catch (Error e) {
+                    refused += "link";
+                }
+                guest.fetch.begin("docs", away.get_child("docs"), null, (o4, r4) => {
+                    try {
+                        guest.fetch.end(r4);
+                    } catch (Error e) {
+                        refused += "dir";
+                    }
+                    loop.quit();
+                });
+            });
+        });
+    });
+    loop.run();
+    if (failure != null) error(failure.message);
+    assert(refused.length == 2);
+    assert(!away.get_child("link").query_exists());
+    uint8[] got;
+    try {
+        FileUtils.get_data(away.get_child("plan.bin").get_path(), out got);
+    } catch (Error e) {
+        error(e.message);
+    }
+    assert(got.length == big.length);
+    assert(Memory.cmp(got, big, big.length) == 0);
+    assert(away.get_child("empty.txt").query_exists());
+
+    string stored = "";
+    host.uploaded.connect((path, author) => {
+        stored = author + ":" + path;
+        loop.quit();
+    });
+    guest.upload.begin(away.get_child("plan.bin"), "inbox/plan.bin", null, (o, r) => {
+        try {
+            guest.upload.end(r);
+        } catch (Error e) {
+            error(e.message);
+        }
+    });
+    Timeout.add(1500, () => {
+        loop.quit();
+        return Source.REMOVE;
+    });
+    loop.run();
+    assert(stored == "");
+    host.accept_uploads = true;
+    guest.upload.begin(away.get_child("plan.bin"), "inbox/plan.bin", null, (o, r) => {
+        try {
+            guest.upload.end(r);
+        } catch (Error e) {
+            error(e.message);
+        }
+    });
+    loop.run();
+    assert(stored == "Guest:inbox/plan.bin");
+    try {
+        FileUtils.get_data(folder.get_child("inbox").get_child("plan.bin").get_path(), out got);
+    } catch (Error e) {
+        error(e.message);
+    }
+    assert(Memory.cmp(got, big, big.length) == 0);
+}
+
+void test_file_share_paths() {
+    assert(FileShare.valid_path("a/b.txt"));
+    assert(!FileShare.valid_path("../a"));
+    assert(!FileShare.valid_path("a/../../b"));
+    assert(!FileShare.valid_path("/etc/passwd"));
+    assert(!FileShare.valid_path("a//b"));
+    assert(!FileShare.valid_path(""));
+}
+
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/collab/text-converges", test_text_converges);
@@ -240,5 +371,7 @@ int main(string[] args) {
     Test.add_func("/collab/record-routes", test_record_routes_parts);
     Test.add_func("/collab/record-snapshot", test_record_snapshot);
     Test.add_func("/collab/record-bindings", test_record_bindings);
+    Test.add_func("/collab/file-share", test_file_share_fetch_and_upload);
+    Test.add_func("/collab/file-share-paths", test_file_share_paths);
     return Test.run();
 }

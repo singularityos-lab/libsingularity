@@ -78,6 +78,8 @@ namespace Singularity.Collab {
                 case "Formula": return _("Formula");
                 case "Publication": return _("Publication");
                 case "Mail": return _("Email");
+                case "Page": return _("Web Page");
+                case "Folder": return _("Folder");
                 default: return kind;
             }
         }
@@ -290,6 +292,16 @@ namespace Singularity.Collab {
 
         public void send_raw(string session, string data) {
             post(session, data);
+        }
+
+        public void whisper(string session, string data) {
+            invoke.begin("Whisper", new Variant("(ss)", session, data), "()", (obj, res) => {
+                try {
+                    invoke.end(res);
+                } catch (Error e) {
+                    warning("collab: %s", e.message);
+                }
+            });
         }
 
         internal void post(string session, string data) {
