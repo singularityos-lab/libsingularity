@@ -125,8 +125,50 @@ async void run_checks(Singularity.Application app, DBusConnection bus, Gtk.Windo
     r = yield call(bus, "app_batch", "{\"steps\":[{\"intent\":\"app_action\",\"args\":{\"name\":\"app.hello\"}},{\"intent\":\"app_action_confirmed\",\"args\":{\"name\":\"app.delete-all\"}}]}");
     check(r == null && counters[0] == 2 && counters[1] == 1, "app_batch refuses an irreversible step before running anything");
 
+    yield agent_joins_sessions();
+
     win.destroy();
     app.quit();
+}
+
+async void wait_for(uint ms) {
+    Timeout.add(ms, wait_for.callback);
+    yield;
+}
+
+async void agent_joins_sessions() {
+    var presence = Singularity.Collab.AgentPresence.get_default();
+    check(presence.active, "an intent makes Sinty AI join the app");
+
+    string folder = DirUtils.make_tmp("live-ai-XXXXXX");
+    var mine = new Singularity.LiveSession("Mirko", "x", "/x");
+    var theirs = new Singularity.LiveSession("Anna", "x", "/x");
+    try {
+        mine.start_folder(folder, new Json.Object());
+        theirs.start_folder(folder, null);
+    } catch (Error e) {
+        check(false, "two people share a live folder: " + e.message);
+        return;
+    }
+    mine.presence(null);
+    theirs.presence(null);
+    yield wait_for(1500);
+
+    string ai = mine.my_id + "-ai";
+    var seen = theirs.peers[ai];
+    check(seen != null && seen.agent && seen.owner == mine.my_id && seen.name == "Mirko's Sinty AI" && seen.color == Singularity.Collab.AgentPresence.COLOR,
+        "the others see my Sinty AI as a collaborator with my name");
+    check(mine.peers.has_key(ai), "I see my own Sinty AI among the collaborators");
+    check(mine.peers.has_key(theirs.my_id + "-ai"), "I see their Sinty AI too");
+
+    yield wait_for(9000);
+    check(!presence.active, "Sinty AI leaves the app after a while without intents");
+    check(!theirs.peers.has_key(ai) && !mine.peers.has_key(ai), "my Sinty AI leaves the session for everyone");
+
+    mine.leave();
+    yield wait_for(1500);
+    check(!theirs.peers.has_key(mine.my_id), "I leave the session");
+    theirs.leave();
 }
 
 int main(string[] args) {

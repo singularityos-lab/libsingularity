@@ -9,6 +9,8 @@ namespace Singularity {
         public string color = "#1c71d8";
         public Json.Object? info = null;
         public int64 seen = 0;
+        public bool agent = false;
+        public string owner = "";
     }
 
     public enum LiveMode {
@@ -53,6 +55,8 @@ namespace Singularity {
         private ulong collab_joined_id = 0;
         private ulong collab_ended_id = 0;
         private int collab_sent = 0;
+        private ulong agent_joined_id = 0;
+        private ulong agent_left_id = 0;
 
         public LiveSession (string name, string scheme, string path) {
             this.name = name;
@@ -60,6 +64,35 @@ namespace Singularity {
             this.path = path.has_prefix ("/") ? path : "/" + path;
             my_id = "u" + Uuid.string_random ().substring (0, 8);
             color = PresenceColors.random ();
+            var agent = Collab.AgentPresence.get_default ();
+            agent.claim ();
+            agent_joined_id = agent.joined.connect (agent_arrived);
+            agent_left_id = agent.left.connect (agent_departed);
+        }
+
+        private string agent_id () {
+            return my_id + "-ai";
+        }
+
+        private Json.Object agent_presence_json () {
+            var agent = Collab.AgentPresence.get_default ();
+            var o = presence_json (agent_id (), agent.owned_name (name), Collab.AgentPresence.COLOR, null);
+            o.set_boolean_member ("agent", true);
+            o.set_string_member ("owner", my_id);
+            return o;
+        }
+
+        private void agent_arrived () {
+            var o = agent_presence_json ();
+            read_presence (o, true);
+            send_presence (o, agent_id ());
+        }
+
+        private void agent_departed () {
+            string id = agent_id ();
+            if (mode == LiveMode.FOLDER && folder != "") FileUtils.remove (Path.build_filename (folder, "presence-%s.json".printf (id)));
+            send_bye (id);
+            drop_peer (id);
         }
 
         public static string encode (Json.Object o) {
@@ -124,9 +157,10 @@ namespace Singularity {
             return o;
         }
 
-        private void read_presence (Json.Object o) {
+        private void read_presence (Json.Object o, bool own = false) {
             string id = o.get_string_member ("id");
             if (id == my_id) return;
+            if (!own && id == agent_id ()) return;
             bool fresh = !peers.has_key (id);
             var p = fresh ? new LivePeer () : peers[id];
             p.id = id;
@@ -134,12 +168,17 @@ namespace Singularity {
             p.color = o.has_member ("color") ? o.get_string_member ("color") : "#1c71d8";
             p.info = o.has_member ("info") && o.get_member ("info").get_node_type () == Json.NodeType.OBJECT ? o.get_object_member ("info") : null;
             p.seen = get_real_time ();
+            p.agent = o.has_member ("agent") && o.get_boolean_member ("agent");
+            p.owner = o.has_member ("owner") ? o.get_string_member ("owner") : "";
             peers[id] = p;
             if (fresh) peer_joined (p);
             peers_changed ();
         }
 
         private void drop_peer (string id) {
+            var gone = new Gee.ArrayList<string> ();
+            foreach (var e in peers.entries) if (e.value.owner == id) gone.add (e.key);
+            foreach (string g in gone) drop_peer (g);
             LivePeer? p = peers[id];
             if (p == null) return;
             peers.unset (id);
@@ -232,7 +271,14 @@ namespace Singularity {
                     w.set_object_member ("state", current_state);
                     conn.send_text (encode (w));
                     if (my_presence != null) conn.send_text (encode (my_presence));
-                    foreach (var pe in peers.values) conn.send_text (encode (presence_json (pe.id, pe.name, pe.color, pe.info)));
+                    foreach (var pe in peers.values) {
+                        var po = presence_json (pe.id, pe.name, pe.color, pe.info);
+                        if (pe.agent) {
+                            po.set_boolean_member ("agent", true);
+                            po.set_string_member ("owner", pe.owner);
+                        }
+                        conn.send_text (encode (po));
+                    }
                     return;
                 }
                 if (t != "hello" && t != "welcome") broadcast (o, cid);
@@ -487,6 +533,11 @@ namespace Singularity {
         public void presence (Json.Object? info) {
             var o = presence_json (my_id, name, color, info);
             my_presence = o;
+            send_presence (o, my_id);
+            if (Collab.AgentPresence.get_default ().active && !peers.has_key (agent_id ())) agent_arrived ();
+        }
+
+        private void send_presence (Json.Object o, string id) {
             switch (mode) {
                 case LiveMode.COLLAB:
                     if (collab_session != "") Collab.Client.get_default ().send_raw (collab_session, encode (o));
@@ -498,12 +549,39 @@ namespace Singularity {
                     if (ws != null && ws.state == Soup.WebsocketState.OPEN) ws.send_text (encode (o));
                     break;
                 case LiveMode.FOLDER:
-                    write_file ("presence-%s.json".printf (my_id), o);
+                    write_file ("presence-%s.json".printf (id), o);
+                    break;
+            }
+        }
+
+        private void send_bye (string id) {
+            var bye = new Json.Object ();
+            bye.set_string_member ("t", "bye");
+            bye.set_string_member ("id", id);
+            switch (mode) {
+                case LiveMode.COLLAB:
+                    if (collab_session != "") Collab.Client.get_default ().send_raw (collab_session, encode (bye));
+                    break;
+                case LiveMode.HOST:
+                    broadcast (bye, null);
+                    break;
+                case LiveMode.GUEST:
+                    if (ws != null && ws.state == Soup.WebsocketState.OPEN) ws.send_text (encode (bye));
+                    break;
+                default:
                     break;
             }
         }
 
         public void leave () {
+            var agent = Collab.AgentPresence.get_default ();
+            if (agent_joined_id != 0) {
+                if (peers.has_key (agent_id ())) agent_departed ();
+                agent.disconnect (agent_joined_id);
+                agent.disconnect (agent_left_id);
+                agent_joined_id = agent_left_id = 0;
+                agent.release ();
+            }
             if (mode == LiveMode.COLLAB && collab_session != "") {
                 var bye = new Json.Object ();
                 bye.set_string_member ("t", "bye");

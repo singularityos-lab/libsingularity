@@ -625,6 +625,7 @@ namespace Singularity {
                 if (i.name != name) continue;
                 var node = Json.from_string(raw);
                 var obj = node != null && node.get_node_type() == Json.NodeType.OBJECT ? node.get_object() : new Json.Object();
+                Collab.AgentPresence.get_default().touch(name, obj);
                 Json.Node? result = null;
                 if (i.handler != null) {
                     result = i.handler(obj);

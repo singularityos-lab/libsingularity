@@ -145,6 +145,11 @@ namespace Singularity.Collab {
         private ulong joined_id = 0;
         private ulong left_id = 0;
         private ulong ended_id = 0;
+        private ulong presence_id = 0;
+        private ulong agent_joined_id = 0;
+        private ulong agent_left_id = 0;
+        private string own_agent = "";
+        private Gee.HashMap<string, string> agents = new Gee.HashMap<string, string>();
 
         public Session(string kind, string title, Shared model) {
             Object(kind: kind, title: title, model: model);
@@ -169,19 +174,94 @@ namespace Singularity.Collab {
                 if (sid != id) return;
                 if (!people.contains(name)) people.add(name);
                 person_joined(name);
+                if (own_agent != "") tell_agent(true);
             });
             left_id = client.left.connect((sid, name) => {
                 if (sid != id) return;
                 people.remove(name);
                 person_left(name);
+                var gone = new Gee.ArrayList<string>();
+                foreach (var e in agents.entries) if (e.value == name) gone.add(e.key);
+                foreach (string agent in gone) agent_gone(agent);
             });
+            presence_id = model.presence.connect(read_agent);
+            var agent = AgentPresence.get_default();
+            agent.claim();
+            agent_joined_id = agent.joined.connect(() => agent_here(true));
+            agent_left_id = agent.left.connect(() => agent_here(false));
+            if (agent.active) agent_here(true);
             ended_id = client.ended.connect((sid) => {
                 if (sid != id) return;
                 finish();
             });
         }
 
+        private static string owner_name() {
+            string real = Environment.get_real_name();
+            return real != "" && real != "Unknown" ? real : Environment.get_user_name();
+        }
+
+        private void tell_agent(bool here) {
+            var state = new Json.Object();
+            var agent = new Json.Object();
+            agent.set_string_member("name", AgentPresence.get_default().owned_name(owner_name()));
+            agent.set_string_member("owner", owner_name());
+            agent.set_boolean_member("here", here);
+            state.set_object_member("agent", agent);
+            model.set_presence(state);
+        }
+
+        private void agent_here(bool here) {
+            if (here) {
+                own_agent = AgentPresence.get_default().owned_name(owner_name());
+                if (!people.contains(own_agent)) {
+                    people.add(own_agent);
+                    person_joined(own_agent);
+                }
+            } else if (own_agent != "") {
+                people.remove(own_agent);
+                person_left(own_agent);
+                own_agent = "";
+            }
+            tell_agent(here);
+        }
+
+        private void read_agent(string author, Json.Object state) {
+            if (!state.has_member("agent")) return;
+            var agent = state.get_object_member("agent");
+            if (agent == null || !agent.has_member("name")) return;
+            string name = agent.get_string_member("name");
+            if (name == own_agent) return;
+            bool here = agent.has_member("here") && agent.get_boolean_member("here");
+            if (!here) {
+                agent_gone(name);
+                return;
+            }
+            if (agents.has_key(name)) return;
+            agents[name] = agent.has_member("owner") ? agent.get_string_member("owner") : "";
+            people.add(name);
+            person_joined(name);
+        }
+
+        private void agent_gone(string name) {
+            if (!agents.has_key(name)) return;
+            agents.unset(name);
+            people.remove(name);
+            person_left(name);
+        }
+
         private void finish() {
+            var agent = AgentPresence.get_default();
+            if (agent_joined_id != 0) {
+                if (own_agent != "") agent_here(false);
+                agent.disconnect(agent_joined_id);
+                agent.disconnect(agent_left_id);
+                agent_joined_id = agent_left_id = 0;
+                agent.release();
+            }
+            if (presence_id != 0) model.disconnect(presence_id);
+            presence_id = 0;
+            agents.clear();
             var client = Client.get_default();
             if (joined_id != 0) client.disconnect(joined_id);
             if (left_id != 0) client.disconnect(left_id);
