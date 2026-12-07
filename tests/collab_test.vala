@@ -423,6 +423,48 @@ void test_shared_folder_listing() {
     assert(photos.size == 2);
 }
 
+void test_file_share_single() {
+    FileShare host, guest;
+    link_shares(out host, out guest);
+    var folder = scratch_dir("single");
+    try {
+        FileUtils.set_contents(folder.get_child("book.pdf").get_path(), "%PDF-1.7 tiny");
+        FileUtils.set_contents(folder.get_child("private.txt").get_path(), "secret");
+    } catch (Error e) {
+        error(e.message);
+    }
+    host.serve_file(folder.get_child("book.pdf"), "Shared Book.pdf");
+    var away = scratch_dir("single-guest");
+    var loop = new MainLoop();
+    string result = "";
+    guest.fetch.begin("Shared Book.pdf", away.get_child("a.pdf"), null, (o, r) => {
+        try {
+            guest.fetch.end(r);
+            result += "ok";
+        } catch (Error e) {
+            result += "fail";
+        }
+        guest.fetch.begin("private.txt", away.get_child("b.txt"), null, (o2, r2) => {
+            try {
+                guest.fetch.end(r2);
+                result += "+leak";
+            } catch (Error e) {
+                result += "+refused";
+            }
+            loop.quit();
+        });
+    });
+    loop.run();
+    assert(result == "ok+refused");
+    string text;
+    try {
+        FileUtils.get_contents(away.get_child("a.pdf").get_path(), out text);
+    } catch (Error e) {
+        error(e.message);
+    }
+    assert(text == "%PDF-1.7 tiny");
+}
+
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/collab/text-converges", test_text_converges);
@@ -438,6 +480,7 @@ int main(string[] args) {
     Test.add_func("/collab/record-bindings", test_record_bindings);
     Test.add_func("/collab/file-share", test_file_share_fetch_and_upload);
     Test.add_func("/collab/file-share-paths", test_file_share_paths);
+    Test.add_func("/collab/file-share-single", test_file_share_single);
     Test.add_func("/collab/shared-folder-listing", test_shared_folder_listing);
     return Test.run();
 }

@@ -44,8 +44,18 @@ namespace Singularity.Collab {
             this.whisper = (owned) whisper;
         }
 
+        private File? single = null;
+        private string single_name = "";
+
         public void serve(File folder) {
             root = folder;
+            single = null;
+        }
+
+        public void serve_file(File file, string name) {
+            root = file.get_parent();
+            single = file;
+            single_name = name;
         }
 
         public static bool valid_path(string path) {
@@ -58,6 +68,7 @@ namespace Singularity.Collab {
 
         public File? resolve(string path) {
             if (root == null || !valid_path(path)) return null;
+            if (single != null) return path == single_name ? single : null;
             var file = root;
             foreach (string part in path.split("/")) {
                 file = file.get_child(part);
@@ -143,7 +154,7 @@ namespace Singularity.Collab {
             if (id == "") return;
             switch (o.get_string_member("fs")) {
                 case "get":
-                    if (root != null) serve_file.begin(id, o.get_string_member_with_default("path", ""));
+                    if (root != null) send_file.begin(id, o.get_string_member_with_default("path", ""));
                     break;
                 case "chunk":
                     receive_chunk(id, o);
@@ -159,7 +170,7 @@ namespace Singularity.Collab {
             }
         }
 
-        private async void serve_file(string id, string path) {
+        private async void send_file(string id, string path) {
             var file = resolve(path);
             try {
                 if (file == null) throw new FileShareError.REFUSED("not shared");
@@ -179,7 +190,7 @@ namespace Singularity.Collab {
                     m.set_string_member("d", Base64.encode(bytes.get_data()));
                     send(m);
                     if (last) break;
-                    Idle.add(serve_file.callback);
+                    Idle.add(send_file.callback);
                     yield;
                 }
                 yield input.close_async();
@@ -236,7 +247,7 @@ namespace Singularity.Collab {
         }
 
         private void receive_upload(string id, string author, Json.Object o) {
-            if (root == null || !accept_uploads) return;
+            if (root == null || single != null || !accept_uploads) return;
             var up = uploads[id];
             try {
                 int index = (int) o.get_int_member_with_default("i", -1);

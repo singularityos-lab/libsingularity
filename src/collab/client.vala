@@ -82,6 +82,7 @@ namespace Singularity.Collab {
                 case "Mail": return _("Email");
                 case "Page": return _("Web Page");
                 case "Folder": return _("Folder");
+                case "Pdf": return _("PDF");
                 default: return kind;
             }
         }
