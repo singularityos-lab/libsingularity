@@ -1,0 +1,1770 @@
+package singularity
+
+import reals
+import sit.glib
+import sit.gtk
+
+extern c fn addTickCallback(
+    widget *void,
+    callback extern c fn(*void, *void, *void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 as gtk_widget_add_tick_callback
+
+extern c fn removeTickCallback(
+    widget *void,
+    id u32
+) void as gtk_widget_remove_tick_callback
+
+extern c fn frameTime(clock *void) i64 as gdk_frame_clock_get_frame_time
+
+extern c fn widgetFrameClock(widget *void) *void as gtk_widget_get_frame_clock
+
+extern c fn objectRef(instance *void) *void as g_object_ref
+
+extern c fn idleAddNative(
+    priority i32,
+    callback extern c fn(*void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 as g_idle_add_full
+
+extern c fn timeoutAddNative(
+    priority i32,
+    interval u32,
+    callback extern c fn(*void) i32,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 as g_timeout_add_full
+
+extern c fn sourceRemoveNative(id u32) i32 as g_source_remove
+
+extern c fn monotonicTime() i64 as g_get_monotonic_time
+
+extern c fn connectSignal(
+    instance *void,
+    name *const u8,
+    callback *void,
+    data *void,
+    destroy *void,
+    flags u32
+) u64 as g_signal_connect_data
+
+extern c fn disconnectSignal(
+    instance *void,
+    id u64
+) void as g_signal_handler_disconnect
+
+// Tells where an animation is in its life.
+enum AnimationState {
+    // Has not started yet.
+    Idle
+    // Is suspended; Play resumes it.
+    Paused
+    // Is running.
+    Playing
+    // Has reached its final value.
+    Finished
+}
+
+// Tells how an animation behaves while Reduced Motion is on.
+enum ReducedMode {
+    // Skips straight to the final value.
+    Jump
+    // Plays a short linear change instead.
+    Shorten
+    // Ignores Reduced Motion; only for motion the user drives directly.
+    Full
+}
+
+// Names the easing of a timed animation.
+enum Easing {
+    // Moves at a constant speed.
+    Linear
+    // Starts slowly, quadratic.
+    EaseInQuad
+    // Ends slowly, quadratic.
+    EaseOutQuad
+    // Starts and ends slowly, quadratic.
+    EaseInOutQuad
+    // Starts slowly, cubic.
+    EaseInCubic
+    // Ends slowly, cubic.
+    EaseOutCubic
+    // Starts and ends slowly, cubic.
+    EaseInOutCubic
+    // Follows the bezier set with SetBezier.
+    CubicBezier
+}
+
+fn easingCode(easing Easing) usize {
+    match easing {
+        Linear: 0
+        EaseInQuad: 1
+        EaseOutQuad: 2
+        EaseInOutQuad: 3
+        EaseInCubic: 4
+        EaseOutCubic: 5
+        EaseInOutCubic: 6
+        CubicBezier: 7
+    }
+}
+
+fn kindTimed() usize {
+    0
+}
+
+fn kindSpring() usize {
+    1
+}
+
+fn kindKeyframes() usize {
+    2
+}
+
+fn kindCustom() usize {
+    3
+}
+
+fn stateIdle() usize {
+    0
+}
+
+fn statePaused() usize {
+    1
+}
+
+fn statePlaying() usize {
+    2
+}
+
+fn stateFinished() usize {
+    3
+}
+
+fn modeJump() usize {
+    0
+}
+
+fn modeShorten() usize {
+    1
+}
+
+fn modeFull() usize {
+    2
+}
+
+fn slotRefs() usize {
+    0
+}
+
+fn slotKind() usize {
+    1
+}
+
+fn slotState() usize {
+    2
+}
+
+fn slotMode() usize {
+    3
+}
+
+fn slotReduced() usize {
+    4
+}
+
+fn slotImmediate() usize {
+    5
+}
+
+fn slotLinear() usize {
+    6
+}
+
+fn slotTracking() usize {
+    7
+}
+
+fn slotClamp() usize {
+    8
+}
+
+fn slotEasing() usize {
+    9
+}
+
+fn slotDelay() usize {
+    10
+}
+
+fn slotDuration() usize {
+    11
+}
+
+fn slotEffective() usize {
+    12
+}
+
+fn slotTick() usize {
+    13
+}
+
+fn slotUnrealize() usize {
+    14
+}
+
+fn slotLastTime() usize {
+    15
+}
+
+fn slotRaw() usize {
+    16
+}
+
+fn slotValue() usize {
+    17
+}
+
+fn slotFrom() usize {
+    18
+}
+
+fn slotTo() usize {
+    19
+}
+
+fn slotVelocity() usize {
+    20
+}
+
+fn slotBezier() usize {
+    21
+}
+
+fn slotStartValue() usize {
+    25
+}
+
+fn slotStartVelocity() usize {
+    26
+}
+
+fn slotInitialVelocity() usize {
+    27
+}
+
+fn slotDamping() usize {
+    28
+}
+
+fn slotStiffness() usize {
+    29
+}
+
+fn slotMass() usize {
+    30
+}
+
+fn slotEpsilon() usize {
+    31
+}
+
+fn slotWidget() usize {
+    32
+}
+
+fn slotSink() usize {
+    33
+}
+
+fn slotDone() usize {
+    37
+}
+
+fn slotTicked() usize {
+    41
+}
+
+fn slotUpdate() usize {
+    45
+}
+
+fn slotFrames() usize {
+    49
+}
+
+fn slotFrameCount() usize {
+    50
+}
+
+fn slotParent() usize {
+    52
+}
+
+fn slotNext() usize {
+    53
+}
+
+fn slotPrevious() usize {
+    54
+}
+
+fn slotRegistered() usize {
+    55
+}
+
+fn slotTimes() usize {
+    64
+}
+
+fn slotSamples() usize {
+    80
+}
+
+fn slotSampleCount() usize {
+    96
+}
+
+fn coreSlots() usize {
+    100
+}
+
+fn maxFrames() usize {
+    64
+}
+
+fn numberAt(core *f64, slot usize) f64 {
+    // SAFETY: every core has coreSlots() eight-byte slots.
+    unsafe {
+        return *(core + slot)
+    }
+}
+
+fn setNumber(core *f64, slot usize, value f64) void {
+    // SAFETY: every core has coreSlots() eight-byte slots.
+    unsafe {
+        *(core + slot) = value
+    }
+}
+
+fn wordAt(core *f64, slot usize) usize {
+    // SAFETY: every core has coreSlots() eight-byte slots, readable as words.
+    unsafe {
+        return *(pointerCast<*usize>(core) + slot)
+    }
+}
+
+fn setWord(core *f64, slot usize, value usize) void {
+    // SAFETY: every core has coreSlots() eight-byte slots, writable as words.
+    unsafe {
+        *(pointerCast<*usize>(core) + slot) = value
+    }
+}
+
+fn pointerAt(core *f64, slot usize) *void {
+    // SAFETY: the slot holds an address stored by this file or zero.
+    unsafe {
+        return pointerFromAddress<*void>(wordAt(core, slot))
+    }
+}
+
+fn flagAt(core *f64, slot usize) bool {
+    wordAt(core, slot) != 0
+}
+
+fn setFlag(core *f64, slot usize, value bool) void {
+    if value {
+        setWord(core, slot, 1)
+        return
+    }
+    setWord(core, slot, 0)
+}
+
+fn newCore(kind usize) *f64 {
+    const size = coreSlots() * 8
+    // SAFETY: g_malloc0 returns zeroed storage that the core owns.
+    unsafe {
+        const core = pointerCast<*f64>(nativeAllocate(size))
+        setWord(core, slotRefs(), 1)
+        setWord(core, slotKind(), kind)
+        setNumber(core, slotLastTime(), -1.0)
+        setNumber(core, slotTo(), 1.0)
+        setWord(core, slotDuration(), 250)
+        setWord(core, slotEasing(), 5)
+        setNumber(core, slotBezier(), 0.2)
+        setNumber(core, slotBezier() + 2, 0.0)
+        setNumber(core, slotBezier() + 3, 1.0)
+        setNumber(core, slotDamping(), 30.0)
+        setNumber(core, slotStiffness(), 400.0)
+        setNumber(core, slotMass(), 1.0)
+        setNumber(core, slotEpsilon(), RestEpsilon())
+        return core
+    }
+}
+
+fn releaseSlot(core *f64, slot usize) void {
+    if !flagAt(core, slot + 3) return
+    setFlag(core, slot + 3, false)
+    // SAFETY: the triple came from IntoNative; destroy runs once.
+    unsafe {
+        const destroy = pointerFromAddress<extern c fn(*void) void>(
+            wordAt(core, slot + 2)
+        )
+        destroy(pointerAt(core, slot + 1))
+    }
+}
+
+fn storeSlot(
+    core *f64,
+    slot usize,
+    function usize,
+    data *void,
+    destroy usize
+) void {
+    releaseSlot(core, slot)
+    setWord(core, slot, function)
+    setWord(core, slot + 1, pointerAddress(data))
+    setWord(core, slot + 2, destroy)
+    setFlag(core, slot + 3, true)
+}
+
+fn retainCore(core *f64) void {
+    setWord(core, slotRefs(), wordAt(core, slotRefs()) + 1)
+}
+
+fn releaseCore(core *f64) void {
+    const refs = wordAt(core, slotRefs())
+    if refs > 1 {
+        setWord(core, slotRefs(), refs - 1)
+        return
+    }
+    setWord(core, slotRefs(), 0)
+    releaseSlot(core, slotSink())
+    releaseSlot(core, slotDone())
+    releaseSlot(core, slotTicked())
+    releaseSlot(core, slotUpdate())
+    // SAFETY: the unreferenced core is released once.
+    unsafe {
+        const frames = pointerAt(core, slotFrames())
+        if !isNull(frames) {
+            freeMemory(frames)
+        }
+        const widget = pointerAt(core, slotWidget())
+        if !isNull(widget) {
+            invocationUnref(widget)
+        }
+        freeMemory(pointerCast<*void>(core))
+    }
+}
+
+fn callSink(core *f64) void {
+    if !flagAt(core, slotSink() + 3) return
+    // SAFETY: the sink triple is alive while flagged.
+    unsafe {
+        const sink = pointerFromAddress<extern c fn(f64, *void) void>(
+            wordAt(core, slotSink())
+        )
+        sink(currentValue(core), pointerAt(core, slotSink() + 1))
+    }
+}
+
+fn callPlain(core *f64, slot usize) void {
+    if !flagAt(core, slot + 3) return
+    // SAFETY: the callback triple is alive while flagged.
+    unsafe {
+        const handler = pointerFromAddress<extern c fn(*void) void>(
+            wordAt(core, slot)
+        )
+        handler(pointerAt(core, slot + 1))
+    }
+}
+
+fn currentValue(core *f64) f64 {
+    numberAt(core, slotValue())
+}
+
+fn easeWith(core *f64, raw f64) f64 {
+    const t = reals.Clamped(raw, 0.0, 1.0)
+    if flagAt(core, slotLinear()) return t
+    const code = wordAt(core, slotEasing())
+    if code == 7 {
+        return BezierSolve(
+            numberAt(core, slotBezier()),
+            numberAt(core, slotBezier() + 1),
+            numberAt(core, slotBezier() + 2),
+            numberAt(core, slotBezier() + 3),
+            t
+        )
+    }
+    if code >= 4 return cubicEase(code, t)
+    quadraticEase(code, t)
+}
+
+fn quadraticEase(code usize, t f64) f64 {
+    if code == 1 return t * t
+    if code == 2 return t * (2.0 - t)
+    if code != 3 return t
+    if t < 0.5 return 2.0 * t * t
+    - 1.0 + (4.0 - 2.0 * t) * t
+}
+
+fn cubicEase(code usize, t f64) f64 {
+    if code == 4 return t * t * t
+    if code == 5 {
+        const shifted = t - 1.0
+        return shifted * shifted * shifted + 1.0
+    }
+    if t < 0.5 return 4.0 * t * t * t
+    (t - 1.0) * (2.0 * t - 2.0) * (2.0 * t - 2.0) + 1.0
+}
+
+fn easeSlope(core *f64, t f64) f64 {
+    if !flagAt(core, slotLinear()) && wordAt(core, slotEasing()) == 7 {
+        return BezierDerivative(
+            numberAt(core, slotBezier()),
+            numberAt(core, slotBezier() + 1),
+            numberAt(core, slotBezier() + 2),
+            numberAt(core, slotBezier() + 3),
+            t
+        )
+    }
+    const low = reals.Larger(0.0, t - 0.001)
+    const high = reals.Smaller(1.0, t + 0.001)
+    if high > low return (
+        easeWith(core, high) - easeWith(core, low)
+    ) / (high - low)
+    0.0
+}
+
+fn frameValueAt(core *f64, raw f64) f64 {
+    const count = wordAt(core, slotFrameCount())
+    if count == 0 return currentValue(core)
+    const t = reals.Clamped(raw, 0.0, 1.0)
+    const frames = asCore(pointerAt(core, slotFrames()))
+    if t <= numberAt(frames, 0) return numberAt(frames, 1)
+    var index usize = 1
+    while index < count {
+        if t <= numberAt(frames, index * 3) {
+            return segmentValue(frames, index, t)
+        }
+        index = index + 1
+    }
+    numberAt(frames, (count - 1) * 3 + 1)
+}
+
+fn segmentValue(frames *f64, index usize, t f64) f64 {
+    const offset = numberAt(frames, index * 3)
+    const previous = numberAt(frames, (index - 1) * 3)
+    const span = offset - previous
+    var local = 1.0
+    if span > 0.0 {
+        local = (t - previous) / span
+    }
+    const from = numberAt(frames, (index - 1) * 3 + 1)
+    const to = numberAt(frames, index * 3 + 1)
+    const curve = curveFromCode(numberAt(frames, index * 3 + 2))
+    from + (to - from) * CurveEase(curve, local)
+}
+
+fn beginCore(core *f64) void {
+    const kind = wordAt(core, slotKind())
+    if kind == kindTimed() {
+        setNumber(core, slotValue(), numberAt(core, slotFrom()))
+        setNumber(core, slotVelocity(), 0.0)
+        var effective = wordAt(core, slotDuration())
+        setFlag(core, slotLinear(), false)
+        if flagAt(
+            core,
+            slotReduced()
+        ) && wordAt(core, slotMode()) == modeShorten() {
+            const short = u32ToWord(DurationMs(.Small))
+            if short < effective {
+                effective = short
+            }
+            setFlag(core, slotLinear(), true)
+        }
+        setWord(core, slotEffective(), effective)
+        return
+    }
+    if kind == kindSpring() {
+        setFlag(core, slotTracking(), false)
+        setNumber(core, slotStartValue(), numberAt(core, slotFrom()))
+        setNumber(
+            core,
+            slotStartVelocity(),
+            numberAt(core, slotInitialVelocity())
+        )
+        setNumber(core, slotValue(), numberAt(core, slotFrom()))
+        setNumber(core, slotVelocity(), numberAt(core, slotInitialVelocity()))
+        return
+    }
+    if kind == kindKeyframes() {
+        setNumber(core, slotValue(), frameValueAt(core, 0.0))
+    }
+}
+
+fn finishCore(core *f64) void {
+    const kind = wordAt(core, slotKind())
+    if kind == kindKeyframes() {
+        setNumber(core, slotValue(), frameValueAt(core, 1.0))
+        return
+    }
+    if kind == kindCustom() return
+    setNumber(core, slotValue(), numberAt(core, slotTo()))
+    setNumber(core, slotVelocity(), 0.0)
+}
+
+fn wordToFloat(value usize) f64 {
+    reals.OfUnsigned(u64.From(value))
+}
+
+fn u32ToWord(value u32) usize {
+    usize.From(value)
+}
+
+fn updateCore(core *f64, elapsed f64) bool {
+    const kind = wordAt(core, slotKind())
+    if kind == kindTimed() return updateTimed(core, elapsed)
+    if kind == kindSpring() return updateSpring(core, elapsed)
+    if kind == kindKeyframes() return updateFrames(core, elapsed)
+    if !flagAt(core, slotUpdate() + 3) return false
+    // SAFETY: the update triple is alive while flagged.
+    unsafe {
+        const update = pointerFromAddress<extern c fn(f64, *void) i32>(
+            wordAt(core, slotUpdate())
+        )
+        return update(elapsed, pointerAt(core, slotUpdate() + 1)) != 0
+    }
+}
+
+fn progressOf(elapsed f64, duration f64) f64 {
+    if duration > 0.0 return elapsed / duration
+    1.0
+}
+
+fn updateTimed(core *f64, elapsed f64) bool {
+    const duration = wordToFloat(wordAt(core, slotEffective()))
+    const t = progressOf(elapsed, duration)
+    if t >= 1.0 {
+        finishCore(core)
+        return false
+    }
+    const from = numberAt(core, slotFrom())
+    const to = numberAt(core, slotTo())
+    setNumber(core, slotValue(), from + (to - from) * easeWith(core, t))
+    setNumber(
+        core,
+        slotVelocity(),
+        (to - from) * easeSlope(core, t) * 1000.0 / duration
+    )
+    true
+}
+
+fn updateFrames(core *f64, elapsed f64) bool {
+    const t = progressOf(elapsed, wordToFloat(wordAt(core, slotDuration())))
+    if t >= 1.0 {
+        finishCore(core)
+        return false
+    }
+    setNumber(core, slotValue(), frameValueAt(core, t))
+    true
+}
+
+fn updateSpring(core *f64, elapsed f64) bool {
+    const to = numberAt(core, slotTo())
+    const start = numberAt(core, slotStartValue())
+    if flagAt(core, slotReduced()) {
+        const duration = FloatOfUnsigned(DurationMs(.Small))
+        const t = elapsed / duration
+        if t >= 1.0 {
+            finishCore(core)
+            return false
+        }
+        setNumber(core, slotValue(), start + (to - start) * t)
+        setNumber(core, slotVelocity(), (to - start) * 1000.0 / duration)
+        return true
+    }
+    const state = SpringEvaluate(
+        numberAt(core, slotDamping()),
+        numberAt(core, slotStiffness()),
+        numberAt(core, slotMass()),
+        start - to,
+        numberAt(core, slotStartVelocity()),
+        elapsed / 1000.0
+    )
+    if flagAt(core, slotClamp()) && crossed(start - to, state.Position) {
+        finishCore(core)
+        return false
+    }
+    if SpringAtRest(
+        state.Position,
+        state.Speed,
+        numberAt(core, slotEpsilon())
+    ) {
+        finishCore(core)
+        return false
+    }
+    setNumber(core, slotValue(), to + state.Position)
+    setNumber(core, slotVelocity(), state.Speed)
+    true
+}
+
+fn crossed(initial f64, position f64) bool {
+    if initial == 0.0 return false
+    (initial > 0.0 && position < 0.0) || (initial < 0.0 && position > 0.0)
+}
+
+fn playCore(core *f64) void {
+    const state = wordAt(core, slotState())
+    if state == statePlaying() return
+    if state != statePaused() {
+        setNumber(core, slotRaw(), 0.0)
+        const full = wordAt(core, slotMode()) == modeFull()
+        setFlag(core, slotReduced(), MotionReduced() && !full)
+        setFlag(core, slotImmediate(), !AnimationsEnabled() && !full)
+        beginCore(core)
+    }
+    setWord(core, slotState(), statePlaying())
+    setNumber(core, slotLastTime(), nowFor(pointerAt(core, slotWidget())))
+    registerCore(core)
+    attachCore(core)
+    if flagAt(core, slotImmediate()) {
+        finishCore(core)
+        callSink(core)
+    }
+}
+
+fn pauseCore(core *f64) void {
+    if wordAt(core, slotState()) != statePlaying() return
+    setWord(core, slotState(), statePaused())
+    detachCore(core)
+    unregisterCore(core)
+}
+
+fn resetCore(core *f64) void {
+    setWord(core, slotState(), stateIdle())
+    setNumber(core, slotRaw(), 0.0)
+    detachCore(core)
+    releaseSlot(core, slotSink())
+    const parent = pointerAt(core, slotParent())
+    if !isNull(parent) {
+        abandonGroup(asCore(parent))
+    }
+    unregisterCore(core)
+}
+
+fn skipCore(core *f64) void {
+    if wordAt(core, slotState()) == stateFinished() return
+    finishCore(core)
+    stopCore(core)
+}
+
+fn stopCore(core *f64) void {
+    retainCore(core)
+    setWord(core, slotState(), stateFinished())
+    detachCore(core)
+    callSink(core)
+    releaseSlot(core, slotSink())
+    callPlain(core, slotDone())
+    const parent = pointerAt(core, slotParent())
+    if !isNull(parent) {
+        childDone(asCore(parent), core)
+    }
+    unregisterCore(core)
+    releaseCore(core)
+}
+
+fn stepCore(core *f64, now f64) void {
+    if wordAt(core, slotState()) != statePlaying() return
+    const last = numberAt(core, slotLastTime())
+    if last >= 0.0 && now > last {
+        const scale = reals.Clamped(MotionDurationScale(), 0.01, 100.0)
+        setNumber(
+            core,
+            slotRaw(),
+            numberAt(core, slotRaw()) + (now - last) / 1000.0 / scale
+        )
+    }
+    if now >= 0.0 {
+        setNumber(core, slotLastTime(), now)
+    }
+    const jump = flagAt(
+        core,
+        slotReduced()
+    ) && wordAt(core, slotMode()) == modeJump()
+    if flagAt(core, slotImmediate()) || jump {
+        finishCore(core)
+        callPlain(core, slotTicked())
+        stopCore(core)
+        return
+    }
+    const delay = wordToFloat(wordAt(core, slotDelay()))
+    const raw = numberAt(core, slotRaw())
+    if raw < delay return
+    retainCore(core)
+    const running = updateCore(core, raw - delay)
+    callSink(core)
+    callPlain(core, slotTicked())
+    if !running && wordAt(core, slotState()) == statePlaying() {
+        stopCore(core)
+    }
+    releaseCore(core)
+}
+
+extern c fn animationTick(
+    widget *void,
+    clock *void,
+    data *void
+) i32 as singularity_animation_tick {
+    discard widget
+    const core = asCore(data)
+    if wordAt(core, slotState()) != statePlaying() {
+        setWord(core, slotTick(), 0)
+        return 0
+    }
+    // SAFETY: GTK passes the live frame clock of the widget.
+    unsafe {
+        stepCore(core, FloatOf(frameTime(clock)))
+    }
+    if wordAt(core, slotState()) != statePlaying() {
+        setWord(core, slotTick(), 0)
+        return 0
+    }
+    1
+}
+
+extern c fn animationTickRemoved(
+    data *void
+) void as singularity_animation_tick_removed {
+    releaseCore(asCore(data))
+}
+
+extern c fn animationUnrealized(
+    widget *void,
+    data *void
+) void as singularity_animation_unrealized {
+    discard widget
+    const core = asCore(data)
+    if wordAt(core, slotState()) != statePlaying() return
+    retainCore(core)
+    // SAFETY: the idle source owns the reference taken above.
+    unsafe {
+        discard idleAddNative(
+            200,
+            animationSkipIdlePointer(),
+            data,
+            animationTickRemovedPointer()
+        )
+    }
+}
+
+extern c fn animationSkipIdle(
+    data *void
+) i32 as singularity_animation_skip_idle {
+    const core = asCore(data)
+    if wordAt(core, slotState()) == statePlaying() {
+        skipCore(core)
+    }
+    0
+}
+
+extern c fn animationUnrealizeRemoved(
+    data *void,
+    closure *void
+) void as singularity_animation_unrealize_removed {
+    discard closure
+    releaseCore(asCore(data))
+}
+
+fn animationTickPointer() extern c fn(*void, *void, *void) i32 {
+    animationTick
+}
+
+fn animationTickRemovedPointer() extern c fn(*void) void {
+    animationTickRemoved
+}
+
+fn animationSkipIdlePointer() extern c fn(*void) i32 {
+    animationSkipIdle
+}
+
+fn animationUnrealizedPointer() extern c fn(*void, *void) void {
+    animationUnrealized
+}
+
+fn animationUnrealizeRemovedPointer() extern c fn(*void, *void) void {
+    animationUnrealizeRemoved
+}
+
+fn attachCore(core *f64) void {
+    const widget = pointerAt(core, slotWidget())
+    if isNull(widget) || MotionManualClock() return
+    if wordAt(core, slotTick()) == 0 {
+        retainCore(core)
+        // SAFETY: the tick callback owns the reference taken above.
+        unsafe {
+            const id = addTickCallback(
+                widget,
+                animationTickPointer(),
+                pointerCast<*void>(core),
+                animationTickRemovedPointer()
+            )
+            setWord(core, slotTick(), u32ToWord(id))
+        }
+    }
+    if wordAt(core, slotUnrealize()) == 0 {
+        retainCore(core)
+        // SAFETY: the handler owns the reference taken above.
+        unsafe {
+            const id = connectSignal(
+                widget,
+                cString("unrealize"),
+                pointerFromAddress<*void>(
+                    pointerAddress(animationUnrealizedPointer())
+                ),
+                pointerCast<*void>(core),
+                pointerFromAddress<*void>(
+                    pointerAddress(animationUnrealizeRemovedPointer())
+                ),
+                0
+            )
+            setWord(core, slotUnrealize(), usize.From(id))
+        }
+    }
+}
+
+fn detachCore(core *f64) void {
+    const widget = pointerAt(core, slotWidget())
+    if isNull(widget) return
+    const tick = wordAt(core, slotTick())
+    const handler = wordAt(core, slotUnrealize())
+    setWord(core, slotTick(), 0)
+    setWord(core, slotUnrealize(), 0)
+    // SAFETY: both ids belong to the live widget the core references.
+    unsafe {
+        if tick != 0 {
+            const id = u32.From(tick) else {
+                return
+            }
+            removeTickCallback(widget, id)
+        }
+        if handler != 0 {
+            disconnectSignal(widget, u64.From(handler))
+        }
+    }
+}
+
+fn nowFor(widget *void) f64 {
+    if MotionManualClock() return MotionManualTime()
+    if isNull(widget) return -1.0
+    // SAFETY: the widget is referenced by the core that asks.
+    unsafe {
+        const clock = widgetFrameClock(widget)
+        if isNull(clock) return -1.0
+        return FloatOf(frameTime(clock))
+    }
+}
+
+// Owns a reference to an animation driven by a widget's frame clock or by
+// the manual clock of Motion.
+//
+// Progress comes from elapsed time, never from a frame count, so an
+// animation lasts the same at any refresh rate. Elapsed time follows the
+// duration scale and the manual clock of Motion. A playing animation keeps
+// itself alive until it finishes.
+struct Animation {
+    core *f64
+
+    // Returns another owner of the same animation.
+    fn Share(self) Animation {
+        retainCore(self.core)
+        Animation { core = self.core }
+    }
+
+    // Drives the animation with the frame clock of a widget; without one
+    // it advances only with the manual clock or a fallback timer.
+    fn Drive(self, widget gtk.IsWidget) void {
+        const old = pointerAt(self.core, slotWidget())
+        detachCore(self.core)
+        // SAFETY: the core owns the new reference and drops the old.
+        unsafe {
+            setWord(
+                self.core,
+                slotWidget(),
+                pointerAddress(objectRef(widget.Pointer()))
+            )
+            if !isNull(old) {
+                invocationUnref(old)
+            }
+        }
+        if wordAt(self.core, slotState()) == statePlaying() {
+            attachCore(self.core)
+            updateFallback()
+        }
+    }
+
+    // Starts or resumes playback; it does nothing while playing.
+    fn Play(self) void {
+        playCore(self.core)
+    }
+
+    // Pauses at the current frame; Play resumes.
+    fn Pause(self) void {
+        pauseCore(self.core)
+    }
+
+    // Stops without reaching the end, forgetting the value receiver.
+    fn Reset(self) void {
+        resetCore(self.core)
+    }
+
+    // Jumps to the final value and finishes.
+    fn Skip(self) void {
+        skipCore(self.core)
+    }
+
+    // Returns the playback state.
+    fn State(self) AnimationState {
+        const state = wordAt(self.core, slotState())
+        if state == statePaused() return .Paused
+        if state == statePlaying() return .Playing
+        if state == stateFinished() return .Finished
+        .Idle
+    }
+
+    // Tells whether the animation is playing.
+    fn IsPlaying(self) bool {
+        wordAt(self.core, slotState()) == statePlaying()
+    }
+
+    // Returns the current value.
+    fn Value(self) f64 {
+        currentValue(self.core)
+    }
+
+    // Returns the current velocity in units per second.
+    fn Velocity(self) f64 {
+        numberAt(self.core, slotVelocity())
+    }
+
+    // Returns the milliseconds elapsed since the end of the delay.
+    fn Elapsed(self) f64 {
+        reals.Larger(
+            0.0,
+            numberAt(
+                self.core,
+                slotRaw()
+            ) - wordToFloat(wordAt(self.core, slotDelay()))
+        )
+    }
+
+    // Sets the delay in milliseconds before the first moving frame.
+    fn SetDelay(self, milliseconds u32) void {
+        setWord(self.core, slotDelay(), u32ToWord(milliseconds))
+    }
+
+    // Returns the delay in milliseconds.
+    fn Delay(self) u32 {
+        const delay = u32.From(wordAt(self.core, slotDelay())) else {
+            return 0
+        }
+        delay
+    }
+
+    // Sets what the animation does while Reduced Motion is on.
+    fn SetReducedMode(self, mode ReducedMode) void {
+        match mode {
+            Jump: setWord(self.core, slotMode(), modeJump())
+            Shorten: setWord(self.core, slotMode(), modeShorten())
+            Full: setWord(self.core, slotMode(), modeFull())
+        }
+    }
+
+    // Sends the value to a receiver on every frame and once more at the
+    // end. The receiver is dropped when the animation finishes or resets.
+    fn OnValue(self, $sink fn(f64) void) void {
+        const callback = cCallback<
+        extern c fn(f64, *void) void
+        >(fn(value f64) void capture($sink) {
+            sink(value)
+        })
+        const native = $callback.IntoNative()
+        storeSlot(
+            self.core,
+            slotSink(),
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Runs a handler each time the animation reaches its final value.
+    fn OnDone(self, $handler fn() void) void {
+        const callback = cCallback<extern c fn(*void) void>(
+            fn() void capture($handler)
+            {
+                handler()
+            })
+        const native = $callback.IntoNative()
+        storeSlot(
+            self.core,
+            slotDone(),
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Runs a handler on every frame while playing.
+    fn OnTick(self, $handler fn() void) void {
+        const callback = cCallback<extern c fn(*void) void>(
+            fn() void capture($handler)
+            {
+                handler()
+            })
+        const native = $callback.IntoNative()
+        storeSlot(
+            self.core,
+            slotTicked(),
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+    }
+
+    // Sets the start value.
+    fn SetFrom(self, value f64) void {
+        setNumber(self.core, slotFrom(), value)
+    }
+
+    // Returns the start value.
+    fn From(self) f64 {
+        numberAt(self.core, slotFrom())
+    }
+
+    // Sets the final value.
+    fn SetTo(self, value f64) void {
+        setNumber(self.core, slotTo(), value)
+    }
+
+    // Returns the final value.
+    fn To(self) f64 {
+        numberAt(self.core, slotTo())
+    }
+
+    // Sets the duration in milliseconds of a timed or keyframe animation.
+    fn SetDuration(self, milliseconds u32) void {
+        setWord(self.core, slotDuration(), u32ToWord(milliseconds))
+    }
+
+    // Returns the duration in milliseconds.
+    fn Duration(self) u32 {
+        const duration = u32.From(wordAt(self.core, slotDuration())) else {
+            return 0
+        }
+        duration
+    }
+
+    // Sets the easing of a timed animation.
+    fn SetEasing(self, easing Easing) void {
+        setWord(self.core, slotEasing(), easingCode(easing))
+    }
+
+    // Follows one of the Motion curves.
+    fn SetCurve(self, curve Curve) void {
+        match curve {
+            Linear: {
+                setWord(self.core, slotEasing(), 0)
+            }
+            _: {
+                const points = CurvePoints(curve)
+                self.SetBezier(points.X1, points.Y1, points.X2, points.Y2)
+            }
+        }
+    }
+
+    // Follows a CSS-style cubic bezier.
+    fn SetBezier(self, x1 f64, y1 f64, x2 f64, y2 f64) void {
+        setNumber(self.core, slotBezier(), reals.Clamped(x1, 0.0, 1.0))
+        setNumber(self.core, slotBezier() + 1, y1)
+        setNumber(self.core, slotBezier() + 2, reals.Clamped(x2, 0.0, 1.0))
+        setNumber(self.core, slotBezier() + 3, y2)
+        setWord(self.core, slotEasing(), 7)
+    }
+
+    // Returns the eased progress at a linear progress t.
+    fn Ease(self, t f64) f64 {
+        easeWith(self.core, t)
+    }
+
+    // Uses the physics of a Motion spring.
+    fn UseSpring(self, spring Spring) void {
+        setNumber(self.core, slotDamping(), SpringDamping(spring))
+        setNumber(self.core, slotStiffness(), SpringStiffness(spring))
+        setNumber(self.core, slotMass(), SpringMass(spring))
+    }
+
+    // Sets the damping of a spring.
+    fn SetDamping(self, value f64) void {
+        setNumber(self.core, slotDamping(), value)
+    }
+
+    // Sets the stiffness of a spring.
+    fn SetStiffness(self, value f64) void {
+        setNumber(self.core, slotStiffness(), value)
+    }
+
+    // Sets the mass of a spring.
+    fn SetMass(self, value f64) void {
+        setNumber(self.core, slotMass(), value)
+    }
+
+    // Sets how close to rest a spring must be to stop.
+    fn SetEpsilon(self, value f64) void {
+        setNumber(self.core, slotEpsilon(), value)
+    }
+
+    // Stops a spring the first time it crosses the final value.
+    fn SetClamp(self, clamp bool) void {
+        setFlag(self.core, slotClamp(), clamp)
+    }
+
+    // Sets the velocity a spring starts with.
+    fn SetInitialVelocity(self, velocity f64) void {
+        setNumber(self.core, slotInitialVelocity(), velocity)
+    }
+
+    // Returns the milliseconds a spring needs to settle.
+    fn EstimatedDuration(self) f64 {
+        SpringSettleTime(
+            numberAt(self.core, slotDamping()),
+            numberAt(self.core, slotStiffness()),
+            numberAt(self.core, slotMass()),
+            numberAt(self.core, slotFrom()) - numberAt(self.core, slotTo()),
+            numberAt(self.core, slotInitialVelocity()),
+            numberAt(self.core, slotEpsilon())
+        ) * 1000.0
+    }
+
+    // Replaces the velocity of a running spring, keeping its target.
+    fn OverrideVelocity(self, velocity f64) void {
+        setNumber(self.core, slotVelocity(), velocity)
+        if wordAt(self.core, slotState()) != statePlaying() return
+        setNumber(self.core, slotStartValue(), currentValue(self.core))
+        setNumber(self.core, slotStartVelocity(), velocity)
+        setNumber(
+            self.core,
+            slotRaw(),
+            wordToFloat(wordAt(self.core, slotDelay()))
+        )
+    }
+
+    // Moves a spring to a value, keeping its velocity.
+    fn SetCurrent(self, value f64) void {
+        setNumber(self.core, slotValue(), value)
+        if wordAt(self.core, slotState()) != statePlaying() return
+        setNumber(self.core, slotStartValue(), value)
+        setNumber(
+            self.core,
+            slotStartVelocity(),
+            numberAt(self.core, slotVelocity())
+        )
+        setNumber(
+            self.core,
+            slotRaw(),
+            wordToFloat(wordAt(self.core, slotDelay()))
+        )
+    }
+
+    // Sends a spring towards a new value from where it is, keeping its
+    // velocity; it starts the spring if it is not playing.
+    fn Retarget(self, to f64) void {
+        const value = currentValue(self.core)
+        const velocity = numberAt(self.core, slotVelocity())
+        if wordAt(self.core, slotState()) != statePlaying() {
+            setNumber(self.core, slotFrom(), value)
+            setNumber(self.core, slotInitialVelocity(), velocity)
+            setNumber(self.core, slotTo(), to)
+            playCore(self.core)
+            return
+        }
+        setNumber(self.core, slotStartValue(), value)
+        setNumber(self.core, slotStartVelocity(), velocity)
+        setNumber(self.core, slotFrom(), value)
+        setNumber(self.core, slotTo(), to)
+        setNumber(
+            self.core,
+            slotRaw(),
+            wordToFloat(wordAt(self.core, slotDelay()))
+        )
+    }
+
+    // Follows a value the user drives, such as a finger, measuring its
+    // velocity for Release.
+    fn Track(self, value f64) void {
+        if MotionManualClock() {
+            self.TrackAt(MotionManualTime(), value)
+            return
+        }
+        // SAFETY: g_get_monotonic_time has no preconditions.
+        unsafe {
+            self.TrackAt(FloatOf(monotonicTime()), value)
+        }
+    }
+
+    // Follows a driven value sampled at a time in microseconds.
+    fn TrackAt(self, time f64, value f64) void {
+        if !flagAt(self.core, slotTracking()) {
+            if wordAt(self.core, slotState()) == statePlaying() {
+                resetCore(self.core)
+            }
+            setWord(self.core, slotSampleCount(), 0)
+            setFlag(self.core, slotTracking(), true)
+        }
+        addSample(self.core, time, value)
+        setNumber(self.core, slotValue(), value)
+        setNumber(self.core, slotVelocity(), sampledVelocity(self.core))
+        callPlain(self.core, slotTicked())
+    }
+
+    // Tells whether Track is following a driven value.
+    fn Tracking(self) bool {
+        flagAt(self.core, slotTracking())
+    }
+
+    // Lets a tracked spring go towards a value with the measured velocity.
+    fn Release(self, to f64) void {
+        self.ReleaseWith(to, sampledVelocity(self.core))
+    }
+
+    // Lets a tracked spring go towards a value with a given velocity.
+    fn ReleaseWith(self, to f64, velocity f64) void {
+        setFlag(self.core, slotTracking(), false)
+        if wordAt(self.core, slotState()) == statePlaying() {
+            resetCore(self.core)
+        }
+        setNumber(self.core, slotFrom(), currentValue(self.core))
+        setNumber(self.core, slotTo(), to)
+        setNumber(self.core, slotInitialVelocity(), velocity)
+        setWord(self.core, slotDelay(), 0)
+        playCore(self.core)
+    }
+
+    // Adds a keyframe at an offset from 0 to 1, reached with a curve.
+    fn AddFrame(self, offset f64, value f64, curve Curve) void {
+        addFrame(self.core, offset, value, curve)
+    }
+
+    // Returns the keyframe value at a progress t from 0 to 1.
+    fn ValueAt(self, t f64) f64 {
+        frameValueAt(self.core, t)
+    }
+
+    fn drop(&self) void {
+        releaseCore(self.core)
+    }
+}
+
+fn addSample(core *f64, time f64, value f64) void {
+    var kept usize = 0
+    var index usize = 0
+    const count = wordAt(core, slotSampleCount())
+    while index < count {
+        const at = numberAt(core, slotTimes() + index)
+        if time - at <= 100000.0 && at < time && kept < 15 {
+            setNumber(core, slotTimes() + kept, at)
+            setNumber(
+                core,
+                slotSamples() + kept,
+                numberAt(core, slotSamples() + index)
+            )
+            kept = kept + 1
+        }
+        index = index + 1
+    }
+    setNumber(core, slotTimes() + kept, time)
+    setNumber(core, slotSamples() + kept, value)
+    setWord(core, slotSampleCount(), kept + 1)
+}
+
+fn sampledVelocity(core *f64) f64 {
+    const count = wordAt(core, slotSampleCount())
+    if count < 2 return 0.0
+    const total = wordToFloat(count)
+    const first = numberAt(core, slotTimes())
+    var meanTime = 0.0
+    var meanValue = 0.0
+    var index usize = 0
+    while index < count {
+        meanTime = meanTime + (
+            numberAt(core, slotTimes() + index) - first
+        ) / 1000000.0
+        meanValue = meanValue + numberAt(core, slotSamples() + index)
+        index = index + 1
+    }
+    meanTime = meanTime / total
+    meanValue = meanValue / total
+    var numerator = 0.0
+    var denominator = 0.0
+    index = 0
+    while index < count {
+        const dt = (
+            numberAt(core, slotTimes() + index) - first
+        ) / 1000000.0 - meanTime
+        numerator = numerator + dt * (
+            numberAt(core, slotSamples() + index) - meanValue
+        )
+        denominator = denominator + dt * dt
+        index = index + 1
+    }
+    if denominator > 0.0 return numerator / denominator
+    0.0
+}
+
+fn addFrame(core *f64, rawOffset f64, value f64, curve Curve) void {
+    const offset = reals.Clamped(rawOffset, 0.0, 1.0)
+    var count = wordAt(core, slotFrameCount())
+    if count >= maxFrames() return
+    // SAFETY: the table holds maxFrames() triples, allocated on first use.
+    unsafe {
+        if isNull(pointerAt(core, slotFrames())) {
+            const size = maxFrames() * 3 * 8
+            setWord(core, slotFrames(), pointerAddress(nativeAllocate(size)))
+        }
+        const frames = pointerCast<*f64>(pointerAt(core, slotFrames()))
+        var index = count
+        while index > 0 && *(frames + (index - 1) * 3) > offset {
+            *(frames + index * 3) = *(frames + (index - 1) * 3)
+            *(frames + index * 3 + 1) = *(frames + (index - 1) * 3 + 1)
+            *(frames + index * 3 + 2) = *(frames + (index - 1) * 3 + 2)
+            index = index - 1
+        }
+        *(frames + index * 3) = offset
+        *(frames + index * 3 + 1) = value
+        *(frames + index * 3 + 2) = curveCode(curve)
+        count = count + 1
+    }
+    setWord(core, slotFrameCount(), count)
+}
+
+// Creates a timed animation between two values.
+fn NewTimedAnimation(
+    from f64,
+    to f64,
+    milliseconds u32,
+    easing Easing
+) Animation {
+    const core = newCore(kindTimed())
+    setNumber(core, slotFrom(), from)
+    setNumber(core, slotTo(), to)
+    setNumber(core, slotValue(), from)
+    setWord(core, slotDuration(), u32ToWord(milliseconds))
+    setWord(core, slotEasing(), easingCode(easing))
+    Animation { core = core }
+}
+
+// Creates a timed animation that follows one of the Motion curves.
+fn NewCurveAnimation(
+    from f64,
+    to f64,
+    milliseconds u32,
+    curve Curve
+) Animation {
+    const animation = NewTimedAnimation(from, to, milliseconds, .Linear)
+    animation.SetCurve(curve)
+    animation
+}
+
+// Creates a spring animation between two values with a Motion spring.
+// While Reduced Motion is on it plays a short linear change.
+fn NewSpringAnimation(from f64, to f64, spring Spring) Animation {
+    const core = newCore(kindSpring())
+    setNumber(core, slotFrom(), from)
+    setNumber(core, slotTo(), to)
+    setNumber(core, slotValue(), from)
+    setWord(core, slotMode(), modeShorten())
+    const animation = Animation { core = core }
+    animation.UseSpring(spring)
+    animation
+}
+
+// Creates a spring animation with explicit physics.
+fn NewSpringAnimationWith(
+    from f64,
+    to f64,
+    damping f64,
+    stiffness f64,
+    mass f64
+) Animation {
+    const core = newCore(kindSpring())
+    setNumber(core, slotFrom(), from)
+    setNumber(core, slotTo(), to)
+    setNumber(core, slotValue(), from)
+    setNumber(core, slotDamping(), damping)
+    setNumber(core, slotStiffness(), stiffness)
+    setNumber(core, slotMass(), mass)
+    setWord(core, slotMode(), modeShorten())
+    Animation { core = core }
+}
+
+// Creates a keyframe animation that starts at a value; add frames with
+// AddFrame.
+fn NewKeyframeAnimation(milliseconds u32, start f64) Animation {
+    const core = newCore(kindKeyframes())
+    setWord(core, slotDuration(), u32ToWord(milliseconds))
+    setNumber(core, slotValue(), start)
+    addFrame(core, 0.0, start, .Linear)
+    Animation { core = core }
+}
+
+// Creates an animation whose frames come from a closure that gets the
+// elapsed milliseconds and returns whether to keep going.
+fn NewCustomAnimation($update fn(f64) bool) Animation {
+    const core = newCore(kindCustom())
+    const callback = cCallback<
+    extern c fn(f64, *void) i32
+    >(fn(elapsed f64) i32 capture($update) {
+        if update(elapsed) return 1
+        0
+    })
+    const native = $callback.IntoNative()
+    storeSlot(
+        core,
+        slotUpdate(),
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+    Animation { core = core }
+}
+
+export c var activeHead usize as singularity_motion_active = 0
+
+export c var fallbackSource u32 as singularity_motion_fallback = 0
+
+fn registerCore(core *f64) void {
+    if flagAt(core, slotRegistered()) return
+    setFlag(core, slotRegistered(), true)
+    retainCore(core)
+    // SAFETY: the active list is only touched on the main thread.
+    unsafe {
+        setWord(core, slotNext(), activeHead)
+        setWord(core, slotPrevious(), 0)
+        if activeHead != 0 {
+            setWord(
+                pointerFromAddress<*f64>(activeHead),
+                slotPrevious(),
+                pointerAddress(core)
+            )
+        }
+        activeHead = pointerAddress(core)
+    }
+    updateFallback()
+}
+
+fn unregisterCore(core *f64) void {
+    if !flagAt(core, slotRegistered()) return
+    setFlag(core, slotRegistered(), false)
+    const next = wordAt(core, slotNext())
+    const previous = wordAt(core, slotPrevious())
+    // SAFETY: main thread only; links point at registered cores.
+    unsafe {
+        if previous != 0 {
+            setWord(pointerFromAddress<*f64>(previous), slotNext(), next)
+        }
+        if previous == 0 {
+            activeHead = next
+        }
+        if next != 0 {
+            setWord(pointerFromAddress<*f64>(next), slotPrevious(), previous)
+        }
+    }
+    setWord(core, slotNext(), 0)
+    setWord(core, slotPrevious(), 0)
+    updateFallback()
+    releaseCore(core)
+}
+
+fn activeCores() usize {
+    // SAFETY: the active list is only touched on the main thread.
+    unsafe {
+        return activeHead
+    }
+}
+
+fn activeSnapshot(detachedOnly bool) *usize {
+    var count usize = 0
+    var cursor = activeCores()
+    while cursor != 0 {
+        count = count + 1
+        // SAFETY: registered cores stay alive while they are in the list.
+        unsafe {
+            cursor = wordAt(pointerFromAddress<*f64>(cursor), slotNext())
+        }
+    }
+    const size = (count + 1) * 8
+    // SAFETY: the buffer ends with zero; listed cores are retained.
+    unsafe {
+        const found = pointerCast<*usize>(nativeAllocate(size))
+        var index usize = 0
+        cursor = activeCores()
+        while cursor != 0 {
+            const core = pointerFromAddress<*f64>(cursor)
+            if !detachedOnly || isNull(pointerAt(core, slotWidget())) {
+                retainCore(core)
+                *(found + index) = cursor
+                index = index + 1
+            }
+            cursor = wordAt(core, slotNext())
+        }
+        return found
+    }
+}
+
+fn snapshotCore(cores *usize, index usize) *f64 {
+    // SAFETY: the snapshot ends with a zero marker and index stays before it.
+    unsafe {
+        return pointerFromAddress<*f64>(*(cores + index))
+    }
+}
+
+fn releaseSnapshot(cores *usize) void {
+    var index usize = 0
+    while !isNull(snapshotCore(cores, index)) {
+        releaseCore(snapshotCore(cores, index))
+        index = index + 1
+    }
+    // SAFETY: the buffer came from g_malloc0 in activeSnapshot.
+    unsafe {
+        freeMemory(pointerCast<*void>(cores))
+    }
+}
+
+fn stepAll(now f64, detachedOnly bool) void {
+    const cores = activeSnapshot(detachedOnly)
+    var index usize = 0
+    while !isNull(snapshotCore(cores, index)) {
+        stepCore(snapshotCore(cores, index), now)
+        index = index + 1
+    }
+    releaseSnapshot(cores)
+}
+
+fn needsFallback() bool {
+    if MotionManualClock() return false
+    var cursor = activeCores()
+    while cursor != 0 {
+        // SAFETY: registered cores stay alive while they are in the list.
+        unsafe {
+            const core = pointerFromAddress<*f64>(cursor)
+            if isNull(pointerAt(core, slotWidget())) return true
+            cursor = wordAt(core, slotNext())
+        }
+    }
+    false
+}
+
+extern c fn fallbackTick(data *void) i32 as singularity_motion_fallback_tick {
+    discard data
+    // SAFETY: g_get_monotonic_time has no preconditions.
+    unsafe {
+        stepAll(FloatOf(monotonicTime()), true)
+    }
+    if needsFallback() return 1
+    // SAFETY: the source ends by returning zero.
+    unsafe {
+        fallbackSource = 0
+    }
+    0
+}
+
+extern c fn fallbackRemoved(
+    data *void
+) void as singularity_motion_fallback_removed {
+    discard data
+}
+
+fn fallbackTickPointer() extern c fn(*void) i32 {
+    fallbackTick
+}
+
+fn fallbackRemovedPointer() extern c fn(*void) void {
+    fallbackRemoved
+}
+
+fn updateFallback() void {
+    // SAFETY: the fallback source id is only touched on the main thread.
+    unsafe {
+        if !needsFallback() {
+            if fallbackSource != 0 {
+                discard sourceRemoveNative(fallbackSource)
+                fallbackSource = 0
+            }
+            return
+        }
+        if fallbackSource != 0 return
+        fallbackSource = timeoutAddNative(
+            0,
+            8,
+            fallbackTickPointer(),
+            null<*void>(),
+            fallbackRemovedPointer()
+        )
+    }
+}
+
+fn clockChanged() void {
+    const cores = activeSnapshot(false)
+    var index usize = 0
+    while !isNull(snapshotCore(cores, index)) {
+        const core = snapshotCore(cores, index)
+        setNumber(core, slotLastTime(), -1.0)
+        if wordAt(core, slotState()) == statePlaying() {
+            if MotionManualClock() {
+                detachCore(core)
+            }
+            if !MotionManualClock() {
+                attachCore(core)
+            }
+        }
+        index = index + 1
+    }
+    releaseSnapshot(cores)
+}
+
+// Jumps every running animation to its end.
+fn SkipAllAnimations() void {
+    const cores = activeSnapshot(false)
+    var index usize = 0
+    while !isNull(snapshotCore(cores, index)) {
+        skipCore(snapshotCore(cores, index))
+        index = index + 1
+    }
+    releaseSnapshot(cores)
+}
+
+// Returns how many animations are running.
+fn ActiveAnimationCount() u32 {
+    var count u32 = 0
+    var cursor = activeCores()
+    while cursor != 0 {
+        count = count + 1
+        // SAFETY: registered cores stay alive while they are in the list.
+        unsafe {
+            cursor = wordAt(pointerFromAddress<*f64>(cursor), slotNext())
+        }
+    }
+    count
+}
+
+fn stepManual(now f64) void {
+    stepAll(now, false)
+}
+
+fn monotonicNow() f64 {
+    // SAFETY: g_get_monotonic_time has no preconditions.
+    unsafe {
+        return FloatOf(monotonicTime())
+    }
+}

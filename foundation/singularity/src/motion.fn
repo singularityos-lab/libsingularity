@@ -1,0 +1,1162 @@
+package singularity
+
+import reals
+import std.text
+import sit.gio
+import sit.glib
+import sit.gobject
+import sit.gtk
+import texts
+
+extern c fn propertyRead(
+    instance *void,
+    name *const u8,
+    target *gobject.Value
+) void as g_object_get_property
+
+extern c fn propertyWrite(
+    instance *void,
+    name *const u8,
+    source *gobject.Value
+) void as g_object_set_property
+
+extern c fn findProperty(
+    klass *void,
+    name *const u8
+) *void as g_object_class_find_property
+
+extern c fn valueDouble(source *gobject.Value) f64 as g_value_get_double
+
+extern c fn valueFloat(source *gobject.Value) f32 as g_value_get_float
+
+extern c fn valueInt(source *gobject.Value) i32 as g_value_get_int
+
+extern c fn valueBoolean(source *gobject.Value) i32 as g_value_get_boolean
+
+extern c fn valueSetDouble(
+    target *gobject.Value,
+    value f64
+) void as g_value_set_double
+
+extern c fn valueSetFloat(
+    target *gobject.Value,
+    value f32
+) void as g_value_set_float
+
+extern c fn valueSetInt(
+    target *gobject.Value,
+    value i32
+) void as g_value_set_int
+
+extern c fn gtkMinorVersion() u32 as gtk_get_minor_version
+
+extern c fn gtkMajorVersion() u32 as gtk_get_major_version
+
+extern c fn gtkSettingsDefault() *void as gtk_settings_get_default
+
+extern c fn settingsNew(schema *const u8) *void as g_settings_new
+
+extern c fn settingsBoolean(
+    settings *void,
+    key *const u8
+) i32 as g_settings_get_boolean
+
+extern c fn settingsDouble(
+    settings *void,
+    key *const u8
+) f64 as g_settings_get_double
+
+extern c fn settingsSetBoolean(
+    settings *void,
+    key *const u8,
+    value i32
+) i32 as g_settings_set_boolean
+
+extern c fn settingsSetDouble(
+    settings *void,
+    key *const u8,
+    value f64
+) i32 as g_settings_set_double
+
+extern c fn setObjectDataPlain(
+    instance *void,
+    key *const u8,
+    data *void
+) void as g_object_set_data
+
+// Names the shared motion durations.
+enum Duration {
+    // Takes no time.
+    Instant
+    // Takes 90 ms, for presses and toggles.
+    Micro
+    // Takes 140 ms, for small state changes.
+    Small
+    // Takes 220 ms, the default.
+    Medium
+    // Takes 320 ms, for larger surfaces.
+    Large
+    // Takes 380 ms, for page changes.
+    Page
+    // Takes 600 ms, for whole-scene changes.
+    Scene
+}
+
+// Returns the milliseconds of a duration.
+fn DurationMs(duration Duration) u32 {
+    match duration {
+        Instant: 0
+        Micro: 90
+        Small: 140
+        Medium: 220
+        Large: 320
+        Page: 380
+        Scene: 600
+    }
+}
+
+// Returns the milliseconds of a duration when something leaves.
+fn DurationExitMs(duration Duration) u32 {
+    RoundToUnsigned(FloatOfUnsigned(DurationMs(duration)) * ExitFactor())
+}
+
+// Returns the CSS name of a duration, as in --motion-duration-medium.
+fn DurationCssName(duration Duration) String {
+    match duration {
+        Instant: "instant"
+        Micro: "micro"
+        Small: "small"
+        Medium: "medium"
+        Large: "large"
+        Page: "page"
+        Scene: "scene"
+    }
+}
+
+fn durationAt(index i32) Duration {
+    if index == 0 return .Instant
+    if index == 1 return .Micro
+    if index == 2 return .Small
+    if index == 3 return .Medium
+    if index == 4 return .Large
+    if index == 5 return .Page
+    .Scene
+}
+
+// Names the shared easing curves.
+enum Curve {
+    // Moves at a constant speed.
+    Linear
+    // Eases out, the default for most changes.
+    Standard
+    // Decelerates, for things that arrive.
+    Enter
+    // Accelerates, for things that leave.
+    Exit
+    // Overshoots softly, for emphasis.
+    Emphasized
+}
+
+// Holds the control points of a cubic bezier.
+struct CurveControl {
+    // Holds the first control x.
+    X1 f64
+    // Holds the first control y.
+    Y1 f64
+    // Holds the second control x.
+    X2 f64
+    // Holds the second control y.
+    Y2 f64
+}
+
+// Returns the bezier control points of a curve.
+fn CurvePoints(curve Curve) CurveControl {
+    match curve {
+        Standard: CurveControl { X1 = 0.2 Y1 = 0.0 X2 = 0.0 Y2 = 1.0 }
+        Enter: CurveControl { X1 = 0.05 Y1 = 0.7 X2 = 0.1 Y2 = 1.0 }
+        Exit: CurveControl { X1 = 0.3 Y1 = 0.0 X2 = 0.8 Y2 = 0.15 }
+        Emphasized: CurveControl { X1 = 0.22 Y1 = 1.0 X2 = 0.36 Y2 = 1.0 }
+        Linear: CurveControl { X1 = 0.0 Y1 = 0.0 X2 = 1.0 Y2 = 1.0 }
+    }
+}
+
+// Returns the eased progress of a curve at a linear progress t.
+fn CurveEase(curve Curve, t f64) f64 {
+    match curve {
+        Linear: reals.Clamped(t, 0.0, 1.0)
+        _: {
+            const points = CurvePoints(curve)
+            BezierSolve(points.X1, points.Y1, points.X2, points.Y2, t)
+        }
+    }
+}
+
+// Returns a curve as a CSS timing function.
+fn CurveCss(curve Curve) String {
+    match curve {
+        Linear: "linear"
+        _: {
+            const points = CurvePoints(curve)
+            "cubic-bezier(" + reals.Shortest(
+                points.X1
+            ) + ", " + reals.Shortest(points.Y1) +
+                ", " + reals.Shortest(
+                points.X2
+            ) + ", " + reals.Shortest(points.Y2) + ")"
+        }
+    }
+}
+
+// Returns the CSS name of a curve, as in --motion-curve-enter.
+fn CurveCssName(curve Curve) String {
+    match curve {
+        Linear: "linear"
+        Standard: "standard"
+        Enter: "enter"
+        Exit: "exit"
+        Emphasized: "emphasized"
+    }
+}
+
+fn curveAt(index i32) Curve {
+    if index == 0 return .Linear
+    if index == 1 return .Standard
+    if index == 2 return .Enter
+    if index == 3 return .Exit
+    .Emphasized
+}
+
+fn curveCode(curve Curve) f64 {
+    match curve {
+        Linear: 0.0
+        Standard: 1.0
+        Enter: 2.0
+        Exit: 3.0
+        Emphasized: 4.0
+    }
+}
+
+fn curveFromCode(code f64) Curve {
+    curveAt(RoundToInt(code))
+}
+
+// Names the shared springs.
+enum Spring {
+    // Settles slowly without bouncing.
+    Gentle
+    // Settles quickly, the default.
+    Snappy
+    // Bounces before settling.
+    Bouncy
+}
+
+// Returns the damping of a spring.
+fn SpringDamping(spring Spring) f64 {
+    match spring {
+        Gentle: 26.0
+        Bouncy: 14.0
+        Snappy: 30.0
+    }
+}
+
+// Returns the stiffness of a spring.
+fn SpringStiffness(spring Spring) f64 {
+    match spring {
+        Gentle: 170.0
+        Bouncy: 300.0
+        Snappy: 400.0
+    }
+}
+
+// Returns the mass of a spring.
+fn SpringMass(spring Spring) f64 {
+    discard spring
+    1.0
+}
+
+// Returns the damping ratio of a spring; below 1 it bounces.
+fn SpringDampingRatio(spring Spring) f64 {
+    SpringDamping(
+        spring
+    ) / (2.0 * SquareRoot(SpringStiffness(spring) * SpringMass(spring)))
+}
+
+// Names the entrance and exit presets of Reveal and Conceal.
+enum Preset {
+    // Fades only.
+    Fade
+    // Fades and slides up.
+    FadeSlide
+    // Fades and grows.
+    ScaleFade
+}
+
+// Returns how much shorter an exit is than an entrance.
+fn ExitFactor() f64 {
+    0.7
+}
+
+// Returns the default stagger step in milliseconds.
+fn StaggerStep() u32 {
+    20
+}
+
+// Returns the index after which the stagger stops growing.
+fn StaggerCap() u32 {
+    8
+}
+
+// Returns the scale something enters from.
+fn EnterScale() f64 {
+    0.96
+}
+
+// Returns the scale something leaves to.
+fn ExitScale() f64 {
+    0.98
+}
+
+// Returns the distance in pixels of a slide.
+fn SlideDistance() f64 {
+    12.0
+}
+
+// Returns the distance below which a spring counts as settled.
+fn RestEpsilon() f64 {
+    0.001
+}
+
+export c var motionReady i32 as singularity_motion_ready = 0
+
+export c var motionReduce i32 as singularity_motion_reduce = 0
+
+export c var motionPaper i32 as singularity_motion_paper = 0
+
+export c var motionScaleValue f64 as singularity_motion_scale = 1.0
+
+export c var motionManual i32 as singularity_motion_manual = 0
+
+export c var motionManualTime f64 as singularity_motion_manual_time = 0.0
+
+export c var motionSettings usize as singularity_motion_settings = 0
+
+export c var motionProvider usize as singularity_motion_provider = 0
+
+export c var motionHandlers usize as singularity_motion_handlers = 0
+
+fn handlerSlots() usize {
+    64
+}
+
+extern c fn motionSettingChanged(
+    settings *void,
+    key *const u8,
+    data *void
+) void as singularity_motion_setting_changed {
+    discard key
+    discard data
+    readMotionSettings(settings)
+    motionChanged()
+}
+
+extern c fn motionGtkChanged(
+    settings *void,
+    spec *void,
+    data *void
+) void as singularity_motion_gtk_changed {
+    discard settings
+    discard spec
+    discard data
+    motionChanged()
+}
+
+fn motionSettingChangedPointer() extern c fn(*void, *const u8, *void) void {
+    motionSettingChanged
+}
+
+fn motionGtkChangedPointer() extern c fn(*void, *void, *void) void {
+    motionGtkChanged
+}
+
+fn readMotionSettings(settings *void) void {
+    // SAFETY: main thread only; the settings live for the process.
+    unsafe {
+        motionReduce = settingsBoolean(settings, cString("reduce-motion"))
+        if desktopHas("motion-duration-scale") {
+            motionScaleValue = settingsDouble(
+                settings,
+                cString("motion-duration-scale")
+            )
+        }
+        if desktopHas("dink") {
+            motionPaper = settingsBoolean(settings, cString("dink"))
+        }
+    }
+}
+
+fn ensureMotion() void {
+    // SAFETY: main thread only; the settings live for the process.
+    unsafe {
+        if motionReady != 0 return
+        motionReady = 1
+        if glib.Getenv("SINGULARITY_MOTION_CLOCK") == "manual" {
+            motionManual = 1
+            motionManualTime = 0.0
+        }
+        if desktopHas("reduce-motion") {
+            const name = glib.NewCText(desktopSchema())
+            const settings = settingsNew(name.Pointer())
+            motionSettings = pointerAddress(settings)
+            readMotionSettings(settings)
+            discard connectSignal(
+                settings,
+                cString("changed"),
+                pointerFromAddress<*void>(
+                    pointerAddress(motionSettingChangedPointer())
+                ),
+                null<*void>(),
+                null<*void>(),
+                0
+            )
+        }
+        const gtkSettings = gtkSettingsDefault()
+        if !isNull(gtkSettings) {
+            discard connectSignal(
+                gtkSettings,
+                cString("notify::gtk-enable-animations"),
+                pointerFromAddress<*void>(
+                    pointerAddress(motionGtkChangedPointer())
+                ),
+                null<*void>(),
+                null<*void>(),
+                0
+            )
+        }
+    }
+}
+
+fn motionChanged() void {
+    refreshMotionCss()
+    // SAFETY: main thread only; live entries came from IntoNative.
+    unsafe {
+        if motionHandlers == 0 return
+        const table = pointerFromAddress<*usize>(motionHandlers)
+        var index usize = 0
+        while index < handlerSlots() {
+            const function = *(table + index * 3)
+            if function != 0 {
+                const handler = pointerFromAddress<
+                extern c fn(*void) void
+                >(function)
+                handler(pointerFromAddress<*void>(*(table + index * 3 + 1)))
+            }
+            index = index + 1
+        }
+    }
+}
+
+// Removes a Motion change handler when dropped.
+struct MotionWatch {
+    index usize
+
+    fn drop(&self) void {
+        // SAFETY: the entry came from IntoNative; destroy runs once.
+        unsafe {
+            if motionHandlers == 0 return
+            const table = pointerFromAddress<*usize>(motionHandlers)
+            const function = *(table + self.index * 3)
+            if function == 0 return
+            const destroy = pointerFromAddress<
+            extern c fn(*void) void
+            >(*(table + self.index * 3 + 2))
+            const data = pointerFromAddress<*void>(
+                *(table + self.index * 3 + 1)
+            )
+            *(table + self.index * 3) = 0
+            *(table + self.index * 3 + 1) = 0
+            *(table + self.index * 3 + 2) = 0
+            destroy(data)
+        }
+    }
+}
+
+// Runs a handler whenever reduced motion, the duration scale or the
+// paper look change; dropping the watch removes it.
+fn OnMotionChanged($handler fn() void) MotionWatch {
+    ensureMotion()
+    const callback = cCallback<extern c fn(*void) void>(
+        fn() void capture($handler)
+        {
+            handler()
+        })
+    const native = $callback.IntoNative()
+    // SAFETY: main thread only; the table has room for the index.
+    unsafe {
+        if motionHandlers == 0 {
+            const size = handlerSlots() * 3 * 8
+            motionHandlers = pointerAddress(nativeAllocate(size))
+        }
+        const table = pointerFromAddress<*usize>(motionHandlers)
+        var index usize = 0
+        while index < handlerSlots() && *(table + index * 3) != 0 {
+            index = index + 1
+        }
+        if index == handlerSlots() {
+            const destroy = native.Destroy
+            destroy(native.Data)
+            return MotionWatch { index = 0 }
+        }
+        *(table + index * 3) = pointerAddress(native.Function)
+        *(table + index * 3 + 1) = pointerAddress(native.Data)
+        *(table + index * 3 + 2) = pointerAddress(native.Destroy)
+        return MotionWatch { index = index }
+    }
+}
+
+// Tells whether the toolkit runs animations at all.
+fn AnimationsEnabled() bool {
+    ensureMotion()
+    // SAFETY: GTK owns the settings; the value is unset here.
+    unsafe {
+        const settings = gtkSettingsDefault()
+        if isNull(settings) return true
+        var holder = gobject.Value { A = 0 B = 0 C = 0 }
+        discard valueInit(addressOf(holder), 20)
+        propertyRead(
+            settings,
+            cString("gtk-enable-animations"),
+            addressOf(holder)
+        )
+        const enabled = valueBoolean(addressOf(holder)) != 0
+        valueUnset(addressOf(holder))
+        return enabled
+    }
+}
+
+// Tells whether motion should be reduced: the user asked for it, the
+// paper look is on or the toolkit runs no animations.
+fn MotionReduced() bool {
+    ensureMotion()
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        if motionReduce != 0 || motionPaper != 0 return true
+    }
+    !AnimationsEnabled()
+}
+
+// Tells whether the paper look is on, which turns durations to zero.
+fn MotionPaper() bool {
+    ensureMotion()
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        return motionPaper != 0
+    }
+}
+
+// Turns reduced motion on or off for the desktop.
+fn SetMotionReduced(reduce bool) void {
+    ensureMotion()
+    // SAFETY: main thread only; the settings objects are live.
+    unsafe {
+        motionReduce = glib.FromBool(reduce)
+        if motionSettings != 0 {
+            discard settingsSetBoolean(
+                pointerFromAddress<*void>(motionSettings),
+                cString("reduce-motion"),
+                glib.FromBool(reduce)
+            )
+        }
+    }
+    if !gio.SchemaHasKey(interfaceSchema(), "enable-animations") {
+        motionChanged()
+        return
+    }
+    const desktop = gio.NewSettings(interfaceSchema())
+    if desktop.GetBoolean("enable-animations") == reduce {
+        discard desktop.SetBoolean("enable-animations", !reduce)
+    }
+    motionChanged()
+}
+
+// Returns the factor every duration is multiplied by.
+fn MotionDurationScale() f64 {
+    ensureMotion()
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        return motionScaleValue
+    }
+}
+
+// Changes the factor every duration is multiplied by.
+fn SetMotionDurationScale(scale f64) void {
+    ensureMotion()
+    // SAFETY: main thread only; the settings object is live.
+    unsafe {
+        motionScaleValue = scale
+        if motionSettings != 0 && desktopHas("motion-duration-scale") {
+            discard settingsSetDouble(
+                pointerFromAddress<*void>(motionSettings),
+                cString("motion-duration-scale"),
+                scale
+            )
+        }
+    }
+    motionChanged()
+}
+
+// Scales a duration by the duration scale; the paper look gives zero.
+fn MotionScale(milliseconds u32) u32 {
+    if MotionPaper() return 0
+    var factor = MotionDurationScale()
+    if factor <= 0.0 {
+        factor = 1.0
+    }
+    RoundToUnsigned(FloatOfUnsigned(milliseconds) * factor)
+}
+
+// Returns the delay of the item at an index of a staggered entrance.
+fn StaggerDelay(index u32, step u32, cap u32) u32 {
+    if MotionReduced() return 0
+    var limited = index
+    if limited > cap {
+        limited = cap
+    }
+    limited * step
+}
+
+// Gives each animation the delay of its index in a staggered entrance.
+fn Stagger(items [Animation], step u32, cap u32) void {
+    var index u32 = 0
+    for item in items {
+        item.SetDelay(StaggerDelay(index, step, cap))
+        index = index + 1
+    }
+}
+
+// Tells whether animations follow the manual clock.
+fn MotionManualClock() bool {
+    ensureMotion()
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        return motionManual != 0
+    }
+}
+
+// Returns the manual clock time in microseconds.
+fn MotionManualTime() f64 {
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        return motionManualTime
+    }
+}
+
+// Freezes animations on a manual clock starting at a time in
+// microseconds; Advance moves it.
+fn UseManualClock(start f64) void {
+    ensureMotion()
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        motionManualTime = start
+        motionManual = 1
+    }
+    updateFallback()
+    clockChanged()
+}
+
+// Gives animations back to the frame clock.
+fn UseFrameClock() void {
+    if !MotionManualClock() return
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        motionManual = 0
+    }
+    clockChanged()
+    updateFallback()
+}
+
+// Tells whether animations are paused on the manual clock.
+fn MotionPaused() bool {
+    MotionManualClock()
+}
+
+// Pauses or resumes every animation.
+fn SetMotionPaused(paused bool) void {
+    if paused == MotionManualClock() return
+    if paused {
+        UseManualClock(monotonicNow())
+        return
+    }
+    UseFrameClock()
+}
+
+// Moves the manual clock forward, in frames at hz or in one step when hz
+// is zero.
+fn AdvanceMotion(milliseconds u32, hz u32) void {
+    if !MotionManualClock() {
+        UseManualClock(monotonicNow())
+    }
+    const target = MotionManualTime() + FloatOfUnsigned(milliseconds) * 1000.0
+    if hz == 0 {
+        setManualTime(target)
+        stepManual(target)
+        return
+    }
+    const frame = 1000000.0 / FloatOfUnsigned(hz)
+    var position = MotionManualTime()
+    while MotionManualTime() < target {
+        position = position + frame
+        const next = reals.Smaller(target, reals.Rounded(position))
+        setManualTime(next)
+        stepManual(next)
+    }
+}
+
+fn setManualTime(time f64) void {
+    // SAFETY: the globals are only touched on the main thread.
+    unsafe {
+        motionManualTime = time
+    }
+}
+
+// Returns the CSS variables of the motion tokens, honouring reduced
+// motion and the duration scale.
+fn MotionCss() String {
+    var css = ":root {\n"
+    const reduce = MotionReduced()
+    var index = 0
+    while index < 7 {
+        const duration = durationAt(index)
+        var ms = DurationMs(duration)
+        if reduce && ms > DurationMs(.Small) {
+            ms = DurationMs(.Small)
+        }
+        const exit = RoundToUnsigned(FloatOfUnsigned(ms) * ExitFactor())
+        css = css + "  --motion-duration-" + DurationCssName(duration) + ": " +
+            texts.FormatUnsigned(u64.From(MotionScale(ms)), 10) + "ms;\n"
+        css = css + "  --motion-duration-" + DurationCssName(
+            duration
+        ) + "-exit: " +
+            texts.FormatUnsigned(u64.From(MotionScale(exit)), 10) + "ms;\n"
+        index = index + 1
+    }
+    index = 0
+    while index < 5 {
+        const curve = curveAt(index)
+        var value = CurveCss(curve)
+        if reduce {
+            value = CurveCss(.Linear)
+        }
+        css = css + "  --motion-curve-" + CurveCssName(
+            curve
+        ) + ": " + value + ";\n"
+        index = index + 1
+    }
+    css + "}\n"
+}
+
+// Tells whether the toolkit understands CSS variables.
+fn MotionCssVariablesSupported() bool {
+    // SAFETY: the version getters have no preconditions.
+    unsafe {
+        return gtkMajorVersion() > 4 || gtkMinorVersion() >= 16
+    }
+}
+
+// Installs the motion CSS variables for the display and keeps them
+// current.
+fn InstallMotionCss() void {
+    ensureMotion()
+    if !MotionCssVariablesSupported() return
+    // SAFETY: the provider pointer is kept for the process.
+    unsafe {
+        if motionProvider == 0 {
+            motionProvider = pointerAddress(newProvider(600))
+        }
+        loadInto(pointerFromAddress<*void>(motionProvider), MotionCss())
+    }
+}
+
+fn refreshMotionCss() void {
+    // SAFETY: the provider pointer is kept for the process.
+    unsafe {
+        if motionProvider == 0 return
+        loadInto(pointerFromAddress<*void>(motionProvider), MotionCss())
+    }
+}
+
+// Reads and writes numbers an animation can drive, such as a property of
+// an object or a transform of a MotionBin.
+contract Animatable {
+    // Returns the object the animation of a property is remembered on.
+    fn AnimatedObject(self) *void
+
+    // Returns the widget whose frame clock drives the animation, or null.
+    fn ClockWidget(self) *void
+
+    // Reads a property as a number.
+    fn ReadNumber(self, property String) f64
+
+    // Writes a property from a number.
+    fn WriteNumber(self, property String, value f64) void
+}
+
+// Animates numeric properties of a GObject, such as the opacity of a
+// widget.
+struct ObjectProperties implements Animatable {
+    object gobject.Object
+    widget bool
+
+    // Returns the object the animation of a property is remembered on.
+    //
+    // SAFETY: the pointer is valid while the wrapped object is alive.
+    fn AnimatedObject(self) *void {
+        self.object.Pointer()
+    }
+
+    // Returns the widget whose frame clock drives the animation, or null.
+    //
+    // SAFETY: the pointer is valid while the wrapped object is alive.
+    fn ClockWidget(self) *void {
+        if self.widget return self.object.Pointer()
+        nullPointer()
+    }
+
+    // Reads a property as a number.
+    fn ReadNumber(self, property String) f64 {
+        readProperty(self.object.Pointer(), property)
+    }
+
+    // Writes a property from a number.
+    fn WriteNumber(self, property String, value f64) void {
+        writeProperty(self.object.Pointer(), property, value)
+    }
+}
+
+// Animates the numeric properties of a widget.
+fn WidgetProperties(widget gtk.IsWidget) ObjectProperties {
+    ObjectProperties { object = gobject.ObjectFrom(
+            widget.Pointer(),
+            false
+        ) widget = true }
+}
+
+// Animates the numeric properties of an object that is not a widget.
+fn ObjectPropertiesOf(object gobject.IsObject) ObjectProperties {
+    ObjectProperties { object = gobject.ObjectFrom(
+            object.Pointer(),
+            false
+        ) widget = false }
+}
+
+fn propertyType(instance *void, property String) usize {
+    const name = glib.NewCText(property)
+    // SAFETY: a live instance; the spec keeps its type in word 3.
+    unsafe {
+        const klass = pointerFromAddress<*void>(*pointerCast<*usize>(instance))
+        const spec = findProperty(klass, name.Pointer())
+        if isNull(spec) return 0
+        return *(pointerCast<*usize>(spec) + 3)
+    }
+}
+
+fn doubleType() usize {
+    60
+}
+
+fn floatType() usize {
+    56
+}
+
+fn intType() usize {
+    24
+}
+
+fn readProperty(instance *void, property String) f64 {
+    const kind = propertyType(instance, property)
+    if kind == 0 return 0.0
+    const name = glib.NewCText(property)
+    var holder = gobject.Value { A = 0 B = 0 C = 0 }
+    // SAFETY: the value is initialised, read and unset here.
+    unsafe {
+        discard valueInit(addressOf(holder), kind)
+        propertyRead(instance, name.Pointer(), addressOf(holder))
+        var number = 0.0
+        if kind == doubleType() {
+            number = valueDouble(addressOf(holder))
+        }
+        if kind == floatType() {
+            number = f64.From(valueFloat(addressOf(holder)))
+        }
+        if kind == intType() {
+            number = f64.From(valueInt(addressOf(holder)))
+        }
+        valueUnset(addressOf(holder))
+        return number
+    }
+}
+
+fn writeProperty(instance *void, property String, number f64) void {
+    const kind = propertyType(instance, property)
+    if kind == 0 return
+    const name = glib.NewCText(property)
+    var holder = gobject.Value { A = 0 B = 0 C = 0 }
+    // SAFETY: the value is initialised, written and unset here.
+    unsafe {
+        discard valueInit(addressOf(holder), kind)
+        if kind == doubleType() {
+            valueSetDouble(addressOf(holder), number)
+        }
+        if kind == floatType() {
+            valueSetFloat(addressOf(holder), narrowFloat(number))
+        }
+        if kind == intType() {
+            valueSetInt(addressOf(holder), RoundToInt(number))
+        }
+        propertyWrite(instance, name.Pointer(), addressOf(holder))
+        valueUnset(addressOf(holder))
+    }
+}
+
+fn propertyKey(property String) String {
+    "singularity-motion-" + property
+}
+
+fn runningOn(instance *void, property String) *f64 {
+    const key = glib.NewCText(propertyKey(property))
+    // SAFETY: the data, when set, is a core this file stored with a reference.
+    unsafe {
+        return pointerCast<*f64>(
+            pointerCast<*void>(objectData(instance, key.Pointer()))
+        )
+    }
+}
+
+extern c fn coreDataReleased(
+    data *void
+) void as singularity_motion_core_released {
+    releaseCore(asCore(data))
+}
+
+fn coreDataReleasedPointer() extern c fn(*void) void {
+    coreDataReleased
+}
+
+fn rememberOn(instance *void, property String, core *f64) void {
+    const key = glib.NewCText(propertyKey(property))
+    retainCore(core)
+    // SAFETY: the object data owns the reference taken above.
+    unsafe {
+        setObjectData(
+            instance,
+            key.Pointer(),
+            pointerCast<*void>(core),
+            coreDataReleasedPointer()
+        )
+    }
+}
+
+fn forgetOn(instance *void, property String) void {
+    const key = glib.NewCText(propertyKey(property))
+    // SAFETY: clearing the data runs its destroy notify once.
+    unsafe {
+        setObjectDataPlain(instance, key.Pointer(), null<*void>())
+    }
+}
+
+fn asCore(data *void) *f64 {
+    // SAFETY: callers pass pointers that were stored from a core.
+    unsafe {
+        return pointerCast<*f64>(data)
+    }
+}
+
+// Stops the animation running on a property of an object.
+fn CancelMotion<T Animatable>(target T, property String) void {
+    cancelOn(target.AnimatedObject(), property)
+}
+
+fn cancelOn(instance *void, property String) void {
+    const running = runningOn(instance, property)
+    if isNull(running) return
+    retainCore(running)
+    forgetOn(instance, property)
+    resetCore(running)
+    releaseCore(running)
+}
+
+// Animates a property to a value along a curve, replacing an animation
+// already running on it. Opacity shortens under reduced motion; other
+// properties jump.
+fn Tween<T transferable Animatable>(
+    $target T,
+    property String,
+    to f64,
+    milliseconds u32,
+    curve Curve
+) Animation {
+    const from = target.ReadNumber(property)
+    cancelOn(target.AnimatedObject(), property)
+    const animation = NewCurveAnimation(from, to, milliseconds, curve)
+    if property == "opacity" {
+        animation.SetReducedMode(.Shorten)
+    }
+    driveFor(animation, target.ClockWidget())
+    const instance = target.AnimatedObject()
+    rememberOn(instance, property, animation.core)
+    const core = animation.core
+    const name = text.Copy(property)
+    animation.OnValue(fn(value f64) void capture($target, $name, core) {
+        target.WriteNumber(name, value)
+        if wordAt(core, slotState()) == stateFinished() {
+            const current = runningOn(target.AnimatedObject(), name)
+            if pointerAddress(current) == pointerAddress(core) {
+                forgetOn(target.AnimatedObject(), name)
+            }
+        }
+    })
+    animation.Play()
+    animation
+}
+
+// Sends a property towards a value with a spring, keeping the velocity of
+// an animation already running on it.
+fn SpringTo<T transferable Animatable>(
+    $target T,
+    property String,
+    to f64,
+    spring Spring,
+    velocity Option<f64>
+) Animation {
+    const instance = target.AnimatedObject()
+    const running = runningOn(instance, property)
+    if !isNull(running) && wordAt(running, slotKind()) == kindSpring() &&
+        wordAt(running, slotState()) == statePlaying() {
+        retainCore(running)
+        const existing = Animation { core = running }
+        existing.SetCurrent(target.ReadNumber(property))
+        match velocity {
+            Some(speed): existing.OverrideVelocity(speed)
+            None: {}
+        }
+        existing.Retarget(to)
+        return existing
+    }
+    const from = target.ReadNumber(property)
+    var start = 0.0
+    if !isNull(running) && wordAt(running, slotState()) == statePlaying() {
+        start = numberAt(running, slotVelocity())
+    }
+    match velocity {
+        Some(speed): {
+            start = speed
+        }
+        None: {}
+    }
+    cancelOn(target.AnimatedObject(), property)
+    const animation = NewSpringAnimation(from, to, spring)
+    animation.SetInitialVelocity(start)
+    driveFor(animation, target.ClockWidget())
+    rememberOn(instance, property, animation.core)
+    const core = animation.core
+    const name = text.Copy(property)
+    animation.OnValue(fn(value f64) void capture($target, $name, core) {
+        target.WriteNumber(name, value)
+        if wordAt(core, slotState()) == stateFinished() {
+            const current = runningOn(target.AnimatedObject(), name)
+            if pointerAddress(current) == pointerAddress(core) {
+                forgetOn(target.AnimatedObject(), name)
+            }
+        }
+    })
+    animation.Play()
+    animation
+}
+
+fn driveFor(animation Animation, widget *void) void {
+    if isNull(widget) return
+    animation.Drive(gtk.WidgetFrom(widget, false))
+}
+
+// Animates between two colours, handing each mixed colour to a closure.
+fn TweenColor(
+    widget gtk.IsWidget,
+    from Color,
+    to Color,
+    $apply fn(Color) void,
+    milliseconds u32,
+    curve Curve
+) Animation {
+    const animation = NewCurveAnimation(0.0, 1.0, milliseconds, curve)
+    animation.SetReducedMode(.Shorten)
+    animation.Drive(widget)
+    animation.OnValue(fn(value f64) void capture(from, to, $apply) {
+        apply(MixColor(from, to, value))
+    })
+    animation.Play()
+    animation
+}
+
+// Animates the size request of a widget; a negative target leaves that
+// direction free.
+fn TweenSize(
+    widget gtk.IsWidget,
+    width i32,
+    height i32,
+    milliseconds u32,
+    curve Curve
+) Animation {
+    const pointer = widget.Pointer()
+    const request = sizeRequest(pointer)
+    var fromWidth = request.Minimum
+    var fromHeight = request.Natural
+    if fromWidth < 0 {
+        fromWidth = widget.GetWidth()
+    }
+    if fromHeight < 0 {
+        fromHeight = widget.GetHeight()
+    }
+    const animation = NewCurveAnimation(0.0, 1.0, milliseconds, curve)
+    animation.Drive(widget)
+    animation.OnValue(
+        fn(progress f64) void capture(
+            pointer,
+            fromWidth,
+            fromHeight,
+            width,
+            height
+        )
+        {
+            var nextWidth = -1
+            var nextHeight = -1
+            if width >= 0 {
+                const span = FloatOfInt(width - fromWidth)
+                nextWidth = RoundToInt(FloatOfInt(fromWidth) + span * progress)
+            }
+            if height >= 0 {
+                nextHeight = RoundToInt(
+                    FloatOfInt(
+                        fromHeight
+                    ) + FloatOfInt(height - fromHeight) * progress
+                )
+            }
+            gtk.WidgetFrom(pointer, false).SetSizeRequest(nextWidth, nextHeight)
+        })
+    animation.Play()
+    animation
+}
+
+extern c fn sizeRequestNative(
+    widget *void,
+    width *i32,
+    height *i32
+) void as gtk_widget_get_size_request
+
+fn sizeRequest(widget *void) Measure {
+    var width = -1
+    var height = -1
+    // SAFETY: the widget is live and the out pointers are locals.
+    unsafe {
+        sizeRequestNative(widget, addressOf(width), addressOf(height))
+    }
+    Measure { Minimum = width Natural = height }
+}
