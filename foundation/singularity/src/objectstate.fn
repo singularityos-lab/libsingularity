@@ -1,6 +1,7 @@
 package singularity
 
 import sit.glib
+import sit.gobject
 import texts
 
 fn dataKey(key String) glib.CText {
@@ -42,7 +43,7 @@ fn SetObjectNumber(instance *void, key String, value f64) void {
     const size usize = 8
     // SAFETY: the object owns the block and frees it with the data.
     unsafe {
-        const block = nativeAllocate(size)
+        const block = glib.ZeroedMemory(size)
         *pointerCast<*f64>(block) = value
         setObjectData(
             instance,
@@ -138,7 +139,7 @@ fn storeHandler(
     const size usize = 24
     // SAFETY: the object owns the block and its callback until it dies.
     unsafe {
-        const block = pointerCast<*usize>(nativeAllocate(size))
+        const block = pointerCast<*usize>(glib.ZeroedMemory(size))
         *block = function
         *(block + 1) = pointerAddress(data)
         *(block + 2) = destroy
@@ -334,7 +335,7 @@ fn SetObjectReference(instance *void, key String, other *void) void {
         setObjectData(
             instance,
             name.Pointer(),
-            objectRef(other),
+            gobject.Ref(other),
             unrefPointer()
         )
     }
@@ -356,6 +357,25 @@ fn ForgetAnimation(instance *void, key String) void {
     const name = dataKey(key)
     // SAFETY: clearing the data runs its destroy, which drops the core.
     unsafe {
-        setObjectDataPlain(instance, name.Pointer(), null<*void>())
+        gobject.SetPlainData(instance, name.Pointer(), null<*void>())
+    }
+}
+
+// Returns how many handlers were added to an object under a key; the
+// next handler gets this number as its index.
+//
+// SAFETY: the pointer must be a live GObject.
+fn ObjectHandlerCount(instance *void, key String) i32 {
+    handlerCount(instance, key)
+}
+
+// Removes the handler with an index under a key and releases it.
+//
+// SAFETY: the pointer must be a live GObject.
+fn RemoveObjectHandler(instance *void, key String, index i32) void {
+    const name = dataKey(key + "#" + indexText(index))
+    // SAFETY: clearing the data runs its destroy, which drops the handler.
+    unsafe {
+        gobject.SetPlainData(instance, name.Pointer(), null<*void>())
     }
 }

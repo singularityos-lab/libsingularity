@@ -1,0 +1,365 @@
+package singularity
+
+import sit.gio
+import sit.glib
+import sit.gobject
+import sit.gtk
+
+// Holds the glass tuning the user picks in Settings, each from 0 to 1.
+struct GlassTuning {
+    // Holds how much colour glass gains.
+    Vibrancy f64
+    // Holds how much glass bends what is behind it.
+    Refraction f64
+    // Holds how bright the rim highlight is.
+    Highlight f64
+    // Holds the background effect: "disabled", "glass", "blur" or
+    // "liquid".
+    Mode String
+}
+
+fn tuningFraction(settings gio.Settings, key String) f64 {
+    if !desktopHas(key) return 0.5
+    clampNumber(FloatOfInt(settings.GetInt(key)), 0.0, 100.0) / 100.0
+}
+
+export c var tuningReady u32 as singularity_glass_tuning_ready = 0
+
+export c var tuningSettings usize as singularity_glass_settings = 0
+
+export c var tuningVibrancy f64 as singularity_glass_vibrancy = 0.5
+
+export c var tuningRefraction f64 as singularity_glass_refraction = 0.5
+
+export c var tuningHighlight f64 as singularity_glass_highlight = 0.5
+
+fn readTuning() void {
+    const found = SafeSettings(desktopSchema())
+    // SAFETY: main thread only.
+    unsafe {
+        match found {
+            Some(settings): {
+                tuningVibrancy = tuningFraction(settings, "glass-vibrancy")
+                tuningRefraction = tuningFraction(settings, "liquid-refraction")
+                tuningHighlight = tuningFraction(settings, "liquid-highlight")
+            }
+            None: {}
+        }
+    }
+}
+
+extern c fn tuningChanged(
+    settings *void,
+    key *const u8,
+    data *void
+) void as singularity_glass_tuning_changed {
+    discard settings
+    discard data
+    if tuningKey(glib.TextFromPointer(key)) {
+        readTuning()
+    }
+}
+
+fn tuningChangedPointer() extern c fn(*void, *const u8, *void) void {
+    tuningChanged
+}
+
+fn ensureTuning() void {
+    // SAFETY: main thread only; the settings live for the process.
+    unsafe {
+        if tuningReady != 0 return
+        tuningReady = 1
+        readTuning()
+        const found = SafeSettings(desktopSchema())
+        match found {
+            Some(settings): {
+                const kept = gobject.Ref(settings.Pointer())
+                tuningSettings = pointerAddress(kept)
+                discard gobject.Connect(
+                    kept,
+                    "changed",
+                    pointerAddress(tuningChangedPointer()),
+                    null<*void>(),
+                    0
+                )
+            }
+            None: {}
+        }
+    }
+}
+
+// Reads the glass tuning; without the desktop schema every value is 0.5.
+fn CurrentGlassTuning() GlassTuning {
+    ensureTuning()
+    // SAFETY: main thread only.
+    unsafe {
+        return GlassTuning {
+            Vibrancy = tuningVibrancy
+            Refraction = tuningRefraction
+            Highlight = tuningHighlight
+            Mode = BackgroundEffect()
+        }
+    }
+}
+
+fn tuningNumbers() [3]f64 {
+    ensureTuning()
+    // SAFETY: main thread only.
+    unsafe {
+        return [tuningVibrancy, tuningRefraction, tuningHighlight]
+    }
+}
+
+// Holds a watch on the glass tuning; dropping it stops the handler.
+struct GlassTuningWatch {
+    settings usize
+    handler u64
+
+    fn drop(&self) void {
+        if self.settings == 0 return
+        // SAFETY: the watch owns one reference on the settings object.
+        unsafe {
+            const settings = pointerFromAddress<*void>(self.settings)
+            gobject.Disconnect(settings, self.handler)
+            gobject.Unref(settings)
+        }
+    }
+}
+
+fn tuningKey(key String) bool {
+    key == "background-effect" || key == "glass-vibrancy" ||
+        key == "liquid-refraction" || key == "liquid-highlight" ||
+        key == "dink"
+}
+
+// Runs a handler whenever the glass tuning changes, while the returned
+// watch lives.
+fn OnGlassTuningChanged($handler fn() void) GlassTuningWatch {
+    const found = SafeSettings(desktopSchema())
+    match found {
+        Some(settings): {
+            const callback = cCallback<
+            extern c fn(*void, *const u8, *void) void
+            >(
+                fn(source *void, key *const u8) void capture($handler) {
+                    discard source
+                    if tuningKey(glib.TextFromPointer(key)) {
+                        handler()
+                    }
+                },
+                userData = 3
+            )
+            const native = $callback.IntoNative()
+            const id = gobject.Connect(
+                settings.Pointer(),
+                "changed",
+                pointerAddress(native.Function),
+                native.Data,
+                pointerAddress(native.Destroy)
+            )
+            const kept = gobject.Ref(settings.Pointer())
+            return GlassTuningWatch {
+                settings = pointerAddress(kept)
+                handler = id
+            }
+        }
+        None: {
+            return GlassTuningWatch { settings = 0 handler = 0 }
+        }
+    }
+}
+
+// Names how a glass surface looks.
+enum GlassMaterial {
+    // Bends what is behind it without blur, for small moving parts.
+    Lens
+    // Blurs what is behind it, for panels.
+    Frosted
+}
+
+// Holds the parameters of native glass.
+struct Glass {
+    // Holds the blur radius.
+    Blur f64
+    // Holds how far the rim bends what is behind it.
+    Refraction f64
+    // Holds the width of the bending rim.
+    Bezel f64
+    // Holds the magnification.
+    Zoom f64
+    // Holds the colour saturation.
+    Saturation f64
+    // Holds the opacity.
+    Opacity f64
+
+    // Returns the same glass with another opacity.
+    fn WithOpacity(self, opacity f64) Glass {
+        Glass {
+            Blur = self.Blur
+            Refraction = self.Refraction
+            Bezel = self.Bezel
+            Zoom = self.Zoom
+            Saturation = self.Saturation
+            Opacity = opacity
+        }
+    }
+
+    // Puts this glass behind a widget and tells whether native glass is
+    // available; zero opacity removes it.
+    fn Apply(self, widget gtk.IsWidget) bool {
+        if !gtk.GlassSupported() return false
+        if self.Opacity <= 0.0 {
+            // SAFETY: the widget is live; null removes the glass.
+            unsafe {
+                return gtk.SetWidgetGlass(widget.Pointer(), null<*const f32>())
+            }
+        }
+        const values = self.values()
+        // SAFETY: the widget is live and the array holds six floats.
+        unsafe {
+            return gtk.SetWidgetGlass(widget.Pointer(), addressOf(values[0]))
+        }
+    }
+
+    // Draws this glass inside a rounded rectangle of a snapshot and tells
+    // whether native glass drew it.
+    fn Append(
+        self,
+        snapshot Snapshot,
+        x f64,
+        y f64,
+        width f64,
+        height f64,
+        radius f64
+    ) bool {
+        if !gtk.GlassSupported() || self.Opacity <= 0.0 return false
+        const shape = roundedOf(x, y, width, height, radius)
+        const values = self.values()
+        // SAFETY: the snapshot is live; the arrays have the native layout.
+        unsafe {
+            return gtk.SnapshotAppendGlass(
+                snapshot.Pointer(),
+                addressOf(shape[0]),
+                addressOf(values[0])
+            )
+        }
+    }
+
+    fn values(self) [6]f32 {
+        [
+            narrowFloat(self.Blur),
+            narrowFloat(self.Refraction),
+            narrowFloat(self.Bezel),
+            narrowFloat(self.Zoom),
+            narrowFloat(self.Saturation),
+            narrowFloat(self.Opacity)
+        ]
+    }
+}
+
+// Returns the lens glass for small moving parts, tuned by the user.
+fn LensGlass() Glass {
+    const tuning = tuningNumbers()
+    Glass {
+        Blur = 0.0
+        Refraction = 1.5 + tuning[1] * 4.0
+        Bezel = 6.0
+        Zoom = 1.06 + tuning[1] * 0.12
+        Saturation = 1.0 + tuning[0] * 0.8
+        Opacity = 1.0
+    }
+}
+
+// Returns the frosted glass for panels, tuned by the user.
+fn FrostedGlass() Glass {
+    const tuning = tuningNumbers()
+    Glass {
+        Blur = 14.0
+        Refraction = 2.0 + tuning[1] * 8.0
+        Bezel = 12.0
+        Zoom = 1.0
+        Saturation = 1.0 + tuning[0] * 0.9
+        Opacity = 1.0
+    }
+}
+
+// Returns the glass of a material.
+fn GlassOf(material GlassMaterial) Glass {
+    match material {
+        Lens: {
+            return LensGlass()
+        }
+        Frosted: {
+            return FrostedGlass()
+        }
+    }
+}
+
+// Removes the glass behind a widget.
+fn RemoveGlass(widget gtk.IsWidget) void {
+    if !gtk.GlassSupported() return
+    // SAFETY: the widget is live; null removes the glass.
+    unsafe {
+        discard gtk.SetWidgetGlass(widget.Pointer(), null<*const f32>())
+    }
+}
+
+// Tells whether the running toolkit can draw native glass.
+fn GlassSupported() bool {
+    gtk.GlassSupported()
+}
+
+// Tells whether glass under a widget is drawn by the GPU.
+fn GlassAccelerated(widget gtk.IsWidget) bool {
+    if !gtk.GlassSupported() return false
+    // SAFETY: the widget is live.
+    unsafe {
+        return gtk.GlassAccelerated(widget.Pointer())
+    }
+}
+
+// Holds the corners of the border box of a widget.
+struct BorderBox {
+    // Holds the box in widget coordinates.
+    Box Bounds
+    // Holds the top left radius.
+    TopLeft f64
+    // Holds the top right radius.
+    TopRight f64
+    // Holds the bottom right radius.
+    BottomRight f64
+    // Holds the bottom left radius.
+    BottomLeft f64
+}
+
+// Returns the border box of a widget with its CSS radii, when the
+// toolkit can tell.
+fn WidgetBorderBox(widget gtk.IsWidget) Option<BorderBox> {
+    var box [12]f32 = roundedOf(0.0, 0.0, 0.0, 0.0, 0.0)
+    // SAFETY: the widget is live and the array is a GskRoundedRect.
+    unsafe {
+        if !gtk.BorderBox(widget.Pointer(), addressOf(box[0])) return .None
+    }
+    .Some(
+        BorderBox {
+        Box = Bounds {
+            X = f64.From(box[0])
+            Y = f64.From(box[1])
+            Width = f64.From(box[2])
+            Height = f64.From(box[3])
+        }
+        TopLeft = f64.From(box[4])
+        TopRight = f64.From(box[6])
+        BottomRight = f64.From(box[8])
+        BottomLeft = f64.From(box[10])
+    }
+    )
+}
+
+fn tuningSource() usize {
+    ensureTuning()
+    // SAFETY: main thread only.
+    unsafe {
+        return tuningSettings
+    }
+}

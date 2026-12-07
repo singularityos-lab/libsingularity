@@ -1,0 +1,159 @@
+package singularity
+
+import sit.glib
+import sit.gobject
+import sit.gtk
+
+export c var glassBinType usize as singularity_glass_bin_type = 0
+
+fn glassBinKind() usize {
+    // SAFETY: the type is registered once on the main thread.
+    unsafe {
+        if glassBinType == 0 {
+            glassBinType = registerCustomType(
+                cString("SingularityGlassBin"),
+                cString("glass")
+            )
+        }
+        return glassBinType
+    }
+}
+
+fn glassMaterialSlot() usize {
+    0
+}
+
+fn materialOf(widget *void) GlassMaterial {
+    if customNumber(widget, glassMaterialSlot()) != 0.0 return .Lens
+    .Frosted
+}
+
+fn refreshGlass(widget *void) void {
+    const shown = gtk.WidgetFrom(widget, false)
+    const glass = GlassOf(materialOf(widget))
+    if glass.Apply(shown) && GlassAccelerated(shown) {
+        shown.AddCssClass("glass-native")
+    }
+    if !GlassAccelerated(shown) || !GlassSupported() {
+        shown.RemoveCssClass("glass-native")
+    }
+    match materialOf(widget) {
+        Lens: {
+            shown.AddCssClass("lens")
+        }
+        Frosted: {
+            shown.RemoveCssClass("lens")
+        }
+    }
+}
+
+fn followTuning(widget *void) void {
+    const source = tuningSource()
+    if source == 0 return
+    const callback = cCallback<
+    extern c fn(*void, *const u8, *void) void
+    >(
+        fn(settings *void, key *const u8) void capture(widget) {
+            discard settings
+            if tuningKey(glib.TextFromPointer(key)) {
+                refreshGlass(widget)
+            }
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNative()
+    // SAFETY: the tuning settings live for the process.
+    unsafe {
+        const settings = pointerFromAddress<*void>(source)
+        const id = gobject.Connect(
+            settings,
+            "changed",
+            pointerAddress(native.Function),
+            native.Data,
+            pointerAddress(native.Destroy)
+        )
+        const stop = fn() void capture(settings, id) {
+            gobject.Disconnect(settings, id)
+        }
+        discard connectEvent(widget, "destroy", $stop)
+    }
+}
+
+// Holds a widget drawn over native glass; without native glass it keeps
+// the plain style of its CSS.
+struct GlassBin {
+    // Holds the widget.
+    Widget gtk.Widget
+
+    // Replaces the child.
+    fn SetChild(self, child gtk.IsWidget) void {
+        self.ClearChild()
+        const shown = gtk.WidgetFrom(child.Pointer(), false)
+        CustomWidgetOf(self.Widget).Adopt(shown)
+    }
+
+    // Removes the child.
+    fn ClearChild(self) void {
+        const first = self.Widget.GetFirstChild()
+        match first {
+            Some(child): {
+                CustomWidgetOf(self.Widget).Release(child)
+            }
+            None: {}
+        }
+    }
+
+    // Changes the material.
+    fn SetMaterial(self, material GlassMaterial) void {
+        var code = 0.0
+        match material {
+            Lens: {
+                code = 1.0
+            }
+            Frosted: {}
+        }
+        const widget = self.Widget.Pointer()
+        if customNumber(widget, glassMaterialSlot()) == code return
+        setCustomNumber(widget, glassMaterialSlot(), code)
+        refreshGlass(widget)
+    }
+
+    // Returns the material.
+    fn Material(self) GlassMaterial {
+        materialOf(self.Widget.Pointer())
+    }
+}
+
+// Creates a glass bin around a child with a material.
+fn NewGlassBin(child Option<gtk.Widget>, material GlassMaterial) GlassBin {
+    const custom = newCustomOfType(glassBinKind(), "glass-bin")
+    const widget = custom.Widget.Pointer()
+    const bin = GlassBin { Widget = gtk.WidgetFrom(widget, false) }
+    match material {
+        Lens: {
+            setCustomNumber(widget, glassMaterialSlot(), 1.0)
+        }
+        Frosted: {}
+    }
+    match child {
+        Some(shown): {
+            bin.SetChild(shown)
+        }
+        None: {}
+    }
+    followTuning(widget)
+    discard connectEvent(widget, "realize", fn() void capture(widget) {
+        refreshGlass(widget)
+    })
+    discard connectEvent(widget, "destroy", fn() void capture(widget) {
+        const first = gtk.WidgetFrom(widget, false).GetFirstChild()
+        match first {
+            Some(found): {
+                CustomWidgetOf(gtk.WidgetFrom(widget, false)).Release(found)
+            }
+            None: {}
+        }
+    })
+    refreshGlass(widget)
+    bin
+}

@@ -1,48 +1,10 @@
 package singularity
 
 import reals
+import sit.gdk
 import sit.glib
 import sit.gobject
 import sit.gtk
-
-extern c fn frameTime(clock *void) i64 as gdk_frame_clock_get_frame_time
-
-extern c fn widgetFrameClock(widget *void) *void as gtk_widget_get_frame_clock
-
-extern c fn objectRef(instance *void) *void as g_object_ref
-
-extern c fn idleAddNative(
-    priority i32,
-    callback extern c fn(*void) i32,
-    data *void,
-    destroy extern c fn(*void) void
-) u32 as g_idle_add_full
-
-extern c fn timeoutAddNative(
-    priority i32,
-    interval u32,
-    callback extern c fn(*void) i32,
-    data *void,
-    destroy extern c fn(*void) void
-) u32 as g_timeout_add_full
-
-extern c fn sourceRemoveNative(id u32) i32 as g_source_remove
-
-extern c fn monotonicTime() i64 as g_get_monotonic_time
-
-extern c fn connectSignal(
-    instance *void,
-    name *const u8,
-    callback *void,
-    data *void,
-    destroy *void,
-    flags u32
-) u64 as g_signal_connect_data
-
-extern c fn disconnectSignal(
-    instance *void,
-    id u64
-) void as g_signal_handler_disconnect
 
 // Tells where an animation is in its life.
 enum AnimationState {
@@ -374,7 +336,7 @@ fn newCore(kind usize) *f64 {
     const size = coreSlots() * 8
     // SAFETY: g_malloc0 returns zeroed storage that the core owns.
     unsafe {
-        const core = pointerCast<*f64>(nativeAllocate(size))
+        const core = pointerCast<*f64>(glib.ZeroedMemory(size))
         setWord(core, slotRefs(), 1)
         setWord(core, slotKind(), kind)
         setNumber(core, slotLastTime(), -1.0)
@@ -818,7 +780,7 @@ extern c fn animationTick(
     }
     // SAFETY: GTK passes the live frame clock of the widget.
     unsafe {
-        stepCore(core, FloatOf(frameTime(clock)))
+        stepCore(core, FloatOf(gdk.FrameTime(clock)))
     }
     if wordAt(core, slotState()) != statePlaying() {
         setWord(core, slotTick(), 0)
@@ -843,7 +805,7 @@ extern c fn animationUnrealized(
     retainCore(core)
     // SAFETY: the idle source owns the reference taken above.
     unsafe {
-        discard idleAddNative(
+        discard glib.AddIdleCallback(
             200,
             animationSkipIdlePointer(),
             data,
@@ -929,17 +891,12 @@ fn attachCore(core *f64) void {
         retainCore(core)
         // SAFETY: the handler owns the reference taken above.
         unsafe {
-            const id = connectSignal(
+            const id = gobject.Connect(
                 widget,
-                cString("unrealize"),
-                pointerFromAddress<*void>(
-                    pointerAddress(animationUnrealizedPointer())
-                ),
+                "unrealize",
+                pointerAddress(animationUnrealizedPointer()),
                 pointerCast<*void>(core),
-                pointerFromAddress<*void>(
-                    pointerAddress(animationUnrealizeRemovedPointer())
-                ),
-                0
+                pointerAddress(animationUnrealizeRemovedPointer())
             )
             setWord(core, slotUnrealize(), usize.From(id))
         }
@@ -962,7 +919,7 @@ fn detachCore(core *f64) void {
             gtk.RemoveTickCallback(widget, id)
         }
         if handler != 0 {
-            disconnectSignal(widget, u64.From(handler))
+            gobject.Disconnect(widget, u64.From(handler))
         }
     }
 }
@@ -972,9 +929,9 @@ fn nowFor(widget *void) f64 {
     if isNull(widget) return -1.0
     // SAFETY: the core drops the widget when the widget is disposed.
     unsafe {
-        const clock = widgetFrameClock(widget)
+        const clock = gtk.FrameClock(widget)
         if isNull(clock) return -1.0
-        return FloatOf(frameTime(clock))
+        return FloatOf(gdk.FrameTime(clock))
     }
 }
 
@@ -1321,7 +1278,7 @@ struct Animation {
         }
         // SAFETY: g_get_monotonic_time has no preconditions.
         unsafe {
-            self.TrackAt(FloatOf(monotonicTime()), value)
+            self.TrackAt(FloatOf(glib.GetMonotonicTime()), value)
         }
     }
 
@@ -1442,7 +1399,7 @@ fn addFrame(core *f64, rawOffset f64, value f64, curve Curve) void {
     unsafe {
         if isNull(pointerAt(core, slotFrames())) {
             const size = maxFrames() * 3 * 8
-            setWord(core, slotFrames(), pointerAddress(nativeAllocate(size)))
+            setWord(core, slotFrames(), pointerAddress(glib.ZeroedMemory(size)))
         }
         const frames = pointerCast<*f64>(pointerAt(core, slotFrames()))
         var index = count
@@ -1618,7 +1575,7 @@ fn activeSnapshot(detachedOnly bool) *usize {
     const size = (count + 1) * 8
     // SAFETY: the buffer ends with zero; listed cores are retained.
     unsafe {
-        const found = pointerCast<*usize>(nativeAllocate(size))
+        const found = pointerCast<*usize>(glib.ZeroedMemory(size))
         var index usize = 0
         cursor = activeCores()
         while cursor != 0 {
@@ -1681,7 +1638,7 @@ extern c fn fallbackTick(data *void) i32 as singularity_motion_fallback_tick {
     discard data
     // SAFETY: g_get_monotonic_time has no preconditions.
     unsafe {
-        stepAll(FloatOf(monotonicTime()), true)
+        stepAll(FloatOf(glib.GetMonotonicTime()), true)
     }
     if needsFallback() return 1
     // SAFETY: the source ends by returning zero.
@@ -1710,13 +1667,13 @@ fn updateFallback() void {
     unsafe {
         if !needsFallback() {
             if fallbackSource != 0 {
-                discard sourceRemoveNative(fallbackSource)
+                discard glib.SourceRemove(fallbackSource)
                 fallbackSource = 0
             }
             return
         }
         if fallbackSource != 0 return
-        fallbackSource = timeoutAddNative(
+        fallbackSource = glib.AddTimeoutCallback(
             0,
             8,
             fallbackTickPointer(),
@@ -1777,6 +1734,6 @@ fn stepManual(now f64) void {
 fn monotonicNow() f64 {
     // SAFETY: g_get_monotonic_time has no preconditions.
     unsafe {
-        return FloatOf(monotonicTime())
+        return FloatOf(glib.GetMonotonicTime())
     }
 }

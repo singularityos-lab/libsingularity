@@ -8,82 +8,6 @@ import sit.gobject
 import sit.gtk
 import texts
 
-extern c fn propertyRead(
-    instance *void,
-    name *const u8,
-    target *gobject.Value
-) void as g_object_get_property
-
-extern c fn propertyWrite(
-    instance *void,
-    name *const u8,
-    source *gobject.Value
-) void as g_object_set_property
-
-extern c fn findProperty(
-    klass *void,
-    name *const u8
-) *void as g_object_class_find_property
-
-extern c fn valueDouble(source *gobject.Value) f64 as g_value_get_double
-
-extern c fn valueFloat(source *gobject.Value) f32 as g_value_get_float
-
-extern c fn valueInt(source *gobject.Value) i32 as g_value_get_int
-
-extern c fn valueBoolean(source *gobject.Value) i32 as g_value_get_boolean
-
-extern c fn valueSetDouble(
-    target *gobject.Value,
-    value f64
-) void as g_value_set_double
-
-extern c fn valueSetFloat(
-    target *gobject.Value,
-    value f32
-) void as g_value_set_float
-
-extern c fn valueSetInt(
-    target *gobject.Value,
-    value i32
-) void as g_value_set_int
-
-extern c fn gtkMinorVersion() u32 as gtk_get_minor_version
-
-extern c fn gtkMajorVersion() u32 as gtk_get_major_version
-
-extern c fn gtkSettingsDefault() *void as gtk_settings_get_default
-
-extern c fn settingsNew(schema *const u8) *void as g_settings_new
-
-extern c fn settingsBoolean(
-    settings *void,
-    key *const u8
-) i32 as g_settings_get_boolean
-
-extern c fn settingsDouble(
-    settings *void,
-    key *const u8
-) f64 as g_settings_get_double
-
-extern c fn settingsSetBoolean(
-    settings *void,
-    key *const u8,
-    value i32
-) i32 as g_settings_set_boolean
-
-extern c fn settingsSetDouble(
-    settings *void,
-    key *const u8,
-    value f64
-) i32 as g_settings_set_double
-
-extern c fn setObjectDataPlain(
-    instance *void,
-    key *const u8,
-    data *void
-) void as g_object_set_data
-
 // Names the shared motion durations.
 enum Duration {
     // Takes no time.
@@ -381,15 +305,13 @@ fn motionGtkChangedPointer() extern c fn(*void, *void, *void) void {
 fn readMotionSettings(settings *void) void {
     // SAFETY: main thread only; the settings live for the process.
     unsafe {
-        motionReduce = settingsBoolean(settings, cString("reduce-motion"))
+        const shown = gio.SettingsFrom(settings, false)
+        motionReduce = glib.FromBool(shown.GetBoolean("reduce-motion"))
         if desktopHas("motion-duration-scale") {
-            motionScaleValue = settingsDouble(
-                settings,
-                cString("motion-duration-scale")
-            )
+            motionScaleValue = shown.GetDouble("motion-duration-scale")
         }
         if desktopHas("dink") {
-            motionPaper = settingsBoolean(settings, cString("dink"))
+            motionPaper = glib.FromBool(shown.GetBoolean("dink"))
         }
     }
 }
@@ -404,30 +326,24 @@ fn ensureMotion() void {
             motionManualTime = 0.0
         }
         if desktopHas("reduce-motion") {
-            const name = glib.NewCText(desktopSchema())
-            const settings = settingsNew(name.Pointer())
+            const created = gio.NewSettings(desktopSchema())
+            const settings = gobject.Ref(created.Pointer())
             motionSettings = pointerAddress(settings)
             readMotionSettings(settings)
-            discard connectSignal(
+            discard gobject.Connect(
                 settings,
-                cString("changed"),
-                pointerFromAddress<*void>(
-                    pointerAddress(motionSettingChangedPointer())
-                ),
-                null<*void>(),
+                "changed",
+                pointerAddress(motionSettingChangedPointer()),
                 null<*void>(),
                 0
             )
         }
-        const gtkSettings = gtkSettingsDefault()
+        const gtkSettings = gtk.DefaultSettings()
         if !isNull(gtkSettings) {
-            discard connectSignal(
+            discard gobject.Connect(
                 gtkSettings,
-                cString("notify::gtk-enable-animations"),
-                pointerFromAddress<*void>(
-                    pointerAddress(motionGtkChangedPointer())
-                ),
-                null<*void>(),
+                "notify::gtk-enable-animations",
+                pointerAddress(motionGtkChangedPointer()),
                 null<*void>(),
                 0
             )
@@ -494,7 +410,7 @@ fn OnMotionChanged($handler fn() void) MotionWatch {
     unsafe {
         if motionHandlers == 0 {
             const size = handlerSlots() * 3 * 8
-            motionHandlers = pointerAddress(nativeAllocate(size))
+            motionHandlers = pointerAddress(glib.ZeroedMemory(size))
         }
         const table = pointerFromAddress<*usize>(motionHandlers)
         var index usize = 0
@@ -518,16 +434,16 @@ fn AnimationsEnabled() bool {
     ensureMotion()
     // SAFETY: GTK owns the settings; the value is unset here.
     unsafe {
-        const settings = gtkSettingsDefault()
+        const settings = gtk.DefaultSettings()
         if isNull(settings) return true
         var holder = gobject.Value { A = 0 B = 0 C = 0 }
         discard valueInit(addressOf(holder), 20)
-        propertyRead(
+        gobject.ReadProperty(
             settings,
             cString("gtk-enable-animations"),
             addressOf(holder)
         )
-        const enabled = valueBoolean(addressOf(holder)) != 0
+        const enabled = gobject.ValueBool(addressOf(holder))
         valueUnset(addressOf(holder))
         return enabled
     }
@@ -560,11 +476,10 @@ fn SetMotionReduced(reduce bool) void {
     unsafe {
         motionReduce = glib.FromBool(reduce)
         if motionSettings != 0 {
-            discard settingsSetBoolean(
+            discard gio.SettingsFrom(
                 pointerFromAddress<*void>(motionSettings),
-                cString("reduce-motion"),
-                glib.FromBool(reduce)
-            )
+                false
+            ).SetBoolean("reduce-motion", reduce)
         }
     }
     if !gio.SchemaHasKey(interfaceSchema(), "enable-animations") {
@@ -594,9 +509,12 @@ fn SetMotionDurationScale(scale f64) void {
     unsafe {
         motionScaleValue = scale
         if motionSettings != 0 && desktopHas("motion-duration-scale") {
-            discard settingsSetDouble(
-                pointerFromAddress<*void>(motionSettings),
-                cString("motion-duration-scale"),
+            discard gio.SettingsSetDouble(
+                gio.SettingsFrom(
+                    pointerFromAddress<*void>(motionSettings),
+                    false
+                ),
+                "motion-duration-scale",
                 scale
             )
         }
@@ -758,7 +676,7 @@ fn MotionCss() String {
 fn MotionCssVariablesSupported() bool {
     // SAFETY: the version getters have no preconditions.
     unsafe {
-        return gtkMajorVersion() > 4 || gtkMinorVersion() >= 16
+        return gtk.MajorVersion() > 4 || gtk.MinorVersion() >= 16
     }
 }
 
@@ -853,7 +771,7 @@ fn propertyType(instance *void, property String) usize {
     // SAFETY: a live instance; the spec keeps its type in word 3.
     unsafe {
         const klass = pointerFromAddress<*void>(*pointerCast<*usize>(instance))
-        const spec = findProperty(klass, name.Pointer())
+        const spec = gobject.ClassFindProperty(klass, name.Pointer())
         if isNull(spec) return 0
         return *(pointerCast<*usize>(spec) + 3)
     }
@@ -879,16 +797,16 @@ fn readProperty(instance *void, property String) f64 {
     // SAFETY: the value is initialised, read and unset here.
     unsafe {
         discard valueInit(addressOf(holder), kind)
-        propertyRead(instance, name.Pointer(), addressOf(holder))
+        gobject.ReadProperty(instance, name.Pointer(), addressOf(holder))
         var number = 0.0
         if kind == doubleType() {
-            number = valueDouble(addressOf(holder))
+            number = gobject.ValueDouble(addressOf(holder))
         }
         if kind == floatType() {
-            number = f64.From(valueFloat(addressOf(holder)))
+            number = f64.From(gobject.ValueFloat(addressOf(holder)))
         }
         if kind == intType() {
-            number = f64.From(valueInt(addressOf(holder)))
+            number = f64.From(gobject.ValueInt(addressOf(holder)))
         }
         valueUnset(addressOf(holder))
         return number
@@ -904,15 +822,15 @@ fn writeProperty(instance *void, property String, number f64) void {
     unsafe {
         discard valueInit(addressOf(holder), kind)
         if kind == doubleType() {
-            valueSetDouble(addressOf(holder), number)
+            gobject.SetValueDouble(addressOf(holder), number)
         }
         if kind == floatType() {
-            valueSetFloat(addressOf(holder), narrowFloat(number))
+            gobject.SetValueFloat(addressOf(holder), narrowFloat(number))
         }
         if kind == intType() {
-            valueSetInt(addressOf(holder), RoundToInt(number))
+            gobject.SetValueInt(addressOf(holder), RoundToInt(number))
         }
-        propertyWrite(instance, name.Pointer(), addressOf(holder))
+        gobject.WriteProperty(instance, name.Pointer(), addressOf(holder))
         valueUnset(addressOf(holder))
     }
 }
@@ -959,7 +877,7 @@ fn forgetOn(instance *void, property String) void {
     const key = glib.NewCText(propertyKey(property))
     // SAFETY: clearing the data runs its destroy notify once.
     unsafe {
-        setObjectDataPlain(instance, key.Pointer(), null<*void>())
+        gobject.SetPlainData(instance, key.Pointer(), null<*void>())
     }
 }
 
@@ -1145,18 +1063,16 @@ fn TweenSize(
     animation
 }
 
-extern c fn sizeRequestNative(
-    widget *void,
-    width *i32,
-    height *i32
-) void as gtk_widget_get_size_request
-
 fn sizeRequest(widget *void) Measure {
     var width = -1
     var height = -1
     // SAFETY: the widget is live and the out pointers are locals.
     unsafe {
-        sizeRequestNative(widget, addressOf(width), addressOf(height))
+        gtk.SizeRequest(widget, addressOf(width), addressOf(height))
     }
     Measure { Minimum = width Natural = height }
+}
+
+fn setObjectDataPlain(instance *void, key *const u8, data *void) void {
+    gobject.SetPlainData(instance, key, data)
 }

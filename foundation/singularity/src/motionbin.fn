@@ -36,6 +36,31 @@ fn binTransformInput() usize {
     7
 }
 
+fn binNative() usize {
+    8
+}
+
+fn binUsesNative(widget *void) bool {
+    customNumber(widget, binNative()) != 0.0
+}
+
+fn pushNativeTransform(widget *void) bool {
+    var transform = nullPointer()
+    if !binIdentity(widget) {
+        transform = binTransform(
+            widget,
+            gtk.WidgetWidth(widget),
+            gtk.WidgetHeight(widget)
+        )
+    }
+    // SAFETY: the widget is live; the transform is released after use.
+    unsafe {
+        const done = gtk.SetVisualTransform(widget, transform)
+        gtk.TransformUnref(transform)
+        return done
+    }
+}
+
 fn motionBinKind() usize {
     // SAFETY: the type is registered once on the main thread.
     unsafe {
@@ -70,7 +95,7 @@ fn binTransform(widget *void, width i32, height i32) *void {
     const back [2]f32 = [narrowFloat(0.0 - originX), narrowFloat(0.0 - originY)]
     // SAFETY: each GSK call consumes the transform it is given.
     unsafe {
-        var transform = nativeTransformTranslate(
+        var transform = gtk.TransformTranslate(
             null<*void>(),
             addressOf(origin[0])
         )
@@ -79,11 +104,13 @@ fn binTransform(widget *void, width i32, height i32) *void {
             narrowFloat(scaleX),
             narrowFloat(scaleY)
         )
-        return nativeTransformTranslate(transform, addressOf(back[0]))
+        return gtk.TransformTranslate(transform, addressOf(back[0]))
     }
 }
 
 fn binChanged(widget *void) void {
+    const input = customNumber(widget, binTransformInput()) != 0.0
+    if !input && binUsesNative(widget) && pushNativeTransform(widget) return
     if customNumber(widget, binTransformInput()) != 0.0 {
         // SAFETY: the widget is a live motion bin.
         unsafe {
@@ -95,7 +122,9 @@ fn binChanged(widget *void) void {
 }
 
 fn binDraw(widget *void, snapshot Snapshot, width i32, height i32) void {
-    if customNumber(widget, binTransformInput()) != 0.0 || binIdentity(widget) {
+    const plain = customNumber(widget, binTransformInput()) != 0.0 ||
+        binUsesNative(widget) || binIdentity(widget)
+    if plain {
         snapshot.Children()
         return
     }
@@ -126,9 +155,14 @@ fn binAllocate(widget *void, width i32, height i32, baseline i32) void {
     }
     // SAFETY: the widget is live while GTK allocates it.
     unsafe {
-        const child = nativeFirstChild(widget)
-        if isNull(child) || nativeWidgetVisible(child) == 0 return
-        nativeWidgetAllocate(child, width, height, baseline, transform)
+        const child = gtk.FirstChild(widget)
+        if !isNull(child) && gtk.WidgetVisible(child) {
+            gtk.Allocate(child, width, height, baseline, transform)
+        }
+    }
+    if customNumber(widget, binTransformInput()) == 0.0 &&
+        binUsesNative(widget) {
+        discard pushNativeTransform(widget)
     }
 }
 
@@ -145,7 +179,7 @@ struct MotionBin implements Animatable {
         self.ClearChild()
         // SAFETY: both widgets are live and the child has no parent.
         unsafe {
-            nativeSetParent(child.Pointer(), self.Widget.Pointer())
+            gtk.SetParent(child.Pointer(), self.Widget.Pointer())
         }
         self.Widget.QueueResize()
     }
@@ -154,9 +188,9 @@ struct MotionBin implements Animatable {
     fn ClearChild(self) void {
         // SAFETY: the first child belongs to this widget.
         unsafe {
-            const child = nativeFirstChild(self.Widget.Pointer())
+            const child = gtk.FirstChild(self.Widget.Pointer())
             if !isNull(child) {
-                nativeUnparent(child)
+                gtk.Unparent(child)
             }
         }
     }
@@ -244,10 +278,43 @@ struct MotionBin implements Animatable {
         if enabled {
             flag = 1.0
         }
-        setCustomNumber(self.Widget.Pointer(), binTransformInput(), flag)
+        const widget = self.Widget.Pointer()
+        setCustomNumber(widget, binTransformInput(), flag)
+        if binUsesNative(widget) && enabled {
+            // SAFETY: the widget is live; null clears the transform.
+            unsafe {
+                discard gtk.SetVisualTransform(widget, nullPointer())
+            }
+        }
+        if binUsesNative(widget) && !enabled {
+            discard pushNativeTransform(widget)
+        }
         // SAFETY: the widget is a live motion bin.
         unsafe {
-            gtk.QueueAllocate(self.Widget.Pointer())
+            gtk.QueueAllocate(widget)
+        }
+    }
+
+    // Tells whether the toolkit moves the child itself, without a
+    // transform node in the snapshot.
+    fn UsesNativeTransform(self) bool {
+        binUsesNative(self.Widget.Pointer())
+    }
+
+    // Clips the drawing of the child to a rounded rectangle, and tells
+    // whether the toolkit can.
+    fn SetVisualClip(
+        self,
+        x f64,
+        y f64,
+        width f64,
+        height f64,
+        radius f64
+    ) bool {
+        const clip = roundedOf(x, y, width, height, radius)
+        // SAFETY: the widget is live and the array is a GskRoundedRect.
+        unsafe {
+            return gtk.SetVisualClip(self.Widget.Pointer(), addressOf(clip[0]))
         }
     }
 
@@ -352,6 +419,13 @@ fn NewEmptyMotionBin() MotionBin {
     setCustomNumber(widget, binScaleY(), 1.0)
     setCustomNumber(widget, binOriginX(), 0.5)
     setCustomNumber(widget, binOriginY(), 0.5)
+    // SAFETY: the widget is live; null asks for no transform yet.
+    unsafe {
+        if gtk.SetVisualTransform(widget, nullPointer()) {
+            setCustomNumber(widget, binNative(), 1.0)
+            discard gtk.SetVisualOpacity(widget, 1.0)
+        }
+    }
     wrapBin(widget)
 }
 

@@ -127,8 +127,20 @@ fn measureOption(host *void, option *void) bool {
     setCustomNumber(host, indicatorY(), f64.From(area[1]))
     setCustomNumber(host, indicatorWidth(), width)
     setCustomNumber(host, indicatorHeight(), height)
-    setCustomNumber(host, indicatorRadius(), height / 2.0)
+    setCustomNumber(host, indicatorRadius(), optionRadius(option, height))
     true
+}
+
+fn optionRadius(option *void, height f64) f64 {
+    const box = WidgetBorderBox(gtk.WidgetFrom(option, false))
+    match box {
+        Some(found): {
+            return found.TopLeft
+        }
+        None: {
+            return height / 2.0
+        }
+    }
 }
 
 fn placeIndicator(host *void) void {
@@ -335,13 +347,49 @@ fn drawIndicator(host *void, snapshot Snapshot) void {
     const indicator = GlassIndicator { host = host }
     const tint = indicator.Tint()
     const opacity = clampNumber(lift, 0.0, 1.0)
+    const left = centerX - width / 2.0
+    const top = centerY - height / 2.0
+    var drawn = false
+    if GlassAccelerated(gtk.WidgetFrom(host, false)) {
+        const glass = LensGlass().WithOpacity(opacity)
+        drawn = glass.Append(snapshot, left, top, width, height, radius)
+    }
+    var strength = 1.0
+    if drawn {
+        strength = 0.6
+    }
     snapshot.FillRounded(
-        WithAlpha(tint, tint.Alpha * opacity),
-        centerX - width / 2.0,
-        centerY - height / 2.0,
+        WithAlpha(tint, tint.Alpha * strength * opacity),
+        left,
+        top,
         width,
         height,
         radius
+    )
+    if !drawn return
+    const light = Rgba(1.0, 1.0, 1.0, 0.55 * opacity)
+    const shade = Rgba(1.0, 1.0, 1.0, 0.18 * opacity)
+    snapshot.InsetShadow(
+        light,
+        left,
+        top,
+        width,
+        height,
+        radius,
+        [0.0, 1.0],
+        0.0,
+        1.0
+    )
+    snapshot.InsetShadow(
+        shade,
+        left,
+        top,
+        width,
+        height,
+        radius,
+        [0.0, -1.0],
+        0.0,
+        2.0
     )
 }
 
@@ -675,8 +723,8 @@ fn followStack(
         {
             // SAFETY: the host still holds a reference on the stack.
             unsafe {
-                disconnectSignal(stack, changed)
-                disconnectSignal(pages, rebuilt)
+                gobject.Disconnect(stack, changed)
+                gobject.Disconnect(pages, rebuilt)
             }
         })
 }

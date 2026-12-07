@@ -1,5 +1,7 @@
 package singularity
 
+import sit.glib
+
 // Tells how a group plays its children.
 enum GroupMode {
     // Plays every child at once and finishes with the last one.
@@ -69,7 +71,7 @@ fn newGroupCore(sequence bool) *f64 {
     const capacity = groupCapacity() * 8
     // SAFETY: g_malloc0 returns zeroed storage the group owns.
     unsafe {
-        const core = pointerCast<*f64>(nativeAllocate(size))
+        const core = pointerCast<*f64>(glib.ZeroedMemory(size))
         setWord(core, slotRefs(), 1)
         setWord(core, slotKind(), groupKind())
         if sequence {
@@ -78,7 +80,7 @@ fn newGroupCore(sequence bool) *f64 {
         setWord(
             core,
             groupSlotChildren(),
-            pointerAddress(nativeAllocate(capacity))
+            pointerAddress(glib.ZeroedMemory(capacity))
         )
         return core
     }
