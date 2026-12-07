@@ -154,27 +154,6 @@ struct Application {
         gio.ApplicationFrom(self.Native.Pointer(), false)
     }
 
-    // Takes the bus name. Returns nothing when this is the first
-    // instance; otherwise forwards the command line to the running one
-    // and returns its exit status.
-    fn Register(self, arguments texts.List) Option<i32> {
-        const base = self.Base()
-        const registered = base.Register(
-            gio.CancellableFromNullable(nullPointer())
-        ) else {
-            return .None
-        }
-        discard registered
-        if !base.GetIsRemote() return .None
-        const vector = newtextVector(arguments)
-        // SAFETY: the vector lives across the call.
-        unsafe {
-            return .Some(
-                applicationRun(base.Pointer(), vector.count, vector.Pointer())
-            )
-        }
-    }
-
     // Adds an application action that posts a message when activated.
     fn AddAction(self, name String, code u64) gio.SimpleAction {
         const command = newSimpleAction(name)
@@ -263,13 +242,68 @@ struct Application {
     }
 }
 
-// Ends the application once its loop is over, as a run would: emits
-// shutdown, releases the application and runs the pending main loop work,
-// so every handler, action and export is freed before the program ends.
-fn EndApplication($application Application) void {
-    discard gobject.EmitSignal(application.Native.Pointer(), "shutdown")
+// Runs the application through GLib, which takes the bus name, hands the
+// command line to an instance that already runs, or emits startup and the
+// command line here. The first instance holds itself and calls serve,
+// which runs the application loop with Runtime.Next and returns the exit
+// status. The work already due runs while serve still holds what it
+// captured; then GLib emits shutdown and leaves the bus, and the work that
+// frees runs before this returns, so nothing the application held
+// outlives it. Returns the status of serve, or the one the running
+// instance gave.
+fn RunApplication(
+    $application Application,
+    arguments texts.List,
+    $serve fn(Application) i32
+) i32 {
+    const pointer = application.Native.Pointer()
+    const emitter = application.emitter
+    const started = glib.NewCell()
+    const startedRef = started.Ref()
+    const status = glib.NewCell()
+    const statusRef = status.Ref()
+    discard application.Base().ConnectStartup(
+        fn() void capture(pointer, startedRef) {
+            startedRef.Set(1)
+            gio.ApplicationFrom(pointer, false).Hold()
+        }
+    )
+    discard glib.IdleAddFull(
+        0,
+        fn() bool capture(pointer, emitter, startedRef, statusRef, $serve) {
+            if startedRef.Get() == 0 return false
+            const served = Application {
+                Native = gtk.ApplicationFrom(pointer, false)
+                emitter = emitter
+            }
+            const code = serve(served)
+            statusRef.Set(exitCode(code))
+            while glib.Iterate(false) {}
+            served.Base().Release()
+            served.Base().Quit()
+            false
+        }
+    )
+    const vector = newtextVector(arguments)
+    var result i32 = 0
+    // SAFETY: the vector lives across the call.
+    unsafe {
+        result = applicationRun(pointer, vector.count, vector.Pointer())
+    }
     discard $application
     while glib.Iterate(false) {}
+    if started.Get() == 0 return result
+    const served = i32.From(status.Get()) else {
+        return 1
+    }
+    served
+}
+
+fn exitCode(status i32) u32 {
+    const code = u32.From(status) else {
+        return 1
+    }
+    code
 }
 
 // Creates the application. Activation and command lines forwarded by

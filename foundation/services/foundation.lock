@@ -5,14 +5,15 @@ package download 0.1.3 sha256:1b8a8674bfbea602cd51784fdba15c618af82be4a5b0b4cbd5
 package keyfile 0.1.0 sha256:adebcc0ca465c69ffb0e6fcbbbf395b716f3866085805a340e6582ceefa28a26 registry foundation
 package linux 0.2.7 sha256:8134a6d175f37629ee4fda506f32f52acaa1ba3fa760d7225561498c0c0a550a registry foundation
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
-package singularity 0.1.0 sha256:b384ef2c924d65fa9ce1c258ff37ef3e97cba1d6b56d51a636a1f42e625d9ba5 path ../singularity
-package singularity.collections 0.1.0 sha256:fbe62cfaa6667c645368ee2bce39033a4d2c94267e7cef9c86c7d37febbd8b35 path ../collections
+package singularity 0.1.0 sha256:adcc152e1fc005ddf7b78e093cf217a1339a9daca770de20c6c3830dc428a5fc path ../singularity
+package singularity.collections 0.1.0 sha256:2113f62852364554a174da6c0a8bdbd137f382db4548bdd20132dc6fd3290d8a path ../collections
 package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022d3e924a61ce1508f84edf24 path ../../src
-package singularity.system 0.1.0 sha256:c0b84d1475786ae8f86945ce11ee503a4902d0a798a8613383a01158a0f35251 path ../system
-package sit.gdk 0.1.0 sha256:8ff8aa65fb771ed79671c79c96b029f44fb71cd81da5e1b95f9b5bdaa737b979 path ../../../sit/foundation/gdk
-package sit.gio 0.1.0 sha256:b22ab8935fef840e2ff9ace89601d7dcdbec3aa14566648a3d70d8fcfabd1eeb path ../../../sit/foundation/gio
-package sit.glib 0.1.0 sha256:a1fd7231d0d0754dbb50c32e90a029928a2394c4455ee417d2140df04313353c path ../../../sit/foundation/glib
-package sit.gobject 0.1.0 sha256:bf71afb396451626267c54e42806af59b88bfe5ac2f0058bbd3d14a2cf399a6c path ../../../sit/foundation/gobject
+package singularity.system 0.1.0 sha256:cb68dc7b7b7d15fb51c33d323849acbdb9df7f0f256f4cdfce8788f87fc30518 path ../system
+package sit.cairo 0.1.0 sha256:d8c60cbee85a23fcc3a8f419e9dd2fd1b3e63d9f8c450ff89f0b462e664eb6c6 path ../../../sit/foundation/cairo
+package sit.gdk 0.1.0 sha256:50d642d3f9bdafef3212cd6b020e10e57dd8f170e6a7cc987ed80eeeab9a43d9 path ../../../sit/foundation/gdk
+package sit.gio 0.1.0 sha256:ac844faf1c14c07313c1a149869dccdce6e0eeffb45868663786f758d93c0416 path ../../../sit/foundation/gio
+package sit.glib 0.1.0 sha256:9ea05b8619766d9b73123f380f7dd1bea8bcf12be611d03d63e615fe6f04907b path ../../../sit/foundation/glib
+package sit.gobject 0.1.0 sha256:0f1c1fdda74d03d33186f8f5923383cbb21047668a59ed726a223d29e6b5abf5 path ../../../sit/foundation/gobject
 package sit.gtk 0.1.0 sha256:2757899283b436598c4df8003cf6da648b979edd9310b43b8bfdcb7c24478ec3 path ../../../sit/foundation/gtk
 package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../../sit/foundation/pango
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
@@ -22,8 +23,11 @@ edge download linux
 edge keyfile reals
 edge keyfile texts
 edge linux texts
+edge singularity linux
 edge singularity reals
+edge singularity singularity.collections
 edge singularity singularity.style
+edge singularity sit.cairo
 edge singularity sit.gdk
 edge singularity sit.gio
 edge singularity sit.glib
@@ -47,6 +51,7 @@ edge singularity.system sit.gio
 edge singularity.system sit.glib
 edge singularity.system texts
 edge singularity.system xdg
+edge sit.cairo sit.glib
 edge sit.gdk sit.gio
 edge sit.gdk sit.glib
 edge sit.gdk sit.gobject

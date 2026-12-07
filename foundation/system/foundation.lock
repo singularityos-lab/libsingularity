@@ -7,8 +7,8 @@ package linux 0.2.7 sha256:8134a6d175f37629ee4fda506f32f52acaa1ba3fa760d72255614
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
 package singularity.collections 0.1.0 sha256:2113f62852364554a174da6c0a8bdbd137f382db4548bdd20132dc6fd3290d8a path ../collections
 package sit.gio 0.1.0 sha256:ac844faf1c14c07313c1a149869dccdce6e0eeffb45868663786f758d93c0416 path ../../../sit/foundation/gio
-package sit.glib 0.1.0 sha256:1c24f77cdc4e61aa17662acb8b6d9ab80927dfd94da0ee05ff81e3a8a40b3704 path ../../../sit/foundation/glib
-package sit.gobject 0.1.0 sha256:bf71afb396451626267c54e42806af59b88bfe5ac2f0058bbd3d14a2cf399a6c path ../../../sit/foundation/gobject
+package sit.glib 0.1.0 sha256:9ea05b8619766d9b73123f380f7dd1bea8bcf12be611d03d63e615fe6f04907b path ../../../sit/foundation/glib
+package sit.gobject 0.1.0 sha256:0f1c1fdda74d03d33186f8f5923383cbb21047668a59ed726a223d29e6b5abf5 path ../../../sit/foundation/gobject
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
 package users 0.1.2 sha256:f7665909a37b0e3917282a6523f25e3e45736961b0c508815f2392302fb8b6e5 registry foundation
 package xdg 0.1.1 sha256:b01b822c9aea4c25605f9c010d7b92d49543b9cf304e154d5e93d767c4619c73 registry foundation

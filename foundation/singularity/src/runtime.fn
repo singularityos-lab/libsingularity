@@ -51,7 +51,7 @@ struct Emitter {
 // Owns the toolkit loop and the message queue of an application.
 struct Runtime {
     queue glib.Queue
-    running bool
+    stopped glib.Cell
     theme ThemeWatch
 
     // Returns the emitter widgets use to post messages.
@@ -62,7 +62,7 @@ struct Runtime {
     // Waits for the next message, running the toolkit meanwhile.
     //
     // Returns nothing once Quit was called and no message is waiting.
-    fn Next(&self) Option<Event> {
+    fn Next(self) Option<Event> {
         while true {
             const waiting = self.queue.Pop()
             match waiting {
@@ -71,15 +71,15 @@ struct Runtime {
                 }
                 None: {}
             }
-            if !self.running return .None
+            if self.stopped.Get() != 0 return .None
             discard glib.Iterate(true)
         }
         .None
     }
 
     // Ends the loop after the waiting messages.
-    fn Quit(&self) void {
-        self.running = false
+    fn Quit(self) void {
+        self.stopped.Ref().Set(1)
     }
 
     // Tells whether the application shows its dark look.
@@ -142,5 +142,5 @@ fn Start(identifier String, name String) Runtime {
     gtk.WindowSetDefaultIconName(identifier)
     const queue = glib.NewQueue()
     const theme = loadTheme(.Some(queue.Ref()))
-    Runtime { queue = $queue running = true theme = $theme }
+    Runtime { queue = $queue stopped = glib.NewCell() theme = $theme }
 }
