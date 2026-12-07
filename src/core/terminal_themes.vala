@@ -17,7 +17,7 @@ namespace Singularity.Core {
         // "wallpaper" case by reading the empty custom-accent-color key).
         private static string get_accent_hex () {
             string hex = Singularity.Style.StyleManager.get_default ().accent_hex;
-            return (hex != "") ? hex : "#3584e4";
+            return (hex != "") ? hex : Singularity.Style.Palette.ACCENT;
         }
 
         // Mix accent with black for a dark-mode background.

@@ -1,0 +1,30 @@
+switch image {
+  color: transparent;
+}
+
+scrollbar button {
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  background: none;
+  -gtk-icon-source: none;
+}
+
+check,
+radio {
+  -gtk-icon-source: none;
+}
+
+button.popup.text-button {
+  padding-right: 8px;
+  background-image: -gtk-icontheme("pan-down-symbolic");
+  background-repeat: no-repeat;
+  background-origin: content-box;
+  background-position: right center;
+  background-size: 16px 16px;
+}
+
+button.popup.text-button > label {
+  margin-right: 20px;
+}

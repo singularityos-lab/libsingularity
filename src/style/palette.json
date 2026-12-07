@@ -1,0 +1,26 @@
+{
+  "accent": "blue",
+  "accents": [
+    ["blue", "#3584e4"],
+    ["teal", "#2190a4"],
+    ["green", "#3a944a"],
+    ["yellow", "#e5a50a"],
+    ["orange", "#e66100"],
+    ["red", "#e01b24"],
+    ["pink", "#d56199"],
+    ["purple", "#9141ac"],
+    ["slate", "#787878"]
+  ],
+  "accent_fg": "#ffffff",
+  "accent_dark_fg": "#1c1c1c",
+  "dark": {
+    "base": "#242424",
+    "toolbar": "#1a1a1a",
+    "toolbar_alpha": 0.75
+  },
+  "light": {
+    "base": "#f6f5f4",
+    "toolbar": "#e8e8e8",
+    "toolbar_alpha": 0.85
+  }
+}

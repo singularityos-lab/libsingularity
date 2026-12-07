@@ -352,7 +352,7 @@ namespace Singularity.Widgets {
             if (selected != null && tool == Tool.SELECT) {
                 var b = selected.bounds();
                 var accent = Gdk.RGBA();
-                accent.parse("#3584e4");
+                accent.parse(Singularity.Style.Palette.ACCENT);
                 cr.save();
                 cr.set_source_rgba(accent.red, accent.green, accent.blue, 1);
                 cr.set_line_width(1.5);

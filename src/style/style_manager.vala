@@ -61,13 +61,6 @@ namespace Singularity.Style {
         private static string _desired_icon_theme = BRAND_ICON_THEME;
         private static bool _icon_theme_pinned = false;
 
-        internal const string[] ACCENT_NAMES = {
-            "blue", "teal", "green", "yellow", "orange", "red", "pink", "purple", "slate"
-        };
-        internal const string[] ACCENT_HEXES = {
-            "#3584e4", "#2190a4", "#3a944a", "#e5a50a", "#e66100", "#e01b24", "#d56199", "#9141ac", "#787878"
-        };
-
         public static void pin_brand_themes() {
             typeof(StyleManager).class_ref();
             var gs = Gtk.Settings.get_default();
@@ -109,11 +102,11 @@ namespace Singularity.Style {
         public static string resolve_icon_theme(string theme) {
             if (theme != BRAND_ICON_THEME) return theme;
             var sm = get_default();
-            if (!(sm.current_accent in ACCENT_NAMES)) {
+            if (!(sm.current_accent in Palette.ACCENT_NAMES)) {
                 string? custom = AccentIcons.ensure(theme, sm.accent_hex);
                 if (custom != null && icon_theme_installed(custom)) return custom;
             }
-            string accent = sm.current_accent in ACCENT_NAMES
+            string accent = sm.current_accent in Palette.ACCENT_NAMES
                 ? sm.current_accent : nearest_accent_name(sm.accent_hex);
             string variant = "%s-%s".printf(BRAND_ICON_THEME, accent);
             return icon_theme_installed(variant) ? variant : theme;
@@ -134,7 +127,7 @@ namespace Singularity.Style {
             if (gs == null || gs.get_class().find_property("gtk-icon-accent") == null) return;
             bool dark = ThemeMode.get_default().app_dark();
             var sm = get_default();
-            string accent = sm.current_accent == ACCENT_NAMES[0] ? "" : sm.icon_accent;
+            string accent = sm.current_accent == Palette.ACCENT_NAMES[0] ? "" : sm.icon_accent;
             bool was_dark;
             string? was_accent;
             gs.get("gtk-icon-dark", out was_dark, "gtk-icon-accent", out was_accent);
@@ -162,16 +155,16 @@ namespace Singularity.Style {
             if (s < 0.2 || v < 0.15) return "slate";
             string best = "blue";
             float best_d = 2.0f;
-            for (int i = 0; i < ACCENT_NAMES.length - 1; i++) {
+            for (int i = 0; i < Palette.ACCENT_NAMES.length - 1; i++) {
                 uint8 cr, cg, cb;
-                _parse_hex(ACCENT_HEXES[i], out cr, out cg, out cb);
+                _parse_hex(Palette.ACCENT_HEXES[i], out cr, out cg, out cb);
                 float ch, cs, cv;
                 Gtk.rgb_to_hsv(cr / 255.0f, cg / 255.0f, cb / 255.0f, out ch, out cs, out cv);
                 float d = (h - ch).abs();
                 if (d > 0.5f) d = 1.0f - d;
                 if (d < best_d) {
                     best_d = d;
-                    best = ACCENT_NAMES[i];
+                    best = Palette.ACCENT_NAMES[i];
                 }
             }
             return best;
@@ -412,7 +405,7 @@ namespace Singularity.Style {
                     && material_settings.settings_schema.has_key("glass-tint")) {
                 tint = material_settings.get_int("glass-tint").clamp(0, 40) / 100.0;
             }
-            string base_bg = _mix_hex(current_dark_mode ? "#242424" : "#f6f5f4", accent_hex, tint);
+            string base_bg = _mix_hex(current_dark_mode ? Palette.DARK_BASE : Palette.LIGHT_BASE, accent_hex, tint);
             uint8 red, green, blue;
             _parse_hex(base_bg, out red, out green, out blue);
             bool shell_tint = material_settings != null
@@ -568,8 +561,8 @@ namespace Singularity.Style {
                     resolve_wallpaper_accent(wall);
                 }
             } else {
-                for (int i = 0; i < ACCENT_NAMES.length; i++) {
-                    if (ACCENT_NAMES[i] == accent) hex_color = ACCENT_HEXES[i];
+                for (int i = 0; i < Palette.ACCENT_NAMES.length; i++) {
+                    if (Palette.ACCENT_NAMES[i] == accent) hex_color = Palette.ACCENT_HEXES[i];
                 }
             }
             // Expose the resolved accent hex so callers (e.g. the shell's labwc
@@ -583,10 +576,10 @@ namespace Singularity.Style {
             // Pre-compute surface tint colors in Vala so GTK CSS never needs to
             // resolve mix() at paint time. Use mode-appropriate base colors.
             bool dark = current_dark_mode;
-            string base_bg     = dark ? "#242424" : "#f6f5f4";
-            string toolbar_base = dark ? "#1a1a1a" : "#e8e8e8";
+            string base_bg     = dark ? Palette.DARK_BASE : Palette.LIGHT_BASE;
+            string toolbar_base = dark ? Palette.DARK_TOOLBAR : Palette.LIGHT_TOOLBAR;
             string hover_rgba  = dark ? "rgba(255, 255, 255, 0.08)" : "rgba(0, 0, 0, 0.06)";
-            double toolbar_alpha = dark ? 0.75 : 0.85;
+            double toolbar_alpha = dark ? Palette.DARK_TOOLBAR_ALPHA : Palette.LIGHT_TOOLBAR_ALPHA;
             string tint8 = _mix_hex(base_bg, hex_color, 0.08);
             // Compute toolbar rgba directly to avoid GTK CSS alpha(#hex) issues.
             string toolbar_rgba = _mix_rgba(toolbar_base, hex_color, 0.05, toolbar_alpha);
@@ -1004,18 +997,18 @@ namespace Singularity.Style {
         }
 
         /** The resolved accent colour as a "#rrggbb" hex string. */
-        public string accent_hex { get; private set; default = "#3584e4"; }
-        private string icon_accent = "#3584e4";
+        public string accent_hex { get; private set; default = Palette.ACCENT; }
+        private string icon_accent = Palette.ACCENT;
 
         /**
          * Text colour used on surfaces filled with the accent, as a "#rrggbb"
          * hex string. Computed from the accent on every change, see
          * contrast_fg_for; exposed to CSS as `@accent_fg_color`.
          */
-        public string accent_fg_hex { get; private set; default = "#ffffff"; }
+        public string accent_fg_hex { get; private set; default = Palette.ACCENT_FG; }
 
         /** Near-black used for text on light accents. */
-        public const string ACCENT_DARK_FG = "#1c1c1c";
+        public const string ACCENT_DARK_FG = Palette.ACCENT_DARK_FG;
 
         /**
          * WCAG 2 relative luminance of an sRGB colour, 0 for black and 1

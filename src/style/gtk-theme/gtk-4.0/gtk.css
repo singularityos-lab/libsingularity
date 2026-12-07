@@ -1,0 +1,15 @@
+@media (prefers-color-scheme: light) and (not (prefers-contrast: more)) {
+  @import url("singularity-light.css");
+}
+
+@media (prefers-color-scheme: dark) and (not (prefers-contrast: more)) {
+  @import url("singularity-dark.css");
+}
+
+@media (prefers-color-scheme: light) and (prefers-contrast: more) {
+  @import url("singularity-hc.css");
+}
+
+@media (prefers-color-scheme: dark) and (prefers-contrast: more) {
+  @import url("singularity-hc-dark.css");
+}

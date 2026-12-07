@@ -12,12 +12,12 @@ namespace Singularity.Style {
      */
     public class WebTokens : Object {
 
-        private const string LIGHT_BASE = "#f6f5f4";
-        private const string DARK_BASE = "#242424";
-        private const string LIGHT_TOOLBAR = "#e8e8e8";
-        private const string DARK_TOOLBAR = "#1a1a1a";
-        private const double LIGHT_TOOLBAR_ALPHA = 0.85;
-        private const double DARK_TOOLBAR_ALPHA = 0.75;
+        private const string LIGHT_BASE = Palette.LIGHT_BASE;
+        private const string DARK_BASE = Palette.DARK_BASE;
+        private const string LIGHT_TOOLBAR = Palette.LIGHT_TOOLBAR;
+        private const string DARK_TOOLBAR = Palette.DARK_TOOLBAR;
+        private const double LIGHT_TOOLBAR_ALPHA = Palette.LIGHT_TOOLBAR_ALPHA;
+        private const double DARK_TOOLBAR_ALPHA = Palette.DARK_TOOLBAR_ALPHA;
 
         public static string css() throws Error {
             var b = new StringBuilder();
@@ -33,8 +33,8 @@ namespace Singularity.Style {
             derived(b, true, "  ");
             accent(b, "blue", true, "  ");
             b.append("  }\n");
-            for (int i = 0; i < StyleManager.ACCENT_NAMES.length; i++) {
-                string name = StyleManager.ACCENT_NAMES[i];
+            for (int i = 0; i < Palette.ACCENT_NAMES.length; i++) {
+                string name = Palette.ACCENT_NAMES[i];
                 b.append_printf("  :root:not([data-sinty-theme=\"light\"])[data-sinty-accent=\"%s\"] {\n", name);
                 accent(b, name, true, "  ");
                 b.append("  }\n");
@@ -47,8 +47,8 @@ namespace Singularity.Style {
             accent(b, "blue", true);
             b.append("}\n");
 
-            for (int i = 0; i < StyleManager.ACCENT_NAMES.length; i++) {
-                string name = StyleManager.ACCENT_NAMES[i];
+            for (int i = 0; i < Palette.ACCENT_NAMES.length; i++) {
+                string name = Palette.ACCENT_NAMES[i];
                 b.append_printf(":root[data-sinty-accent=\"%s\"] {\n", name);
                 accent(b, name, false);
                 b.append("}\n");
@@ -94,9 +94,9 @@ namespace Singularity.Style {
         }
 
         private static void accent(StringBuilder b, string name, bool dark, string indent = "") {
-            string hex = "#3584e4";
-            for (int i = 0; i < StyleManager.ACCENT_NAMES.length; i++) {
-                if (StyleManager.ACCENT_NAMES[i] == name) hex = StyleManager.ACCENT_HEXES[i];
+            string hex = Palette.ACCENT;
+            for (int i = 0; i < Palette.ACCENT_NAMES.length; i++) {
+                if (Palette.ACCENT_NAMES[i] == name) hex = Palette.ACCENT_HEXES[i];
             }
             string readable = StyleManager.readable_accent(hex, dark);
             b.append_printf("%s  --sinty-accent-color: %s;\n", indent, readable);

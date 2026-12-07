@@ -252,7 +252,7 @@ namespace Singularity.Animation {
             var rounded = Gsk.RoundedRect();
             rounded.init_from_rect(rect, radius_for(rect));
             var color = Gdk.RGBA();
-            if (!color.parse(Singularity.Style.StyleManager.get_default().accent_hex)) color.parse("#3584e4");
+            if (!color.parse(Singularity.Style.StyleManager.get_default().accent_hex)) color.parse(Singularity.Style.Palette.ACCENT);
             color.alpha = (float) (0.75 * _alpha);
             float[] widths = { WIDTH, WIDTH, WIDTH, WIDTH };
             Gdk.RGBA[] colors = { color, color, color, color };

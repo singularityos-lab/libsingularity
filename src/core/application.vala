@@ -615,7 +615,7 @@ namespace Singularity {
                 }
             } else if (color_name == "custom") {
                 string hex = desktop_settings.get_string("custom-accent-color");
-                if (hex == "" || hex == null) hex = "#3584e4";
+                if (hex == "" || hex == null) hex = Singularity.Style.Palette.ACCENT;
                 color_name = hex;
             }
             return color_name;

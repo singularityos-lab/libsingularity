@@ -9,6 +9,12 @@ pkgconfig = import('pkgconfig')
 i18n      = import('i18n')
 add_project_arguments('-DGETTEXT_PACKAGE="libsingularity"', language: 'c')
 
+palette_vala = custom_target('palette.vala',
+  input: 'src/style/palette.json',
+  output: 'palette.vala',
+  command: [find_program('src/style/gen-palette.py'), '@INPUT@', '@OUTPUT@'],
+)
+
 if host_machine.system() == 'android'
   android_resources = gnome.compile_resources(
     'libsingularity-resources',
@@ -217,7 +223,7 @@ if host_machine.system() == 'android'
   ]
 
   libsingularity = shared_library('singularity',
-    android_sources + android_resources,
+    android_sources + android_resources + [palette_vala],
     dependencies: android_deps,
     vala_args: ['-D', 'SINGULARITY_PORTABLE', '--vapidir', meson.current_source_dir() / 'src/vapi'],
     c_args: ['-w'],
@@ -237,6 +243,10 @@ if host_machine.system() == 'android'
 endif
 
 subdir('po')
+
+if get_option('gtk-theme')
+  subdir('src/style/gtk-theme')
+endif
 
 datadir = get_option('datadir')
 libdir = get_option('libdir')
@@ -608,6 +618,7 @@ libsingularity_sources = files(
   'src/style/icon_color.vala',
   'src/style/style_manager.vala',
   'src/style/web_tokens.vala',
+  'src/style/system_theme.vala',
   'src/text/spell_checker.vala',
   'src/text/spell_integration.vala',
   'src/style/theme_mode.vala',
@@ -720,7 +731,7 @@ if get_option('layer-shell')
 endif
 
 libsingularity = shared_library('singularity',
-  libsingularity_sources + libsingularity_resources + [
+  libsingularity_sources + libsingularity_resources + [palette_vala,
     'src/core/async_engine.c',
     'src/migration/text_history.c',
     'src/core/background_work.c',
