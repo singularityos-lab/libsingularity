@@ -479,6 +479,9 @@ void test_play_together_clock() {
     assert(play.current(out playing, out position, out rate));
     assert(playing && rate == 2.0);
     assert(position >= 1550 && position <= 1900);
+    play.report(true, 1700, 2.0);
+    assert(play.current(out playing, out position, out rate));
+    assert(position >= 1550 && position <= 1900);
     assert(!PlayTogether.needs_seek(10000, 10800));
     assert(PlayTogether.needs_seek(10000, 12000));
     assert(PlayTogether.is_remote_uri("https://example.org/a.mp4"));

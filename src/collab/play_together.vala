@@ -97,6 +97,10 @@ namespace Singularity.Collab {
 
         public void report(bool playing, int64 position_ms, double rate = 1.0) {
             if (read_only && !hosting) return;
+            bool shared_playing;
+            int64 shared_position;
+            double shared_rate;
+            if (current(out shared_playing, out shared_position, out shared_rate) && shared_playing == playing && shared_rate == rate && !needs_seek(position_ms, shared_position)) return;
             var o = new Json.Object();
             o.set_boolean_member("p", playing);
             o.set_int_member("pos", position_ms);
