@@ -6,3 +6,4 @@ member collections singularity.collections library
 member numeric singularity.numeric library
 member vector singularity.vector library
 member imaging singularity.imaging library
+member keychain singularity.keychain library

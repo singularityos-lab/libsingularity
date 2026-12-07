@@ -1,0 +1,8 @@
+format foundation.lock/v1
+root singularity.keychain 0.1.0
+target linux
+native c singularity_keychain - sha256:1eac481417d16abc5191dd6c521a640902abdb6bc0827620195c1e438a7f62aa
+package sit.glib 0.1.0 sha256:2b9957f91b303f1ffcaf22eb62af2a0a63c8b884e3a678672b9484f34e8cdede path ../../../sit/foundation/glib
+package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+edge singularity.keychain sit.glib
+edge singularity.keychain texts
