@@ -1,7 +1,7 @@
 .singularity button {
     background-color: @card_bg;
     background-image: none;
-    color: white;
+    color: @text_color;
     border: none;
     outline: none;
     border-radius: 8px;
@@ -10,7 +10,7 @@
 
 .singularity button:active {
     background-color: @accent_color;
-    color: white;
+    color: @accent_fg_color;
 }
 
 .singularity button:disabled {
