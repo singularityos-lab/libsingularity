@@ -178,6 +178,11 @@ namespace Singularity.Widgets {
             set { _cancel_btn.label = value; }
         }
 
+        public string primary_label {
+            get { return _primary_btn.label; }
+            set { _primary_btn.label = value; }
+        }
+
         public bool closes_on_primary { get; set; default = true; }
 
         private void respond(Response r) {

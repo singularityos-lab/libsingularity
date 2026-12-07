@@ -66,6 +66,7 @@ namespace Singularity.Remote {
     public class GuestLink : Object {
         public string path { get; construct; }
         public bool connected { get; private set; }
+        public bool ready { get; private set; }
 
         public signal void head_opened (GuestSession session);
         public signal void apps_changed (GenericArray<GuestApp> apps);
@@ -295,6 +296,7 @@ namespace Singularity.Remote {
                     if (session != null) session.show (field (record, 2), (int) field (record, 3), (int) field (record, 4));
                     return GuestMessage.SIZE;
                 case GuestMessage.APPS:
+                    ready = true;
                     int fd = take_descriptor ();
                     if (fd >= 0) {
                         uint64 size = field (record, 3) | ((uint64) field (record, 4) << 32);
@@ -371,6 +373,7 @@ namespace Singularity.Remote {
             }
             socket = null;
             connected = false;
+            ready = false;
             var style = Singularity.Style.StyleManager.get_default ();
             if (accent_handler != 0) style.disconnect (accent_handler);
             if (scheme_handler != 0) style.disconnect (scheme_handler);
