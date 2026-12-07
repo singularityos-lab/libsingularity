@@ -1,8 +1,8 @@
-using Gtk;
+using Sit;
 
 namespace Singularity {
 
-    public class WatchFaceView : Gtk.Widget {
+    public class WatchFaceView : Sit.Widget {
         private string? _face_id = null;
         private Gdk.Texture? _wallpaper = null;
         private Cairo.ImageSurface? _wall_cache = null;
@@ -163,7 +163,7 @@ namespace Singularity {
             return _wall_cache;
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             int w = get_width();
             int h = get_height();
             var face = provider;

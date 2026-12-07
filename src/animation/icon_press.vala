@@ -1,6 +1,6 @@
 namespace Singularity.Animation {
 
-    public delegate Gtk.Image? PressedIcon();
+    public delegate Sit.Image? PressedIcon();
     public delegate MotionBin? PressedBin();
 
     public class IconPress : Object {
@@ -15,10 +15,10 @@ namespace Singularity.Animation {
             this.icon = (owned) icon;
         }
 
-        public static void attach(Gtk.Widget target, owned PressedBin bin, owned PressedIcon icon) {
+        public static void attach(Sit.Widget target, owned PressedBin bin, owned PressedIcon icon) {
             var press = new IconPress((owned) bin, (owned) icon);
-            var events = new Gtk.EventControllerLegacy();
-            events.propagation_phase = Gtk.PropagationPhase.CAPTURE;
+            var events = new Sit.EventControllerLegacy();
+            events.propagation_phase = Sit.PropagationPhase.CAPTURE;
             events.event.connect((event) => {
                 switch (event.get_event_type()) {
                     case Gdk.EventType.BUTTON_PRESS:

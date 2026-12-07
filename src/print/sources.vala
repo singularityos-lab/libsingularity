@@ -45,14 +45,14 @@ namespace Singularity.Print {
                 && (margin_left - other.margin_left).abs() < 0.5 && (margin_right - other.margin_right).abs() < 0.5;
         }
 
-        public Gtk.PageSetup to_page_setup() {
-            var ps = new Gtk.PageSetup();
+        public Sit.PageSetup to_page_setup() {
+            var ps = new Sit.PageSetup();
             ps.set_paper_size(Media.paper_size(media));
-            ps.set_orientation(landscape ? Gtk.PageOrientation.LANDSCAPE : Gtk.PageOrientation.PORTRAIT);
-            ps.set_top_margin(margin_top, Gtk.Unit.POINTS);
-            ps.set_bottom_margin(margin_bottom, Gtk.Unit.POINTS);
-            ps.set_left_margin(margin_left, Gtk.Unit.POINTS);
-            ps.set_right_margin(margin_right, Gtk.Unit.POINTS);
+            ps.set_orientation(landscape ? Sit.PageOrientation.LANDSCAPE : Sit.PageOrientation.PORTRAIT);
+            ps.set_top_margin(margin_top, Sit.Unit.POINTS);
+            ps.set_bottom_margin(margin_bottom, Sit.Unit.POINTS);
+            ps.set_left_margin(margin_left, Sit.Unit.POINTS);
+            ps.set_right_margin(margin_right, Sit.Unit.POINTS);
             return ps;
         }
     }
@@ -116,10 +116,10 @@ namespace Singularity.Print {
         }
     }
 
-    public delegate Gtk.PrintOperation OperationFactory();
+    public delegate Sit.PrintOperation OperationFactory();
 
     /**
-     * A source that drives an application's Gtk.PrintOperation through
+     * A source that drives an application's Sit.PrintOperation through
      * its preview interface and records every page as vector drawing.
      * An operation can run only once; with a factory the dialog makes a
      * fresh operation whenever the page format changes, so the document
@@ -127,31 +127,31 @@ namespace Singularity.Print {
      * pages are scaled onto the new paper.
      */
     public class OperationSource : PageSource {
-        private Gtk.PrintOperation? op;
+        private Sit.PrintOperation? op;
         private OperationFactory? factory;
-        private Gtk.Window? parent;
+        private Sit.Window? parent;
         private Gee.ArrayList<Cairo.RecordingSurface> pages = new Gee.ArrayList<Cairo.RecordingSurface>();
         private bool used;
 
-        public Gtk.PrintOperation? last_operation { get; private set; }
+        public Sit.PrintOperation? last_operation { get; private set; }
 
         public override bool can_reflow {
             get { return factory != null || !used; }
         }
 
-        public OperationSource(Gtk.PrintOperation op, Gtk.Window? parent) {
+        public OperationSource(Sit.PrintOperation op, Sit.Window? parent) {
             this.op = op;
             this.parent = parent;
             read_operation(op);
         }
 
-        public OperationSource.with_factory(owned OperationFactory factory, Gtk.Window? parent) {
+        public OperationSource.with_factory(owned OperationFactory factory, Sit.Window? parent) {
             this.factory = (owned) factory;
             this.parent = parent;
             read_operation(this.factory());
         }
 
-        private void read_operation(Gtk.PrintOperation o) {
+        private void read_operation(Sit.PrintOperation o) {
             op = o;
             last_operation = o;
             title = o.job_name ?? "";
@@ -161,7 +161,7 @@ namespace Singularity.Print {
 
         public override async int paginate(PageFormat format) throws Error {
             if (used && factory == null) return pages.size;
-            Gtk.PrintOperation current;
+            Sit.PrintOperation current;
             if (used) {
                 current = factory();
             } else {
@@ -174,9 +174,9 @@ namespace Singularity.Print {
             page_height = format.height;
             current.default_page_setup = format.to_page_setup();
             current.use_full_page = false;
-            current.unit = Gtk.Unit.POINTS;
-            var settings = current.print_settings ?? new Gtk.PrintSettings();
-            settings.set_print_pages(print_selection ? Gtk.PrintPages.SELECTION : Gtk.PrintPages.ALL);
+            current.unit = Sit.Unit.POINTS;
+            var settings = current.print_settings ?? new Sit.PrintSettings();
+            settings.set_print_pages(print_selection ? Sit.PrintPages.SELECTION : Sit.PrintPages.ALL);
             current.print_settings = settings;
             Error? failure = null;
             ulong handler = current.preview.connect((preview, context, win) => {
@@ -196,7 +196,7 @@ namespace Singularity.Print {
                 return true;
             });
             try {
-                current.run(Gtk.PrintOperationAction.PREVIEW, parent);
+                current.run(Sit.PrintOperationAction.PREVIEW, parent);
             } catch (Error e) {
                 failure = e;
             }

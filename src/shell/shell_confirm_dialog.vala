@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Shell {
 
@@ -18,7 +18,7 @@ namespace Singularity.Shell {
 
         public bool closes_on_response { get; set; default = true; }
 
-        public ShellConfirmDialog (Gtk.Application? app,
+        public ShellConfirmDialog (Sit.Application? app,
                                    string title,
                                    string? icon_name,
                                    string? description,

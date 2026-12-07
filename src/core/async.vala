@@ -24,7 +24,7 @@ namespace Singularity.Async {
     private extern async void* submit(int qos, owned NativeWork work, Cancellable? cancellable) throws Error;
 
     [CCode (cname = "singularity_async_widget_cancellable", cheader_filename = "core/async_engine.h")]
-    private extern unowned Cancellable widget_cancellable(Gtk.Widget widget);
+    private extern unowned Cancellable widget_cancellable(Sit.Widget widget);
 
     [CCode (cname = "singularity_async_stream_new", cheader_filename = "core/async_engine.h")]
     private extern void* stream_new();
@@ -90,7 +90,7 @@ namespace Singularity.Async {
      */
     public void dispatch(Object? owner, Qos qos, owned Job job) {
         Cancellable? cancellable = null;
-        var widget = owner as Gtk.Widget;
+        var widget = owner as Sit.Widget;
         if (widget != null) cancellable = scope_of(widget);
         run.begin<Continuation>((c) => {
             var continuation = new Continuation();
@@ -139,7 +139,7 @@ namespace Singularity.Async {
     public void post(Object? owner, owned Apply apply) {
         var posted = new Posted();
         posted.apply = (owned) apply;
-        var widget = owner as Gtk.Widget;
+        var widget = owner as Sit.Widget;
         if (widget != null) posted.scope = scope_of(widget);
         posted_lock.lock();
         if (posted_feed == null) {
@@ -159,7 +159,7 @@ namespace Singularity.Async {
      * A cancellable that is cancelled when the widget is destroyed, so work
      * started for it never delivers to a disposed widget.
      */
-    public unowned Cancellable scope_of(Gtk.Widget widget) {
+    public unowned Cancellable scope_of(Sit.Widget widget) {
         return widget_cancellable(widget);
     }
 

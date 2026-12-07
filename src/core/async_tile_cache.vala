@@ -41,7 +41,7 @@ namespace Singularity.Async {
         private double scale = 0;
         private uint64 frame = 0;
         private Cancellable current = new Cancellable();
-        private weak Gtk.Widget? widget;
+        private weak Sit.Widget? widget;
         private Cancellable? widget_scope;
         private ulong scope_id;
 
@@ -147,7 +147,7 @@ namespace Singularity.Async {
             if (widget != null) widget.queue_draw();
         }
 
-        private void attach(Gtk.Widget target) {
+        private void attach(Sit.Widget target) {
             if (widget == target) return;
             if (widget_scope != null) widget_scope.disconnect(scope_id);
             widget = target;
@@ -178,7 +178,7 @@ namespace Singularity.Async {
          * Appends the visible tiles to `snapshot` and requests the ones that
          * are missing or out of date.
          */
-        public void snapshot(Gtk.Snapshot snapshot, Gtk.Widget widget, Graphene.Rect viewport, double content_x, double content_y) {
+        public void snapshot(Sit.Snapshot snapshot, Sit.Widget widget, Graphene.Rect viewport, double content_x, double content_y) {
             attach(widget);
             double s = Widgets.TileCache.device_scale(widget);
             if (s != scale) {

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gdk;
 
 namespace Singularity.Widgets {
@@ -39,9 +39,9 @@ namespace Singularity.Widgets {
         public signal void link_requested();
         /**
          * Emitted when the user selects a paragraph alignment.
-         * @param justification The chosen Gtk.Justification value.
+         * @param justification The chosen Sit.Justification value.
          */
-        public signal void alignment_changed(Gtk.Justification justification);
+        public signal void alignment_changed(Sit.Justification justification);
 
         public FloatingFormatBar() {
             Object();
@@ -101,10 +101,10 @@ namespace Singularity.Widgets {
             _align_center  = make_toggle("format-justify-center-symbolic",  "Center");
             _align_right   = make_toggle("format-justify-right-symbolic",   "Align Right");
             _align_justify = make_toggle("format-justify-fill-symbolic",    "Justify");
-            _align_left.toggled.connect(() => { if (_align_left.active) alignment_changed(Gtk.Justification.LEFT); });
-            _align_center.toggled.connect(() => { if (_align_center.active) alignment_changed(Gtk.Justification.CENTER); });
-            _align_right.toggled.connect(() => { if (_align_right.active) alignment_changed(Gtk.Justification.RIGHT); });
-            _align_justify.toggled.connect(() => { if (_align_justify.active) alignment_changed(Gtk.Justification.FILL); });
+            _align_left.toggled.connect(() => { if (_align_left.active) alignment_changed(Sit.Justification.LEFT); });
+            _align_center.toggled.connect(() => { if (_align_center.active) alignment_changed(Sit.Justification.CENTER); });
+            _align_right.toggled.connect(() => { if (_align_right.active) alignment_changed(Sit.Justification.RIGHT); });
+            _align_justify.toggled.connect(() => { if (_align_justify.active) alignment_changed(Sit.Justification.FILL); });
             box.append(_align_left);
             box.append(_align_center);
             box.append(_align_right);
@@ -132,13 +132,13 @@ namespace Singularity.Widgets {
         /**
          * Updates the alignment button group to reflect the current paragraph alignment.
          *
-         * @param just The active Gtk.Justification value.
+         * @param just The active Sit.Justification value.
          */
-        public void set_alignment(Gtk.Justification just) {
-            _align_left.set_active(just == Gtk.Justification.LEFT);
-            _align_center.set_active(just == Gtk.Justification.CENTER);
-            _align_right.set_active(just == Gtk.Justification.RIGHT);
-            _align_justify.set_active(just == Gtk.Justification.FILL);
+        public void set_alignment(Sit.Justification just) {
+            _align_left.set_active(just == Sit.Justification.LEFT);
+            _align_center.set_active(just == Sit.Justification.CENTER);
+            _align_right.set_active(just == Sit.Justification.RIGHT);
+            _align_justify.set_active(just == Sit.Justification.FILL);
         }
 
         /**

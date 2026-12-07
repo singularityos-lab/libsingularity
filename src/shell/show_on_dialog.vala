@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Shell {
 
@@ -11,7 +11,7 @@ namespace Singularity.Shell {
         private ulong searching_id = 0;
         private ulong failed_id = 0;
 
-        public ShowOnDialog(Gtk.Application? app) {
+        public ShowOnDialog(Sit.Application? app) {
             base(app, _("Show on Another Screen"), "video-display-symbolic",
                 _("Your screen appears on the one you pick, as it is here."), _("Done"));
             has_cancel = false;

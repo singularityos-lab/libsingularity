@@ -1,6 +1,6 @@
 namespace Singularity.Scene {
 
-    public class SceneView : Gtk.GLArea {
+    public class SceneView : Sit.GLArea {
         public Camera camera = new Camera ();
         public bool orbit_with_primary = true;
         public bool orbit_with_secondary = true;
@@ -75,7 +75,7 @@ namespace Singularity.Scene {
             focusable = true;
             has_depth_buffer = false;
 
-            var drag = new Gtk.GestureDrag ();
+            var drag = new Sit.GestureDrag ();
             drag.button = 0;
             drag.drag_begin.connect ((x, y) => {
                 grab_focus ();
@@ -127,27 +127,27 @@ namespace Singularity.Scene {
             });
             add_controller (drag);
 
-            var motion = new Gtk.EventControllerMotion ();
+            var motion = new Sit.EventControllerMotion ();
             motion.motion.connect ((x, y) => {
                 if (drag_mode == Drag.NONE) hover (x, y);
             });
             add_controller (motion);
 
-            var scroll = new Gtk.EventControllerScroll (Gtk.EventControllerScrollFlags.VERTICAL);
+            var scroll = new Sit.EventControllerScroll (Sit.EventControllerScrollFlags.VERTICAL);
             scroll.scroll.connect ((dx, dy) => {
                 stop_animation ();
                 zoom_about (Math.pow (1.12, dy), pointer_x, pointer_y);
                 return true;
             });
             add_controller (scroll);
-            var track = new Gtk.EventControllerMotion ();
+            var track = new Sit.EventControllerMotion ();
             track.motion.connect ((x, y) => {
                 pointer_x = x;
                 pointer_y = y;
             });
             add_controller (track);
 
-            var zoom = new Gtk.GestureZoom ();
+            var zoom = new Sit.GestureZoom ();
             zoom.begin.connect ((seq) => {
                 zoom_start = camera.distance;
                 drag_start = camera.copy ();
@@ -161,7 +161,7 @@ namespace Singularity.Scene {
                 changed ();
             });
             add_controller (zoom);
-            var rotate = new Gtk.GestureRotate ();
+            var rotate = new Sit.GestureRotate ();
             rotate.begin.connect ((seq) => rotate_last = 0);
             rotate.angle_changed.connect ((angle, delta) => {
                 camera.yaw -= delta - rotate_last;

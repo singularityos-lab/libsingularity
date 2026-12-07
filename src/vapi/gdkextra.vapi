@@ -1,4 +1,4 @@
-[CCode (cheader_filename = "gtk/gtk.h")]
+[CCode (cheader_filename = "sit/sit.h")]
 namespace GdkExtra {
     [CCode (cname = "GdkMemoryTextureBuilder", type_id = "gdk_memory_texture_builder_get_type ()")]
     public class MemoryTextureBuilder : GLib.Object {
@@ -22,6 +22,6 @@ namespace GdkExtra {
         public Gdk.Texture build ();
     }
 
-    [CCode (cname = "gtk_drag_icon_get_for_drag")]
-    public static unowned Gtk.Widget drag_icon_for_drag (Gdk.Drag drag);
+    [CCode (cname = "sit_drag_icon_get_for_drag")]
+    public static unowned Sit.Widget drag_icon_for_drag (Gdk.Drag drag);
 }

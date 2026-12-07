@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -22,7 +22,7 @@ namespace Singularity.Widgets {
      * The window background is transparent and the visible card is inset
      * by `SHADOW_MARGIN` pixels so its drop shadow has room to render.
      */
-    public class AppDialog : Gtk.ApplicationWindow {
+    public class AppDialog : Sit.ApplicationWindow {
 
         public const int SHADOW_MARGIN = 20;
 
@@ -65,7 +65,7 @@ namespace Singularity.Widgets {
          * @param use_modal  Block input to the parent while open.
          * @param show_close Show the top-right close bubble (default true).
          */
-        public AppDialog(Gtk.Application? app,
+        public AppDialog(Sit.Application? app,
                          bool use_modal  = false,
                          bool show_close = true) {
             Object(application: app);
@@ -155,16 +155,16 @@ namespace Singularity.Widgets {
                 }
                 return false;
             });
-            ((Gtk.Widget)this).add_controller(key);
-            ((Gtk.Widget)this).realize.connect(() => sync_tv());
-            ((Gtk.Widget)this).map.connect(() => {
+            ((Sit.Widget)this).add_controller(key);
+            ((Sit.Widget)this).realize.connect(() => sync_tv());
+            ((Sit.Widget)this).map.connect(() => {
                 sync_tv();
                 detect_cancel_button();
                 _closing = false;
                 _card_motion.can_target = true;
                 Singularity.Motion.reveal(_card_motion, Singularity.Motion.Preset.SCALE_FADE);
             });
-            ((Gtk.Widget)this).destroy.connect(() => _destroyed = true);
+            ((Sit.Widget)this).destroy.connect(() => _destroyed = true);
             notify["title"].connect(() => sync_titlebar());
             _close_btn.notify["visible"].connect(() => sync_titlebar());
             sync_titlebar();
@@ -242,7 +242,7 @@ namespace Singularity.Widgets {
             Singularity.Style.BackgroundEffect.apply_card(this, _card_motion, _effect_mode);
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             Singularity.Style.BackgroundEffect.apply_card(this, _card_motion, _effect_mode);
             base.snapshot(snapshot);
         }

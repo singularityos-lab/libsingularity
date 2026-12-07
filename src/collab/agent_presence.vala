@@ -61,7 +61,7 @@ namespace Singularity.Collab {
         }
 
         private void announce() {
-            var app = GLib.Application.get_default() as Gtk.Application;
+            var app = GLib.Application.get_default() as Sit.Application;
             if (app == null) return;
             var window = app.get_active_window() as Singularity.Widgets.Window;
             if (window == null) return;

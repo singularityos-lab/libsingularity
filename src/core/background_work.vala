@@ -18,8 +18,8 @@ namespace Singularity {
         private int _normal_nice;
         private bool _finished = false;
         private Mutex _lock = Mutex();
-        private Gtk.Widget? _bar = null;
-        private Gtk.Window? _window = null;
+        private Sit.Widget? _bar = null;
+        private Sit.Window? _window = null;
         private ulong[] _bar_handlers = {};
         private ulong[] _window_handlers = {};
 
@@ -32,19 +32,19 @@ namespace Singularity {
             if (_id > 0) background_apply(_id, _thread, true, _normal_nice);
         }
 
-        public static BackgroundWork enter(Gtk.Widget? bar = null) {
+        public static BackgroundWork enter(Sit.Widget? bar = null) {
             var work = new BackgroundWork(background_current_tid(), true);
             if (bar != null) work.follow_from_any_thread(bar);
             return work;
         }
 
-        private void follow_from_any_thread(Gtk.Widget bar) {
+        private void follow_from_any_thread(Sit.Widget bar) {
             var ctx = MainContext.default();
             if (ctx.is_owner()) {
                 follow(bar);
                 return;
             }
-            Gtk.Widget target = bar;
+            Sit.Widget target = bar;
             ctx.invoke(() => {
                 follow(target);
                 return Source.REMOVE;
@@ -63,7 +63,7 @@ namespace Singularity {
             background_lower_self();
         }
 
-        public void follow(Gtk.Widget bar) {
+        public void follow(Sit.Widget bar) {
             unfollow();
             _lock.lock();
             bool done = _finished;
@@ -121,7 +121,7 @@ namespace Singularity {
 
         private void watch_window() {
             unwatch_window();
-            _window = _bar != null ? _bar.get_root() as Gtk.Window : null;
+            _window = _bar != null ? _bar.get_root() as Sit.Window : null;
             if (_window == null) return;
             _window_handlers = {
                 _window.notify["is-active"].connect(update),

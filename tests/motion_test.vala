@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity;
 using Singularity.Animation;
 
@@ -445,21 +445,21 @@ void test_page_direction() {
     assert(Singularity.Animation.PageTransition.direction_between(0, 2) == Singularity.Animation.PageDirection.FORWARD);
     assert(Singularity.Animation.PageTransition.direction_between(3, 1) == Singularity.Animation.PageDirection.BACK);
     assert(Singularity.Animation.PageTransition.direction_between(-1, 1) == Singularity.Animation.PageDirection.FORWARD);
-    assert(Singularity.Animation.PageTransition.is_page_like(Gtk.StackTransitionType.CROSSFADE));
-    assert(Singularity.Animation.PageTransition.is_page_like(Gtk.StackTransitionType.SLIDE_LEFT_RIGHT));
-    assert(!Singularity.Animation.PageTransition.is_page_like(Gtk.StackTransitionType.NONE));
-    assert(!Singularity.Animation.PageTransition.is_page_like(Gtk.StackTransitionType.SLIDE_UP_DOWN));
+    assert(Singularity.Animation.PageTransition.is_page_like(Sit.StackTransitionType.CROSSFADE));
+    assert(Singularity.Animation.PageTransition.is_page_like(Sit.StackTransitionType.SLIDE_LEFT_RIGHT));
+    assert(!Singularity.Animation.PageTransition.is_page_like(Sit.StackTransitionType.NONE));
+    assert(!Singularity.Animation.PageTransition.is_page_like(Sit.StackTransitionType.SLIDE_UP_DOWN));
     assert_close(Singularity.Animation.PageTransition.DISTANCE, 24.0, 0.0001, "page distance");
 }
 
 void test_popover_origin() {
     double x, y;
-    Singularity.Animation.PopoverMotion.origin_for(Gtk.PositionType.BOTTOM, out x, out y);
+    Singularity.Animation.PopoverMotion.origin_for(Sit.PositionType.BOTTOM, out x, out y);
     assert_close(x, 0.5, 0.0001, "bottom x");
     assert_close(y, 0.0, 0.0001, "bottom y");
-    Singularity.Animation.PopoverMotion.origin_for(Gtk.PositionType.TOP, out x, out y);
+    Singularity.Animation.PopoverMotion.origin_for(Sit.PositionType.TOP, out x, out y);
     assert_close(y, 1.0, 0.0001, "top y");
-    Singularity.Animation.PopoverMotion.origin_for(Gtk.PositionType.RIGHT, out x, out y);
+    Singularity.Animation.PopoverMotion.origin_for(Sit.PositionType.RIGHT, out x, out y);
     assert_close(x, 0.0, 0.0001, "right x");
 }
 

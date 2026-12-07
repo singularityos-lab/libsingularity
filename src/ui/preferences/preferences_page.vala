@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -9,7 +9,7 @@ namespace Singularity.Widgets {
      * `preferences-page` CSS class, and consistent margins (24 px top/bottom,
      * 48 px start/end). Groups are appended with `append_group()`.
      */
-    public class PreferencesPage : Gtk.Box, Gtk.Buildable {
+    public class PreferencesPage : Sit.Box, Sit.Buildable {
 
         /**
          * Creates a new preferences page with the standard layout.
@@ -30,7 +30,7 @@ namespace Singularity.Widgets {
         }
 
         // Buildable: nested <child> groups (or any widget) are appended.
-        public void add_child (Gtk.Builder builder, GLib.Object child, string? type) {
+        public void add_child (Sit.Builder builder, GLib.Object child, string? type) {
             if (child is Widget) {
                 append ((Widget) child);
             } else {

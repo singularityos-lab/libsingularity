@@ -124,7 +124,7 @@ destroy_surface_effect(gpointer data)
 }
 
 static void
-handle_widget_unrealize(GtkWidget *widget, gpointer data)
+handle_widget_unrealize(SitWidget *widget, gpointer data)
 {
 	(void)data;
 	struct surface_effect *effect = g_object_steal_data(
@@ -137,22 +137,22 @@ handle_widget_unrealize(GtkWidget *widget, gpointer data)
 #endif
 
 void
-singularity_surface_effect_set(GtkWidget *widget, uint32_t mode,
+singularity_surface_effect_set(SitWidget *widget, uint32_t mode,
 		int x, int y, int width, int height, uint32_t strength)
 {
 #ifdef GDK_WINDOWING_WAYLAND
-	GdkDisplay *gdk_display = gtk_widget_get_display(widget);
+	GdkDisplay *gdk_display = sit_widget_get_display(widget);
 	if (!GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
 		return;
 	}
 
-	GdkSurface *gdk_surface = gtk_native_get_surface(GTK_NATIVE(widget));
+	GdkSurface *gdk_surface = sit_native_get_surface(SIT_NATIVE(widget));
 	if (!gdk_surface || !GDK_IS_WAYLAND_SURFACE(gdk_surface)) {
 		return;
 	}
 
 	double offset_x, offset_y;
-	gtk_native_get_surface_transform(GTK_NATIVE(widget),
+	sit_native_get_surface_transform(SIT_NATIVE(widget),
 		&offset_x, &offset_y);
 	x += (int) floor(offset_x);
 	y += (int) floor(offset_y);
@@ -257,7 +257,7 @@ singularity_surface_effect_set(GtkWidget *widget, uint32_t mode,
 
 #ifdef GDK_WINDOWING_WAYLAND
 
-typedef cairo_region_t *(*NativeBorderRegion)(GtkWidget *, GtkWidget *, GskTransform *);
+typedef cairo_region_t *(*NativeBorderRegion)(SitWidget *, SitWidget *, GskTransform *);
 typedef gboolean (*NativeRegionEffect)(GdkSurface *, int,
         const cairo_region_t *, guint);
 typedef gboolean (*NativeCornerRadius)(GdkSurface *, guint);
@@ -302,7 +302,7 @@ get_region_api(NativeBorderRegion *border_region, NativeRegionEffect *set_region
 }
 
 static void
-set_corner_radius(GdkSurface *surface, GtkWidget **shapes, int n_shapes)
+set_corner_radius(GdkSurface *surface, SitWidget **shapes, int n_shapes)
 {
 	static gsize initialized;
 	static NativeCornerRadius native_set_radius;
@@ -322,7 +322,7 @@ set_corner_radius(GdkSurface *surface, GtkWidget **shapes, int n_shapes)
 	float radius = 0;
 	for (int i = 0; i < n_shapes; i++) {
 		GskRoundedRect box;
-		if (shapes[i] && gtk_widget_get_mapped(shapes[i])
+		if (shapes[i] && sit_widget_get_mapped(shapes[i])
 				&& singularity_widget_get_border_box(shapes[i], &box)) {
 			radius = fmaxf(radius, box.corner[GSK_CORNER_TOP_LEFT].width);
 		}
@@ -366,17 +366,17 @@ apply_region(GdkSurface *surface, NativeRegionEffect set_region,
 #endif
 
 static gboolean
-set_widget_effect(GtkWidget *window, GtkWidget *bin,
-		GtkWidget *card, GskTransform *transform, uint32_t mode,
+set_widget_effect(SitWidget *window, SitWidget *bin,
+		SitWidget *card, GskTransform *transform, uint32_t mode,
 		uint32_t strength, gboolean visible, gboolean update_input)
 {
 #ifdef GDK_WINDOWING_WAYLAND
 	NativeBorderRegion border_region;
 	NativeRegionEffect set_region;
-	if (!get_region_api(&border_region, &set_region) || !gtk_widget_get_mapped(window)) {
+	if (!get_region_api(&border_region, &set_region) || !sit_widget_get_mapped(window)) {
 		return FALSE;
 	}
-	GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+	GdkSurface *surface = sit_native_get_surface(SIT_NATIVE(window));
 	if (!surface || !GDK_IS_WAYLAND_SURFACE(surface)) {
 		return FALSE;
 	}
@@ -394,23 +394,23 @@ set_widget_effect(GtkWidget *window, GtkWidget *bin,
 }
 
 gboolean
-singularity_surface_effect_set_shapes(GtkWidget *window, GtkWidget **shapes,
+singularity_surface_effect_set_shapes(SitWidget *window, SitWidget **shapes,
 		int n_shapes, uint32_t mode, uint32_t strength)
 {
 #ifdef GDK_WINDOWING_WAYLAND
 	NativeBorderRegion border_region;
 	NativeRegionEffect set_region;
-	if (!get_region_api(&border_region, &set_region) || !gtk_widget_get_mapped(window)) {
+	if (!get_region_api(&border_region, &set_region) || !sit_widget_get_mapped(window)) {
 		return FALSE;
 	}
-	GdkSurface *surface = gtk_native_get_surface(GTK_NATIVE(window));
+	GdkSurface *surface = sit_native_get_surface(SIT_NATIVE(window));
 	if (!surface || !GDK_IS_WAYLAND_SURFACE(surface)) {
 		return FALSE;
 	}
 
 	cairo_region_t *region = cairo_region_create();
 	for (int i = 0; i < n_shapes; i++) {
-		if (!shapes[i] || !gtk_widget_get_mapped(shapes[i])) {
+		if (!shapes[i] || !sit_widget_get_mapped(shapes[i])) {
 			continue;
 		}
 		cairo_region_t *shape = border_region(shapes[i], NULL, NULL);
@@ -430,8 +430,8 @@ singularity_surface_effect_set_shapes(GtkWidget *window, GtkWidget **shapes,
 
 
 gboolean
-singularity_surface_effect_set_card(GtkWidget *window, GtkWidget *bin,
-		GtkWidget *card, GskTransform *transform, uint32_t mode,
+singularity_surface_effect_set_card(SitWidget *window, SitWidget *bin,
+		SitWidget *card, GskTransform *transform, uint32_t mode,
 		uint32_t strength, gboolean visible)
 {
 	return set_widget_effect(window, bin, card, transform, mode, strength,
@@ -439,7 +439,7 @@ singularity_surface_effect_set_card(GtkWidget *window, GtkWidget *bin,
 }
 
 gboolean
-singularity_surface_effect_set_frame(GtkWidget *window, GtkWidget *frame,
+singularity_surface_effect_set_frame(SitWidget *window, SitWidget *frame,
 		uint32_t mode, uint32_t strength)
 {
 	return set_widget_effect(window, frame, frame, NULL, mode, strength,
@@ -447,9 +447,9 @@ singularity_surface_effect_set_frame(GtkWidget *window, GtkWidget *frame,
 }
 
 gboolean
-singularity_widget_get_border_box(GtkWidget *widget, GskRoundedRect *box)
+singularity_widget_get_border_box(SitWidget *widget, GskRoundedRect *box)
 {
-	typedef void (*NativeBorderBox)(GtkWidget *, GskRoundedRect *);
+	typedef void (*NativeBorderBox)(SitWidget *, GskRoundedRect *);
 	static gsize initialized;
 	static NativeBorderBox border_box;
 	if (g_once_init_enter(&initialized)) {
@@ -470,9 +470,9 @@ singularity_widget_get_border_box(GtkWidget *widget, GskRoundedRect *box)
 
 
 gboolean
-singularity_window_set_border_widget(GtkWindow *window, GtkWidget *frame)
+singularity_window_set_border_widget(SitWindow *window, SitWidget *frame)
 {
-	typedef gboolean (*NativeBorderWidget)(GtkWindow *, GtkWidget *);
+	typedef gboolean (*NativeBorderWidget)(SitWindow *, SitWidget *);
 	static gsize initialized;
 	static NativeBorderWidget set_border;
 	if (g_once_init_enter(&initialized)) {
@@ -488,9 +488,9 @@ singularity_window_set_border_widget(GtkWindow *window, GtkWidget *frame)
 }
 
 gboolean
-singularity_widget_set_visual_transform(GtkWidget *widget, GskTransform *transform)
+singularity_widget_set_visual_transform(SitWidget *widget, GskTransform *transform)
 {
-	typedef gboolean (*NativeTransform)(GtkWidget *, GskTransform *);
+	typedef gboolean (*NativeTransform)(SitWidget *, GskTransform *);
 	static gsize initialized;
 	static NativeTransform set_transform;
 	if (g_once_init_enter(&initialized)) {
@@ -506,9 +506,9 @@ singularity_widget_set_visual_transform(GtkWidget *widget, GskTransform *transfo
 }
 
 gboolean
-singularity_widget_set_visual_opacity(GtkWidget *widget, double opacity)
+singularity_widget_set_visual_opacity(SitWidget *widget, double opacity)
 {
-	typedef gboolean (*NativeVisual)(GtkWidget *, double);
+	typedef gboolean (*NativeVisual)(SitWidget *, double);
 	static gsize initialized;
 	static NativeVisual set_visual;
 	if (g_once_init_enter(&initialized)) {
@@ -524,9 +524,9 @@ singularity_widget_set_visual_opacity(GtkWidget *widget, double opacity)
 }
 
 gboolean
-singularity_widget_set_visual_clip(GtkWidget *widget, const GskRoundedRect * clip)
+singularity_widget_set_visual_clip(SitWidget *widget, const GskRoundedRect * clip)
 {
-	typedef gboolean (*NativeVisual)(GtkWidget *, const GskRoundedRect *);
+	typedef gboolean (*NativeVisual)(SitWidget *, const GskRoundedRect *);
 	static gsize initialized;
 	static NativeVisual set_visual;
 	if (g_once_init_enter(&initialized)) {
@@ -550,10 +550,10 @@ typedef struct {
 	float opacity;
 } NativeGlass;
 
-typedef gboolean (*NativeWidgetGlass)(GtkWidget *, const NativeGlass *);
-typedef void (*NativeSnapshotGlass)(GtkSnapshot *, const GskRoundedRect *, const NativeGlass *);
+typedef gboolean (*NativeWidgetGlass)(SitWidget *, const NativeGlass *);
+typedef void (*NativeSnapshotGlass)(SitSnapshot *, const GskRoundedRect *, const NativeGlass *);
 
-typedef gboolean (*NativeGlassAccelerated)(GtkWidget *);
+typedef gboolean (*NativeGlassAccelerated)(SitWidget *);
 
 static NativeWidgetGlass native_widget_glass;
 static NativeSnapshotGlass native_snapshot_glass;
@@ -586,7 +586,7 @@ singularity_glass_supported(void)
 }
 
 gboolean
-singularity_widget_glass_accelerated(GtkWidget *widget)
+singularity_widget_glass_accelerated(SitWidget *widget)
 {
 	load_native_glass();
 	if (!native_widget_glass)
@@ -595,7 +595,7 @@ singularity_widget_glass_accelerated(GtkWidget *widget)
 }
 
 gboolean
-singularity_widget_set_glass(GtkWidget *widget, gboolean enabled, float blur,
+singularity_widget_set_glass(SitWidget *widget, gboolean enabled, float blur,
 		float refraction, float bezel, float zoom, float saturation, float opacity)
 {
 	NativeGlass glass = { blur, refraction, bezel, zoom, saturation, opacity };
@@ -606,7 +606,7 @@ singularity_widget_set_glass(GtkWidget *widget, gboolean enabled, float blur,
 }
 
 gboolean
-singularity_snapshot_append_glass(GtkSnapshot *snapshot, const GskRoundedRect *shape,
+singularity_snapshot_append_glass(SitSnapshot *snapshot, const GskRoundedRect *shape,
 		float blur, float refraction, float bezel, float zoom, float saturation, float opacity)
 {
 	NativeGlass glass = { blur, refraction, bezel, zoom, saturation, opacity };

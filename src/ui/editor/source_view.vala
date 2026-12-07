@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GtkSource;
 
 namespace Singularity.Widgets {
@@ -62,7 +62,7 @@ namespace Singularity.Widgets {
             tab_width                     = 4;
             indent_width                  = 4;
             insert_spaces_instead_of_tabs = true;
-            wrap_mode                     = Gtk.WrapMode.WORD_CHAR;
+            wrap_mode                     = Sit.WrapMode.WORD_CHAR;
 
             // Internal padding: titlebar is float by design (46-54 px),
             // so the editor needs to push its first line below it.
@@ -77,9 +77,9 @@ namespace Singularity.Widgets {
         // Right-click shows our ContextMenu. A CAPTURE-phase secondary-button
         // gesture claims the press so GtkSourceView's own popover never opens.
         private void _install_context_menu() {
-            var click = new Gtk.GestureClick();
+            var click = new Sit.GestureClick();
             click.button = Gdk.BUTTON_SECONDARY;
-            click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
+            click.set_propagation_phase(Sit.PropagationPhase.CAPTURE);
             click.pressed.connect((n, x, y) => {
                 if (!use_context_menu) return;
 
@@ -105,7 +105,7 @@ namespace Singularity.Widgets {
                     () => activate_action("selection.select-all", null));
 
                 menu.popup();
-                click.set_state(Gtk.EventSequenceState.CLAIMED);
+                click.set_state(Sit.EventSequenceState.CLAIMED);
             });
             add_controller(click);
         }

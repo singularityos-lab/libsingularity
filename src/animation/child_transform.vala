@@ -6,7 +6,7 @@ namespace Singularity.Animation {
      * Moves and scales a widget that another container owns and allocates.
      *
      * `MotionBin` needs to wrap the widget; ChildTransform works on a widget
-     * in place, such as a `Gtk.Stack` page or the knob of a `Gtk.Switch`.
+     * in place, such as a `Sit.Stack` page or the knob of a `Sit.Switch`.
      * After every layout it allocates the child again at the place its
      * parent chose, given by `placement`, with the transform on top. Only
      * the transform changes from frame to frame, so nothing is measured
@@ -21,7 +21,7 @@ namespace Singularity.Animation {
         private ulong _layout_handler = 0;
         private ulong _unmap_handler = 0;
 
-        public Gtk.Widget child { get; construct; }
+        public Sit.Widget child { get; construct; }
 
         public double translate_x { get; set; default = 0.0; }
 
@@ -41,7 +41,7 @@ namespace Singularity.Animation {
             get { return translate_x == 0.0 && translate_y == 0.0 && scale_x == 1.0 && scale_y == 1.0; }
         }
 
-        private ChildTransform(Gtk.Widget child) {
+        private ChildTransform(Sit.Widget child) {
             Object(child: child);
         }
 
@@ -51,7 +51,7 @@ namespace Singularity.Animation {
             });
         }
 
-        public static ChildTransform for_widget(Gtk.Widget child, owned ChildPlacement? placement = null) {
+        public static ChildTransform for_widget(Sit.Widget child, owned ChildPlacement? placement = null) {
             var existing = child.get_data<ChildTransform>(DATA_KEY);
             if (existing == null) {
                 existing = new ChildTransform(child);
@@ -61,7 +61,7 @@ namespace Singularity.Animation {
             return existing;
         }
 
-        public static ChildTransform? lookup(Gtk.Widget child) {
+        public static ChildTransform? lookup(Sit.Widget child) {
             return child.get_data<ChildTransform>(DATA_KEY);
         }
 

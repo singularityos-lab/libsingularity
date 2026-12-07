@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 const string IFACE = "dev.sinty.AppAgent1";
@@ -54,7 +54,7 @@ async Json.Array? call_list(DBusConnection bus, string intent) {
     }
 }
 
-async void run_checks(Singularity.Application app, DBusConnection bus, Gtk.Window win, RibbonToggle toggle, TextView doc, int[] counters) {
+async void run_checks(Singularity.Application app, DBusConnection bus, Sit.Window win, RibbonToggle toggle, TextView doc, int[] counters) {
     var actions = yield call_list(bus, "app_actions");
     bool saw_bold = false, saw_hello = false;
     if (actions != null) {

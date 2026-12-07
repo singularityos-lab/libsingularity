@@ -136,11 +136,11 @@ namespace Singularity {
         private static Motion? _default = null;
 
         private GLib.Settings? _settings = null;
-        private Gtk.Settings? _gtk_settings = null;
+        private Sit.Settings? _gtk_settings = null;
         private GenericArray<Singularity.Animation.Animation> _active = new GenericArray<Singularity.Animation.Animation>();
         private int64 _manual_time = 0;
         private uint _fallback_id = 0;
-        private Gtk.CssProvider? _css_provider = null;
+        private Sit.CssProvider? _css_provider = null;
 
         public bool reduce_motion { get; set; default = false; }
 
@@ -196,7 +196,7 @@ namespace Singularity {
 
         private void track_gtk_settings() {
             if (_gtk_settings != null) return;
-            _gtk_settings = Gtk.Settings.get_default();
+            _gtk_settings = Sit.Settings.get_default();
             if (_gtk_settings == null) return;
             _gtk_settings.notify["gtk-enable-animations"].connect(() => emit_changed());
         }
@@ -298,7 +298,7 @@ namespace Singularity {
             foreach (var animation in active_snapshot()) animation.step(now);
         }
 
-        internal int64 now_for(Gtk.Widget? widget) {
+        internal int64 now_for(Sit.Widget? widget) {
             if (manual_clock) return _manual_time;
             if (widget != null) {
                 var clock = widget.get_frame_clock();
@@ -374,16 +374,16 @@ namespace Singularity {
         }
 
         public static bool css_variables_supported() {
-            return Gtk.get_major_version() > 4 || Gtk.get_minor_version() >= 16;
+            return Sit.get_major_version() > 4 || Sit.get_minor_version() >= 16;
         }
 
         public void install_css(Gdk.Display? display = Gdk.Display.get_default()) {
             track_gtk_settings();
             if (display == null || !css_variables_supported()) return;
             if (_css_provider == null) {
-                _css_provider = new Gtk.CssProvider();
-                Gtk.StyleContext.add_provider_for_display(display, _css_provider,
-                    Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION);
+                _css_provider = new Sit.CssProvider();
+                Sit.StyleContext.add_provider_for_display(display, _css_provider,
+                    Sit.STYLE_PROVIDER_PRIORITY_APPLICATION);
             }
             _css_provider.load_from_string(css());
         }
@@ -400,8 +400,8 @@ namespace Singularity {
         public static TimedAnimation tween(Object target, string property, double to,
                                            uint duration_ms = Duration.MEDIUM,
                                            Curve curve = Curve.STANDARD,
-                                           Gtk.Widget? clock_widget = null) {
-            var widget = clock_widget ?? (target as Gtk.Widget);
+                                           Sit.Widget? clock_widget = null) {
+            var widget = clock_widget ?? (target as Sit.Widget);
             double from = read_double(target, property);
             cancel_property(target, property);
             var animation = new TimedAnimation.with_curve(widget, from, to, duration_ms, curve);
@@ -418,7 +418,7 @@ namespace Singularity {
         public static SpringAnimation spring_to(Object target, string property, double to,
                                                 Spring spring = Spring.SNAPPY,
                                                 double velocity = double.NAN,
-                                                Gtk.Widget? clock_widget = null) {
+                                                Sit.Widget? clock_widget = null) {
             var existing = target.get_data<Singularity.Animation.Animation>(property_key(property));
             var running = existing as SpringAnimation;
             if (running != null && running.state == AnimationState.PLAYING) {
@@ -427,7 +427,7 @@ namespace Singularity {
                 running.retarget(to);
                 return running;
             }
-            var widget = clock_widget ?? (target as Gtk.Widget);
+            var widget = clock_widget ?? (target as Sit.Widget);
             double from = read_double(target, property);
             double start_velocity = 0.0;
             var timed = existing as TimedAnimation;
@@ -445,7 +445,7 @@ namespace Singularity {
             return animation;
         }
 
-        public static TimedAnimation tween_color(Gtk.Widget widget, Gdk.RGBA from, Gdk.RGBA to,
+        public static TimedAnimation tween_color(Sit.Widget widget, Gdk.RGBA from, Gdk.RGBA to,
                                                  owned ColorCallback apply,
                                                  uint duration_ms = Duration.SMALL,
                                                  Curve curve = Curve.STANDARD) {
@@ -456,7 +456,7 @@ namespace Singularity {
             return animation;
         }
 
-        public static TimedAnimation tween_size(Gtk.Widget widget, int to_width, int to_height,
+        public static TimedAnimation tween_size(Sit.Widget widget, int to_width, int to_height,
                                                 uint duration_ms = Duration.MEDIUM,
                                                 Curve curve = Curve.STANDARD) {
             int from_width = widget.width_request >= 0 ? widget.width_request : widget.get_width();
@@ -467,7 +467,7 @@ namespace Singularity {
             return animation;
         }
 
-        private static void apply_size(Gtk.Widget widget, int from_width, int from_height,
+        private static void apply_size(Sit.Widget widget, int from_width, int from_height,
                                        int to_width, int to_height, double progress) {
             int width = to_width < 0 ? -1 : (int) Math.round(from_width + (to_width - from_width) * progress);
             int height = to_height < 0 ? -1 : (int) Math.round(from_height + (to_height - from_height) * progress);
@@ -484,12 +484,12 @@ namespace Singularity {
             return result;
         }
 
-        public static AnimationGroup reveal(Gtk.Widget widget, Preset preset = Preset.FADE_SLIDE,
+        public static AnimationGroup reveal(Sit.Widget widget, Preset preset = Preset.FADE_SLIDE,
                                             uint delay = 0) {
             var group = new AnimationGroup(GroupMode.PARALLEL);
             var bin = motion_bin_for(widget);
             bool reduce = reduced();
-            var fade_target = bin != null ? (Gtk.Widget) bin : widget;
+            var fade_target = bin != null ? (Sit.Widget) bin : widget;
             fade_target.opacity = 0.0;
             if (bin != null && !reduce) {
                 if (preset == Preset.FADE_SLIDE) {
@@ -506,11 +506,11 @@ namespace Singularity {
             return group;
         }
 
-        public static AnimationGroup conceal(Gtk.Widget widget, Preset preset = Preset.FADE,
+        public static AnimationGroup conceal(Sit.Widget widget, Preset preset = Preset.FADE,
                                              uint delay = 0) {
             var group = new AnimationGroup(GroupMode.PARALLEL);
             var bin = motion_bin_for(widget);
-            var fade_target = bin != null ? (Gtk.Widget) bin : widget;
+            var fade_target = bin != null ? (Sit.Widget) bin : widget;
             uint exit = Duration.MEDIUM.exit_ms();
             if (bin != null && !reduced()) {
                 if (preset == Preset.FADE_SLIDE) {
@@ -525,7 +525,7 @@ namespace Singularity {
             return group;
         }
 
-        public static AnimationGroup cascade(Gtk.Widget[] widgets, Preset preset = Preset.FADE_SLIDE,
+        public static AnimationGroup cascade(Sit.Widget[] widgets, Preset preset = Preset.FADE_SLIDE,
                                              uint step = STAGGER_STEP, uint cap = STAGGER_CAP) {
             var group = new AnimationGroup(GroupMode.PARALLEL);
             for (uint i = 0; i < widgets.length; i++) {
@@ -535,7 +535,7 @@ namespace Singularity {
             return group;
         }
 
-        public static AnimationGroup crossfade(Gtk.Widget from, Gtk.Widget to) {
+        public static AnimationGroup crossfade(Sit.Widget from, Sit.Widget to) {
             var group = new AnimationGroup(GroupMode.PARALLEL);
             to.opacity = 0.0;
             to.visible = true;
@@ -561,7 +561,7 @@ namespace Singularity {
             translate_y = from.get_y() - to.get_y();
         }
 
-        public static AnimationGroup morph(MotionBin bin, Graphene.Rect rect, Gtk.Widget relative_to,
+        public static AnimationGroup morph(MotionBin bin, Graphene.Rect rect, Sit.Widget relative_to,
                                            bool towards_rect = false, bool use_spring = true) {
             var group = new AnimationGroup(GroupMode.PARALLEL);
             Graphene.Rect bounds = Graphene.Rect();
@@ -600,26 +600,26 @@ namespace Singularity {
             return group;
         }
 
-        public static MotionBin? motion_bin_for(Gtk.Widget widget) {
+        public static MotionBin? motion_bin_for(Sit.Widget widget) {
             var bin = widget as MotionBin;
             if (bin != null) return bin;
             return widget.get_parent() as MotionBin;
         }
 
-        public static bool capture(Gtk.Widget widget, string png_path) {
+        public static bool capture(Sit.Widget widget, string png_path) {
             var texture = capture_texture(widget);
             if (texture == null) return false;
             return texture.save_to_png(png_path);
         }
 
-        public static Gdk.Texture? capture_texture(Gtk.Widget widget) {
+        public static Gdk.Texture? capture_texture(Sit.Widget widget) {
             int width = widget.get_width();
             int height = widget.get_height();
             var native = widget.get_native();
             if (width <= 0 || height <= 0 || native == null || !widget.get_mapped()) return null;
             var renderer = native.get_renderer();
             if (renderer == null) return null;
-            var snapshot = new Gtk.Snapshot();
+            var snapshot = new Sit.Snapshot();
             var parent = widget.get_parent();
             if (parent != null) {
                 Graphene.Point origin;

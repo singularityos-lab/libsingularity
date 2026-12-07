@@ -1,11 +1,11 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
     /**
      * A drop-down button for choosing paragraph styles in a rich-text editor.
      *
-     * Displays the current style name in a Gtk.MenuButton and shows
+     * Displays the current style name in a Sit.MenuButton and shows
      * a popover list of all available styles when clicked.
      * Emits `style_selected` when the user picks an entry.
      */

@@ -1,36 +1,36 @@
 #ifndef SINGULARITY_SURFACE_EFFECT_H
 #define SINGULARITY_SURFACE_EFFECT_H
 
-#include <gtk/gtk.h>
+#include <sit/sit.h>
 #include <stdint.h>
 
-void singularity_surface_effect_set(GtkWidget *widget, uint32_t mode,
+void singularity_surface_effect_set(SitWidget *widget, uint32_t mode,
 	int x, int y, int width, int height, uint32_t strength);
 
-gboolean singularity_surface_effect_set_card(GtkWidget *window, GtkWidget *bin,
-    GtkWidget *card, GskTransform *transform, uint32_t mode, uint32_t strength,
+gboolean singularity_surface_effect_set_card(SitWidget *window, SitWidget *bin,
+    SitWidget *card, GskTransform *transform, uint32_t mode, uint32_t strength,
     gboolean visible);
 
-gboolean singularity_widget_get_border_box(GtkWidget *widget, GskRoundedRect *box);
+gboolean singularity_widget_get_border_box(SitWidget *widget, GskRoundedRect *box);
 
-gboolean singularity_surface_effect_set_frame(GtkWidget *window, GtkWidget *frame,
+gboolean singularity_surface_effect_set_frame(SitWidget *window, SitWidget *frame,
     uint32_t mode, uint32_t strength);
 
-gboolean singularity_surface_effect_set_shapes(GtkWidget *window, GtkWidget **shapes,
+gboolean singularity_surface_effect_set_shapes(SitWidget *window, SitWidget **shapes,
     int n_shapes, uint32_t mode, uint32_t strength);
 
-gboolean singularity_window_set_border_widget(GtkWindow *window, GtkWidget *frame);
+gboolean singularity_window_set_border_widget(SitWindow *window, SitWidget *frame);
 
-gboolean singularity_widget_set_visual_transform(GtkWidget *widget, GskTransform *transform);
+gboolean singularity_widget_set_visual_transform(SitWidget *widget, GskTransform *transform);
 
-gboolean singularity_widget_set_visual_opacity(GtkWidget *widget, double opacity);
-gboolean singularity_widget_set_visual_clip(GtkWidget *widget, const GskRoundedRect *clip);
+gboolean singularity_widget_set_visual_opacity(SitWidget *widget, double opacity);
+gboolean singularity_widget_set_visual_clip(SitWidget *widget, const GskRoundedRect *clip);
 
 gboolean singularity_glass_supported(void);
-gboolean singularity_widget_glass_accelerated(GtkWidget *widget);
-gboolean singularity_widget_set_glass(GtkWidget *widget, gboolean enabled, float blur,
+gboolean singularity_widget_glass_accelerated(SitWidget *widget);
+gboolean singularity_widget_set_glass(SitWidget *widget, gboolean enabled, float blur,
 		float refraction, float bezel, float zoom, float saturation, float opacity);
-gboolean singularity_snapshot_append_glass(GtkSnapshot *snapshot, const GskRoundedRect *shape,
+gboolean singularity_snapshot_append_glass(SitSnapshot *snapshot, const GskRoundedRect *shape,
 		float blur, float refraction, float bezel, float zoom, float saturation, float opacity);
 
 #endif

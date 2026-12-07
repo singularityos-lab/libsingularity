@@ -9,13 +9,13 @@ namespace Singularity.Widgets {
      * Read or set the value through the `time` property ("HH:MM"); listen to
      * `changed` for user edits.
      */
-    public class TimePicker : Gtk.Box {
+    public class TimePicker : Sit.Box {
 
         /** Emitted when the user changes the hour or minute. */
         public signal void changed();
 
-        private Gtk.SpinButton hour_spin;
-        private Gtk.SpinButton min_spin;
+        private Sit.SpinButton hour_spin;
+        private Sit.SpinButton min_spin;
         private bool _updating = false;
 
         /** The selected time as a zero-padded "HH:MM" string. */
@@ -52,14 +52,14 @@ namespace Singularity.Widgets {
         }
 
         public TimePicker(string initial = "00:00") {
-            Object(orientation: Gtk.Orientation.HORIZONTAL, spacing: 4);
+            Object(orientation: Sit.Orientation.HORIZONTAL, spacing: 4);
             add_css_class("time-picker");
-            valign = Gtk.Align.CENTER;
+            valign = Sit.Align.CENTER;
 
             hour_spin = make_field(0, 23);
-            var colon = new Gtk.Label(":");
+            var colon = new Sit.Label(":");
             colon.add_css_class("time-picker-colon");
-            colon.valign = Gtk.Align.CENTER;
+            colon.valign = Sit.Align.CENTER;
             min_spin = make_field(0, 59);
 
             append(hour_spin);
@@ -72,13 +72,13 @@ namespace Singularity.Widgets {
             min_spin.value_changed.connect(() => { if (!_updating) changed(); });
         }
 
-        private Gtk.SpinButton make_field(int lo, int hi) {
-            var adj = new Gtk.Adjustment(lo, lo, hi, 1, 5, 0);
-            var s = new Gtk.SpinButton(adj, 1, 0);
+        private Sit.SpinButton make_field(int lo, int hi) {
+            var adj = new Sit.Adjustment(lo, lo, hi, 1, 5, 0);
+            var s = new Sit.SpinButton(adj, 1, 0);
             s.wrap = true;
             s.numeric = true;
             // Vertical orientation stacks the steppers like a macOS time field.
-            s.orientation = Gtk.Orientation.VERTICAL;
+            s.orientation = Sit.Orientation.VERTICAL;
             s.width_chars = 2;
             s.max_width_chars = 2;
             s.add_css_class("time-picker-field");

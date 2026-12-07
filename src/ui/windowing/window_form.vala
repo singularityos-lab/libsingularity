@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -176,7 +176,7 @@ namespace Singularity.Widgets {
         private bool _hinted = false;
         private bool _dark_held = false;
         private Button? _search_tab = null;
-        private Gtk.SearchEntry? _search_entry = null;
+        private Sit.SearchEntry? _search_entry = null;
         private SearchBubble? _search_target = null;
 
         public FormFactorKind kind { get; private set; default = FormFactorKind.DESKTOP; }
@@ -535,7 +535,7 @@ namespace Singularity.Widgets {
             }
             if (_search_tab != null) _tabs.append(_search_tab);
             if (_search_entry == null && _head != null) {
-                _search_entry = new Gtk.SearchEntry();
+                _search_entry = new Sit.SearchEntry();
                 _search_entry.add_css_class("tv-app-search-entry");
                 _search_entry.hexpand = true;
                 _search_entry.visible = false;

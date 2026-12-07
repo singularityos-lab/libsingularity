@@ -28,7 +28,7 @@ namespace Singularity.Animation {
 
         public bool tracking { get; private set; default = false; }
 
-        public SpringAnimation(Gtk.Widget? widget, double from, double to, Singularity.Motion.Spring spring = Singularity.Motion.Spring.SNAPPY) {
+        public SpringAnimation(Sit.Widget? widget, double from, double to, Singularity.Motion.Spring spring = Singularity.Motion.Spring.SNAPPY) {
             base(widget);
             value_from = from;
             value_to = to;
@@ -37,7 +37,7 @@ namespace Singularity.Animation {
             reduced_mode = ReducedMode.SHORTEN;
         }
 
-        public SpringAnimation.with_params(Gtk.Widget? widget, double from, double to,
+        public SpringAnimation.with_params(Sit.Widget? widget, double from, double to,
                                            double damping, double stiffness, double mass = 1.0) {
             base(widget);
             value_from = from;

@@ -44,7 +44,7 @@ namespace Singularity.Startup {
 
         private Boot(GLib.Application app) {
             this.app = app;
-            if (!(app is Bootable) && app is Gtk.Application) watch_legacy((Gtk.Application) app);
+            if (!(app is Bootable) && app is Sit.Application) watch_legacy((Sit.Application) app);
         }
 
         [DBus (visible = false)]
@@ -113,8 +113,8 @@ namespace Singularity.Startup {
 
         private void on_failure(Task task, Error error) {
             var bootable = app as Bootable;
-            Gtk.Window? window = runner.context.window;
-            if (window == null && app is Gtk.Application) window = ((Gtk.Application) app).active_window;
+            Sit.Window? window = runner.context.window;
+            if (window == null && app is Sit.Application) window = ((Sit.Application) app).active_window;
             bootable.show_startup_error(window, task, error);
         }
 
@@ -155,10 +155,10 @@ namespace Singularity.Startup {
             runner.disconnect(fail);
         }
 
-        private void watch_legacy(Gtk.Application gapp) {
+        private void watch_legacy(Sit.Application gapp) {
             gapp.window_added.connect((w) => {
                 if (observed.has_key(Milestone.SHELL_READY)) return;
-                ((Gtk.Widget) w).map.connect(() => {
+                ((Sit.Widget) w).map.connect(() => {
                     if (observed.has_key(Milestone.SHELL_READY)) return;
                     int64 at = Observer.get_default().elapsed_us();
                     observed[Milestone.SHELL_READY] = at;

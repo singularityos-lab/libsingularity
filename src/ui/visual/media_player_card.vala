@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gdk;
 
 namespace Singularity {
@@ -241,7 +241,7 @@ namespace Singularity.Widgets {
         }
 
         // Disegna bg_texture con clip arrotondato + dim accent, poi i figli sopra
-        protected override void snapshot(Gtk.Snapshot snap) {
+        protected override void snapshot(Sit.Snapshot snap) {
             if (_bg_texture != null) {
                 float w = (float) get_width ();
                 float h = (float) get_height ();

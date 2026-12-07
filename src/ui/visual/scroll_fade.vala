@@ -1,8 +1,8 @@
 namespace Singularity.Widgets {
 
-    public class ScrollFade : Gtk.Widget {
-        private Gtk.ScrolledWindow scrolled;
-        private Gtk.Adjustment? adjustment = null;
+    public class ScrollFade : Sit.Widget {
+        private Sit.ScrolledWindow scrolled;
+        private Sit.Adjustment? adjustment = null;
         private ulong value_handler = 0;
         private ulong changed_handler = 0;
         private int _fade_size = 48;
@@ -28,10 +28,10 @@ namespace Singularity.Widgets {
             }
         }
 
-        public ScrollFade (Gtk.ScrolledWindow scrolled) {
+        public ScrollFade (Sit.ScrolledWindow scrolled) {
             this.scrolled = scrolled;
             scrolled.set_parent (this);
-            set_layout_manager (new Gtk.BinLayout ());
+            set_layout_manager (new Sit.BinLayout ());
             scrolled.notify["vadjustment"].connect (track_adjustment);
             track_adjustment ();
         }
@@ -61,7 +61,7 @@ namespace Singularity.Widgets {
             adjustment = null;
         }
 
-        public override void snapshot (Gtk.Snapshot snapshot) {
+        public override void snapshot (Sit.Snapshot snapshot) {
             float w = get_width ();
             float h = get_height ();
             bool top = false;

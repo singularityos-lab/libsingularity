@@ -37,12 +37,12 @@ namespace Singularity.Animation {
         }
 
         public bool capture(string type_name, string png_path) throws GLib.Error {
-            var toplevels = Gtk.Window.get_toplevels();
+            var toplevels = Sit.Window.get_toplevels();
             for (uint i = 0; i < toplevels.get_n_items(); i++) {
-                var window = toplevels.get_item(i) as Gtk.Window;
+                var window = toplevels.get_item(i) as Sit.Window;
                 if (window == null || !window.get_mapped()) continue;
                 if (type_name != "" && window.get_type().name() != type_name) continue;
-                var target = window.get_child() ?? (Gtk.Widget) window;
+                var target = window.get_child() ?? (Sit.Widget) window;
                 return Singularity.Motion.capture(target, png_path);
             }
             return false;

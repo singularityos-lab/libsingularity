@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity {
 
@@ -17,7 +17,7 @@ namespace Singularity {
      * in the concrete shell subclass, not here, so the library never couples to
      * a particular compositor.
      */
-    public abstract class ShellApplication : Gtk.Application {
+    public abstract class ShellApplication : Sit.Application {
 
         /**
          * Creates a new Singularity shell application.
@@ -31,7 +31,7 @@ namespace Singularity {
 
         protected override void startup() {
             base.startup();
-            // Pin the brand GTK and icon themes once, after Gtk.init. The notify
+            // Pin the brand GTK and icon themes once, after Sit.init. The notify
             // guards inside keep them pinned for the lifetime of the shell.
             Singularity.Style.StyleManager.pin_brand_themes();
             Singularity.FrameProbe.install();

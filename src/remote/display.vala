@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Remote {
 
@@ -207,7 +207,7 @@ namespace Singularity.Remote {
             return scale < 1 ? Gsk.ScalingFilter.TRILINEAR : Gsk.ScalingFilter.LINEAR;
         }
 
-        protected override void snapshot (Gtk.Snapshot snapshot) {
+        protected override void snapshot (Sit.Snapshot snapshot) {
             if (_session == null) return;
             var tex = _session.texture;
             var paintable = _session.paintable;

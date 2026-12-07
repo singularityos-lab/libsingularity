@@ -73,7 +73,7 @@ namespace Singularity.Print {
         }
 
         public string default_keyword() {
-            string name = Gtk.PaperSize.get_default();
+            string name = Sit.PaperSize.get_default();
             foreach (var k in COMMON) if (k.has_prefix(name + "_")) return k;
             return "iso_a4_210x297mm";
         }
@@ -89,21 +89,21 @@ namespace Singularity.Print {
             return null;
         }
 
-        public Gtk.PaperSize paper_size(string keyword) {
+        public Sit.PaperSize paper_size(string keyword) {
             var m = from_keyword(keyword);
-            if (m == null) return new Gtk.PaperSize(null);
+            if (m == null) return new Sit.PaperSize(null);
             string[] parts = keyword.split("_");
             string gtk_name = parts.length >= 2 ? parts[0] + "_" + parts[1] : keyword;
-            foreach (unowned var known in Gtk.PaperSize.get_paper_sizes(false)) {
+            foreach (unowned var known in Sit.PaperSize.get_paper_sizes(false)) {
                 if (known.get_name() == gtk_name) return known.copy();
             }
-            return new Gtk.PaperSize.custom(keyword, label(keyword, m.width_mm, m.height_mm),
-                                            m.width_mm, m.height_mm, Gtk.Unit.MM);
+            return new Sit.PaperSize.custom(keyword, label(keyword, m.width_mm, m.height_mm),
+                                            m.width_mm, m.height_mm, Sit.Unit.MM);
         }
 
-        public string keyword_for_paper(Gtk.PaperSize paper) {
-            double w = paper.get_width(Gtk.Unit.MM);
-            double h = paper.get_height(Gtk.Unit.MM);
+        public string keyword_for_paper(Sit.PaperSize paper) {
+            double w = paper.get_width(Sit.Unit.MM);
+            double h = paper.get_height(Sit.Unit.MM);
             foreach (var k in COMMON) {
                 var m = from_keyword(k);
                 if (m != null && (m.width_mm - w).abs() < 1.5 && (m.height_mm - h).abs() < 1.5) return k;

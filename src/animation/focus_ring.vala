@@ -10,15 +10,15 @@ namespace Singularity.Animation {
      * surrounds it and fades out when focus stops being visible. With
      * Reduced Motion it jumps.
      */
-    public class FocusRing : Gtk.Widget {
+    public class FocusRing : Sit.Widget {
 
         public const float WIDTH = 2.0f;
         public const float GAP = 2.0f;
         public const string RINGED_CLASS = "singularity-focus-ringed";
         public const string TARGET_KEY = "singularity-focus-ring-target";
 
-        private unowned Gtk.Window? _window = null;
-        private Gtk.Widget? _target = null;
+        private unowned Sit.Window? _window = null;
+        private Sit.Widget? _target = null;
         private Graphene.Rect _from = Graphene.Rect();
         private Graphene.Rect _to = Graphene.Rect();
         private Graphene.Rect _current = Graphene.Rect();
@@ -44,7 +44,7 @@ namespace Singularity.Animation {
             add_css_class("singularity-focus-ring");
         }
 
-        public Gtk.Widget? target {
+        public Sit.Widget? target {
             get { return _target; }
         }
 
@@ -56,7 +56,7 @@ namespace Singularity.Animation {
             get { return _current; }
         }
 
-        public static FocusRing install(Gtk.Window window, Gtk.Overlay overlay) {
+        public static FocusRing install(Sit.Window window, Sit.Overlay overlay) {
             var ring = new FocusRing();
             ring._window = window;
             overlay.add_overlay(ring);
@@ -71,13 +71,13 @@ namespace Singularity.Animation {
             return ring;
         }
 
-        public static Gtk.Widget ring_target(Gtk.Widget focus) {
-            var custom = focus.get_data<Gtk.Widget>(TARGET_KEY);
+        public static Sit.Widget ring_target(Sit.Widget focus) {
+            var custom = focus.get_data<Sit.Widget>(TARGET_KEY);
             if (custom != null && custom.get_mapped()) return custom;
             var parent = focus.get_parent();
-            if (focus is Gtk.Text && parent != null
-                    && (parent is Gtk.Entry || parent is Gtk.SearchEntry || parent is Gtk.PasswordEntry
-                        || parent is Gtk.SpinButton)) {
+            if (focus is Sit.Text && parent != null
+                    && (parent is Sit.Entry || parent is Sit.SearchEntry || parent is Sit.PasswordEntry
+                        || parent is Sit.SpinButton)) {
                 return parent;
             }
             return focus;
@@ -149,7 +149,7 @@ namespace Singularity.Animation {
             }
         }
 
-        public override void measure(Gtk.Orientation orientation, int for_size,
+        public override void measure(Sit.Orientation orientation, int for_size,
                                      out int minimum, out int natural,
                                      out int minimum_baseline, out int natural_baseline) {
             minimum = 0;
@@ -168,14 +168,14 @@ namespace Singularity.Animation {
             });
         }
 
-        private void set_target(Gtk.Widget? target) {
+        private void set_target(Sit.Widget? target) {
             if (_target == target) return;
             if (_target != null) _target.remove_css_class(RINGED_CLASS);
             _target = target;
             if (_target != null) _target.add_css_class(RINGED_CLASS);
         }
 
-        private bool measure_target(Gtk.Widget target, out Graphene.Rect bounds) {
+        private bool measure_target(Sit.Widget target, out Graphene.Rect bounds) {
             bounds = Graphene.Rect();
             if (!target.compute_bounds(this, out bounds)) return false;
             return bounds.get_width() > 0 && bounds.get_height() > 0;
@@ -238,13 +238,13 @@ namespace Singularity.Animation {
         private float radius_for(Graphene.Rect rect) {
             float half = float.min(rect.get_width(), rect.get_height()) / 2.0f;
             if (_target != null && (_target.has_css_class("circular") || _target.has_css_class("pill") || _target.has_css_class("round")
-                    || _target is Gtk.Switch)) {
+                    || _target is Sit.Switch)) {
                 return half + GAP;
             }
             return float.min(10.0f, half + GAP);
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             if (_alpha <= 0.0) return;
             var rect = Graphene.Rect();
             rect.init(_current.get_x() - GAP - WIDTH, _current.get_y() - GAP - WIDTH,

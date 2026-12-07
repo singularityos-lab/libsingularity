@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -50,18 +50,18 @@ namespace Singularity.Widgets {
             scroll.set_child (column_view);
             append (scroll);
 
-            var bg = new Gtk.GestureClick ();
+            var bg = new Sit.GestureClick ();
             bg.button = 3;
             bg.pressed.connect ((n, x, y) => background_right_clicked (x, y));
             scroll.add_controller (bg);
         }
 
         /** Install the SelectionModel that drives the view. */
-        public void set_selection_model (Gtk.SelectionModel model) {
+        public void set_selection_model (Sit.SelectionModel model) {
             column_view.model = model;
         }
 
-        /** Append a column built from a Gtk.ListItemFactory. */
+        /** Append a column built from a Sit.ListItemFactory. */
         public ColumnViewColumn add_column (string title, ListItemFactory factory) {
             var col = new ColumnViewColumn (title, factory);
             column_view.append_column (col);

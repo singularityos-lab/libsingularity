@@ -1,10 +1,10 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
     /**
      * A complete tab-pane widget combining a scrollable TabBar
-     * and a hidden Gtk.Notebook.
+     * and a hidden Sit.Notebook.
      *
      * The tab bar appears automatically once two or more pages exist.
      * Add pages with `add_tab()` and remove them with `remove_tab()`.
@@ -14,7 +14,7 @@ namespace Singularity.Widgets {
         public ScrolledWindow tab_scroll { get; private set; }
         /** The underlying tab bar. */
         public TabBar tab_bar { get; private set; }
-    /** The underlying Gtk.Notebook (tabs hidden; managed via the tab bar). */
+    /** The underlying Sit.Notebook (tabs hidden; managed via the tab bar). */
         public Notebook notebook { get; private set; }
 
         /** Forwarded from the underlying notebook: a page was added. */

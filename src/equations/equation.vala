@@ -383,7 +383,7 @@ namespace Singularity.Equations {
             cr.restore();
         }
 
-        public async bool edit(Gtk.Window? parent) {
+        public async bool edit(Sit.Window? parent) {
             if (!editor_available()) return false;
             string dir;
             try {

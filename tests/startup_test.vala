@@ -17,7 +17,7 @@ static Plan full_plan(Gee.List<string> log) {
     var plan = new Plan();
     plan.main("config", Category.PREPARE, (c) => { log.add("config"); });
     plan.main("window", Category.SHELL, (c) => { log.add("window"); }).depends_on("config").reaches(Milestone.SHELL_READY);
-    plan.worker("catalog", Category.CONTENT, (c) => { return new Gtk.StringObject("42"); }, (c, v) => { log.add("catalog=%s".printf(((Gtk.StringObject) v).string)); })
+    plan.worker("catalog", Category.CONTENT, (c) => { return new Sit.StringObject("42"); }, (c, v) => { log.add("catalog=%s".printf(((Sit.StringObject) v).string)); })
         .depends_on("config").reaches(Milestone.CONTENT_READY);
     plan.main("show", Category.CONTENT, (c) => { log.add("show"); }).depends_on("window").depends_on("catalog").reaches(Milestone.INTERACTIVE);
     plan.main("extras", Category.DEFERRED, (c) => { log.add("extras"); }).depends_on("show");
@@ -235,7 +235,7 @@ static void test_cancel() {
     var plan = new Plan();
     plan.worker("slow", Category.CONTENT, (c) => {
         while (!c.is_cancelled()) Thread.usleep(2000);
-        return new Gtk.StringObject("done");
+        return new Sit.StringObject("done");
     }, (c, v) => { log.add("applied"); }).reaches(Milestone.SHELL_READY).reaches(Milestone.CONTENT_READY).reaches(Milestone.INTERACTIVE);
     plan.main("after", Category.DEFERRED, (c) => { log.add("after"); }).depends_on("slow");
     var r = runner_for(plan);

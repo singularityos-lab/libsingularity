@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Widgets {
@@ -10,10 +10,10 @@ namespace Singularity.Widgets {
      * Displays the current page domain with a security icon and reload button.
      * Call `update_from_uri()` to refresh displayed information when the page URL changes.
      */
-    public class BrowserPill : Gtk.Box {
-        private Gtk.Image security_icon;
-        private Gtk.Label domain_label;
-        private Gtk.Button reload_btn;
+    public class BrowserPill : Sit.Box {
+        private Sit.Image security_icon;
+        private Sit.Label domain_label;
+        private Sit.Button reload_btn;
 
         /** Emitted when the user clicks the reload button. */
         public signal void reload_requested ();
@@ -22,22 +22,22 @@ namespace Singularity.Widgets {
          * Creates a new browser pill widget.
          */
         public BrowserPill () {
-            Object (orientation: Gtk.Orientation.HORIZONTAL, spacing: 6);
+            Object (orientation: Sit.Orientation.HORIZONTAL, spacing: 6);
             add_css_class ("browser-pill");
             add_css_class ("pill-hidden");
-            halign = Gtk.Align.CENTER;
-            valign = Gtk.Align.START;
+            halign = Sit.Align.CENTER;
+            valign = Sit.Align.START;
             margin_top = 8;
 
-            security_icon = new Gtk.Image.from_icon_name ("channel-secure-symbolic");
+            security_icon = new Sit.Image.from_icon_name ("channel-secure-symbolic");
             security_icon.pixel_size = 14;
             security_icon.add_css_class ("secure");
             append (security_icon);
 
-            domain_label = new Gtk.Label (_("New Tab"));
+            domain_label = new Sit.Label (_("New Tab"));
             append (domain_label);
 
-            reload_btn = new Gtk.Button.from_icon_name ("view-refresh-symbolic");
+            reload_btn = new Sit.Button.from_icon_name ("view-refresh-symbolic");
             reload_btn.add_css_class ("flat");
             reload_btn.tooltip_text = _("Reload");
             reload_btn.clicked.connect (() => reload_requested ());

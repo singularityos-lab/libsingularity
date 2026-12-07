@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -23,7 +23,7 @@ namespace Singularity.Widgets {
         construct {
             icon = "audio-speakers-symbolic";
             tooltip_text = _("Read Aloud");
-            update_property(Gtk.AccessibleProperty.LABEL, _("Read Aloud"), -1);
+            update_property(Sit.AccessibleProperty.LABEL, _("Read Aloud"), -1);
             clicked.connect(toggle);
         }
 
@@ -88,7 +88,7 @@ namespace Singularity.Widgets {
             icon = reading ? "media-playback-stop-symbolic" : "audio-speakers-symbolic";
             string label = reading ? _("Stop Reading") : _("Read Aloud");
             tooltip_text = label;
-            update_property(Gtk.AccessibleProperty.LABEL, label, -1);
+            update_property(Sit.AccessibleProperty.LABEL, label, -1);
         }
     }
 }

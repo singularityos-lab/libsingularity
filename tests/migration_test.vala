@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Migration;
 
 int failures = 0;
@@ -61,7 +61,7 @@ class Rich : TextView, Stateful {
     }
 }
 
-class Editor : Gtk.ApplicationWindow {
+class Editor : Sit.ApplicationWindow {
     public TextView view;
     public Entry title;
     public Notebook tabs;
@@ -72,7 +72,7 @@ class Editor : Gtk.ApplicationWindow {
     public Rich rich;
     public string document;
 
-    public Editor(Gtk.Application app, string document) {
+    public Editor(Sit.Application app, string document) {
         Object(application: app);
         this.document = document;
         set_default_size(640, 480);
@@ -108,7 +108,7 @@ class Editor : Gtk.ApplicationWindow {
     }
 }
 
-class TestApp : Gtk.Application, Migratable {
+class TestApp : Sit.Application, Migratable {
     public string model_value = "";
 
     public TestApp() {
@@ -123,15 +123,15 @@ class TestApp : Gtk.Application, Migratable {
         model_value = model.get_string();
     }
 
-    public string window_kind(Gtk.Window window) {
+    public string window_kind(Sit.Window window) {
         return (window is Editor) ? "editor" : "";
     }
 
-    public Variant save_window(Gtk.Window window) {
+    public Variant save_window(Sit.Window window) {
         return new Variant.string(((Editor) window).document);
     }
 
-    public async Gtk.Window? rebuild_window(string kind, Variant data) throws Error {
+    public async Sit.Window? rebuild_window(string kind, Variant data) throws Error {
         return new Editor(this, data.get_string());
     }
 }

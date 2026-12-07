@@ -43,33 +43,33 @@ namespace Singularity.Print {
 
     /**
      * Shows the Singularity print dialog for an application's
-     * Gtk.PrintOperation. Drop-in for `op.run(PRINT_DIALOG, window)`:
+     * Sit.PrintOperation. Drop-in for `op.run(PRINT_DIALOG, window)`:
      * the operation's `begin-print`, `paginate` and `draw-page` handlers
      * render the live preview and the printed pages. Returns APPLY when
      * the document was printed or saved, CANCEL otherwise.
      *
-     * A Gtk.PrintOperation can lay out its pages only once. When the
+     * A Sit.PrintOperation can lay out its pages only once. When the
      * page format changes in the dialog the pages are scaled onto the
      * new paper; pass a factory to `run_with_factory()` to let the
      * document reflow instead.
      */
-    public async Gtk.PrintOperationResult run(Gtk.Window? window, Gtk.PrintOperation op) {
+    public async Sit.PrintOperationResult run(Sit.Window? window, Sit.PrintOperation op) {
         var source = new OperationSource(op, window);
         var result = yield run_source(window, source, options_for(op));
         return result == DialogResult.PRINTED || result == DialogResult.SAVED
-            ? Gtk.PrintOperationResult.APPLY : Gtk.PrintOperationResult.CANCEL;
+            ? Sit.PrintOperationResult.APPLY : Sit.PrintOperationResult.CANCEL;
     }
 
     /**
      * Like `run()`, with a factory that builds a fresh, fully connected
-     * Gtk.PrintOperation. The dialog asks for a new one whenever the
+     * Sit.PrintOperation. The dialog asks for a new one whenever the
      * paper size, orientation or margins change, so text reflows.
      */
-    public async Gtk.PrintOperationResult run_with_factory(Gtk.Window? window, owned OperationFactory factory) {
+    public async Sit.PrintOperationResult run_with_factory(Sit.Window? window, owned OperationFactory factory) {
         var source = new OperationSource.with_factory((owned) factory, window);
         var result = yield run_source(window, source, options_for(source.last_operation));
         return result == DialogResult.PRINTED || result == DialogResult.SAVED
-            ? Gtk.PrintOperationResult.APPLY : Gtk.PrintOperationResult.CANCEL;
+            ? Sit.PrintOperationResult.APPLY : Sit.PrintOperationResult.CANCEL;
     }
 
     /**
@@ -78,7 +78,7 @@ namespace Singularity.Print {
      * 72 dots per inch, origin at the top left of the paper. The format
      * carries the margins the user picked.
      */
-    public async DialogResult run_callbacks(Gtk.Window? window, string title,
+    public async DialogResult run_callbacks(Sit.Window? window, string title,
                                             owned PaginateFunc paginate, owned RenderPageFunc render,
                                             int current_page = -1, bool has_selection = false) {
         var source = new CallbackSource(title, (owned) paginate, (owned) render);
@@ -90,7 +90,7 @@ namespace Singularity.Print {
     /**
      * Shows the dialog for any page source and waits until it closes.
      */
-    public async DialogResult run_source(Gtk.Window? window, PageSource source, JobOptions? initial = null) {
+    public async DialogResult run_source(Sit.Window? window, PageSource source, JobOptions? initial = null) {
         string app_id = app_identifier();
         var options = initial ?? PresetStore.get_default().last_used(app_id) ?? new JobOptions();
         options.range_mode = RangeMode.ALL;
@@ -108,14 +108,14 @@ namespace Singularity.Print {
         return result;
     }
 
-    private JobOptions? options_for(Gtk.PrintOperation? op) {
+    private JobOptions? options_for(Sit.PrintOperation? op) {
         if (op == null || op.default_page_setup == null) return null;
         var o = PresetStore.get_default().last_used(app_identifier()) ?? new JobOptions();
         var ps = op.default_page_setup;
         string keyword = Media.keyword_for_paper(ps.get_paper_size());
         if (o.media == "" || keyword != Media.default_keyword()) o.media = keyword;
-        o.landscape = ps.get_orientation() == Gtk.PageOrientation.LANDSCAPE
-            || ps.get_orientation() == Gtk.PageOrientation.REVERSE_LANDSCAPE;
+        o.landscape = ps.get_orientation() == Sit.PageOrientation.LANDSCAPE
+            || ps.get_orientation() == Sit.PageOrientation.REVERSE_LANDSCAPE;
         return o;
     }
 

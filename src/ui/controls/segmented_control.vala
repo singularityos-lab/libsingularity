@@ -1,11 +1,11 @@
-using Gtk;
+using Sit;
 using GLib;
 using Gee;
 
 namespace Singularity.Widgets {
 
     /**
-     * A horizontal segmented control (tab-strip) that can drive a Gtk.Stack
+     * A horizontal segmented control (tab-strip) that can drive a Sit.Stack
      * or work standalone.
      *
      * Bound to a Stack:
@@ -45,7 +45,7 @@ namespace Singularity.Widgets {
             _indicator = new Singularity.Animation.GlassIndicator(this);
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             base.snapshot(snapshot);
             Gdk.RGBA tint = {};
             if (!tint.parse(Singularity.Style.StyleManager.get_default().accent_hex)) tint = get_color();

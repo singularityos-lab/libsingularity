@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -10,7 +10,7 @@ namespace Singularity.Widgets {
         private Box list_box;
         private bool answered = false;
 
-        public OpenWithDialog(Gtk.Application? app, Gtk.Window? parent, string content_type, string file_name, bool remember_default) {
+        public OpenWithDialog(Sit.Application? app, Sit.Window? parent, string content_type, string file_name, bool remember_default) {
             base(app, true);
             this.content_type = content_type;
             if (parent != null) transient_for = parent;
@@ -132,7 +132,7 @@ namespace Singularity.Widgets {
     }
 
     public class FileOpener : Object {
-        public static void open(File file, Gtk.Window? parent) {
+        public static void open(File file, Sit.Window? parent) {
             string type = content_type_of(file);
             if (type == "inode/directory") {
                 launch_default(file, type, parent);
@@ -151,7 +151,7 @@ namespace Singularity.Widgets {
             ask(file, type, parent, true);
         }
 
-        public static void open_with(File file, Gtk.Window? parent) {
+        public static void open_with(File file, Sit.Window? parent) {
             ask(file, content_type_of(file), parent, false);
         }
 
@@ -159,7 +159,7 @@ namespace Singularity.Widgets {
             return chosen_default(content_type) != null;
         }
 
-        private static void ask(File file, string type, Gtk.Window? parent, bool remember_default) {
+        private static void ask(File file, string type, Sit.Window? parent, bool remember_default) {
             var app = parent != null ? parent.application : null;
             var dialog = new OpenWithDialog(app, parent, type, display_name(file), remember_default);
             dialog.chosen.connect((info, remember) => {
@@ -175,7 +175,7 @@ namespace Singularity.Widgets {
             dialog.open_dialog();
         }
 
-        private static void launch(AppInfo info, File file, Gtk.Window? parent) {
+        private static void launch(AppInfo info, File file, Sit.Window? parent) {
             var files = new List<File>();
             files.append(file);
             try {
@@ -186,7 +186,7 @@ namespace Singularity.Widgets {
             }
         }
 
-        private static void launch_default(File file, string type, Gtk.Window? parent) {
+        private static void launch_default(File file, string type, Sit.Window? parent) {
             var info = AppInfo.get_default_for_type(type, false);
             if (info != null) launch(info, file, parent);
         }

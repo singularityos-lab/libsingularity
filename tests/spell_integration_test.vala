@@ -36,8 +36,8 @@ void settle(uint milliseconds = 700) {
     loop.run();
 }
 
-bool underlined(Gtk.TextBuffer buffer, int offset) {
-    Gtk.TextIter iter;
+bool underlined(Sit.TextBuffer buffer, int offset) {
+    Sit.TextIter iter;
     buffer.get_iter_at_offset(out iter, offset);
     foreach (var tag in iter.get_tags()) {
         if (tag.underline == Pango.Underline.ERROR) return true;
@@ -45,15 +45,15 @@ bool underlined(Gtk.TextBuffer buffer, int offset) {
     return false;
 }
 
-Gtk.Window show_view(Gtk.TextView view) {
-    var button = new Gtk.Button.with_label("Focus elsewhere");
-    var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
-    var scroller = new Gtk.ScrolledWindow();
+Sit.Window show_view(Sit.TextView view) {
+    var button = new Sit.Button.with_label("Focus elsewhere");
+    var box = new Sit.Box(Sit.Orientation.VERTICAL, 6);
+    var scroller = new Sit.ScrolledWindow();
     scroller.child = view;
     scroller.vexpand = true;
     box.append(scroller);
     box.append(button);
-    var window = new Gtk.Window();
+    var window = new Sit.Window();
     window.set_default_size(480, 240);
     window.set_child(box);
     window.present();
@@ -63,11 +63,11 @@ Gtk.Window show_view(Gtk.TextView view) {
 
 void incremental_edit() {
     if (!ready(false)) return;
-    var buffer = new Gtk.TextBuffer(null);
+    var buffer = new Sit.TextBuffer(null);
     var content = new StringBuilder();
     for (int i = 0; i < 5000; i++) content.append("hello world\n");
     buffer.set_text(content.str);
-    var view = new Gtk.TextView.with_buffer(buffer);
+    var view = new Sit.TextView.with_buffer(buffer);
     var window = show_view(view);
     reset_checks();
     Singularity.Text.SpellIntegration.attach(view);
@@ -75,7 +75,7 @@ void incremental_edit() {
     assert(!view.has_focus);
     assert(!underlined(buffer, 1));
     reset_checks();
-    Gtk.TextIter iter;
+    Sit.TextIter iter;
     buffer.get_iter_at_offset(out iter, 2);
     buffer.insert(ref iter, "x", -1);
     wait_until(() => underlined(buffer, 1));
@@ -89,12 +89,12 @@ void incremental_edit() {
 
 void long_buffer() {
     if (!ready(false)) return;
-    var buffer = new Gtk.TextBuffer(null);
+    var buffer = new Sit.TextBuffer(null);
     var content = new StringBuilder("zzqzxword\n");
     for (int i = 0; i < 40000; i++) content.append("hello\n");
     content.append("zzqzxtail\n");
     buffer.set_text(content.str);
-    var view = new Gtk.TextView.with_buffer(buffer);
+    var view = new Sit.TextView.with_buffer(buffer);
     var window = show_view(view);
     Singularity.Text.SpellIntegration.attach(view);
     wait_until(() => underlined(buffer, buffer.get_char_count() - 3), 180);
@@ -105,17 +105,17 @@ void long_buffer() {
 
 void unicode_undo() {
     if (!ready(true)) return;
-    var buffer = new Gtk.TextBuffer(null);
+    var buffer = new Sit.TextBuffer(null);
     buffer.enable_undo = true;
     buffer.set_text("città buongiorno zzqzxword\n");
-    var view = new Gtk.TextView.with_buffer(buffer);
+    var view = new Sit.TextView.with_buffer(buffer);
     var window = show_view(view);
     Singularity.Text.SpellIntegration.set_language(view, "it-IT");
     settle();
     assert(!underlined(buffer, 1));
     assert(!underlined(buffer, 7));
     assert(underlined(buffer, 18));
-    Gtk.TextIter iter;
+    Sit.TextIter iter;
     buffer.get_iter_at_offset(out iter, 1);
     buffer.begin_user_action();
     buffer.insert(ref iter, "ä", -1);
@@ -139,16 +139,16 @@ void unicode_undo() {
 
 void mixed_languages() {
     if (!ready(true)) return;
-    var buffer = new Gtk.TextBuffer(null);
+    var buffer = new Sit.TextBuffer(null);
     buffer.set_text("buongiorno knowledge zzqzxword\n");
     var italian = buffer.create_tag(null, "language", "it");
     var style = buffer.create_tag(null, "foreground", "blue");
-    Gtk.TextIter start, end;
+    Sit.TextIter start, end;
     buffer.get_bounds(out start, out end);
     buffer.apply_tag(style, start, end);
     buffer.get_iter_at_offset(out end, 10);
     buffer.apply_tag(italian, start, end);
-    var view = new Gtk.TextView.with_buffer(buffer);
+    var view = new Sit.TextView.with_buffer(buffer);
     var window = show_view(view);
     Singularity.Text.SpellIntegration.attach(view);
     settle();
@@ -190,21 +190,21 @@ void mixed_languages() {
 
 void replace_buffer_lifecycle() {
     if (!ready(false)) return;
-    var old_buffer = new Gtk.TextBuffer(null);
+    var old_buffer = new Sit.TextBuffer(null);
     old_buffer.set_text("zzqzxword\n");
-    Gtk.TextView? view = new Gtk.TextView.with_buffer(old_buffer);
-    Gtk.Window? window = show_view(view);
+    Sit.TextView? view = new Sit.TextView.with_buffer(old_buffer);
+    Sit.Window? window = show_view(view);
     Singularity.Text.SpellIntegration.attach(view);
     settle();
     assert(underlined(old_buffer, 1));
-    var buffer = new Gtk.TextBuffer(null);
+    var buffer = new Sit.TextBuffer(null);
     buffer.set_text("hello\n");
     view.buffer = buffer;
     settle();
     assert(old_buffer.get_tag_table().get_size() == 0);
     assert(!underlined(buffer, 1));
     reset_checks();
-    Gtk.TextIter iter;
+    Sit.TextIter iter;
     old_buffer.get_start_iter(out iter);
     old_buffer.insert(ref iter, "x", -1);
     settle();
@@ -220,8 +220,8 @@ void replace_buffer_lifecycle() {
     assert(buffer.get_tag_table().get_size() == 0);
 }
 
-bool entry_underlined(Gtk.Entry entry) {
-    var field = ((Gtk.Editable) entry).get_delegate() as Gtk.Text;
+bool entry_underlined(Sit.Entry entry) {
+    var field = ((Sit.Editable) entry).get_delegate() as Sit.Text;
     var attrs = field.attributes;
     if (attrs == null) return false;
     var iter = attrs.get_iterator();
@@ -234,13 +234,13 @@ bool entry_underlined(Gtk.Entry entry) {
 
 void entry_language() {
     if (!ready(true)) return;
-    var entry = new Gtk.Entry();
+    var entry = new Sit.Entry();
     entry.text = "buongiorno";
-    var button = new Gtk.Button.with_label("Focus elsewhere");
-    var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 6);
+    var button = new Sit.Button.with_label("Focus elsewhere");
+    var box = new Sit.Box(Sit.Orientation.VERTICAL, 6);
     box.append(entry);
     box.append(button);
-    var window = new Gtk.Window();
+    var window = new Sit.Window();
     window.set_child(box);
     window.present();
     button.grab_focus();
@@ -253,7 +253,7 @@ void entry_language() {
     Singularity.Text.SpellIntegration.set_language(entry, null);
     settle();
     assert(entry_underlined(entry));
-    var field = ((Gtk.Editable) entry).get_delegate() as Gtk.Text;
+    var field = ((Sit.Editable) entry).get_delegate() as Sit.Text;
     var attrs = new Pango.AttrList();
     attrs.insert(Pango.attr_weight_new(Pango.Weight.BOLD));
     field.attributes = attrs;
@@ -284,7 +284,7 @@ void dictionary_language_tags() {
 
 int main(string[] args) {
     Test.init(ref args);
-    gtk_ready = Gtk.init_check();
+    gtk_ready = Sit.init_check();
     if (gtk_ready) {
         Singularity.Runtime.desktop_settings_schema = "dev.sinty.spelltest";
         var settings = new GLib.Settings(Singularity.Runtime.desktop_settings_schema);

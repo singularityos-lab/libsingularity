@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -14,17 +14,17 @@ namespace Singularity.Widgets {
      * (so GTK4 can extend the Wayland surface for it), while background and
      * border-radius live here.
      */
-    private class RoundedFrame : Gtk.Box {
+    private class RoundedFrame : Sit.Box {
         private const float CORNER_RADIUS = 12.0f;
 
         [CCode (cname = "singularity_widget_get_border_box", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool get_native_border_box(Gtk.Widget widget, out Gsk.RoundedRect box);
+        private static extern bool get_native_border_box(Sit.Widget widget, out Gsk.RoundedRect box);
 
         public RoundedFrame() {
-            Object(orientation: Gtk.Orientation.VERTICAL, spacing: 0);
+            Object(orientation: Sit.Orientation.VERTICAL, spacing: 0);
         }
 
-        public override void snapshot(Gtk.Snapshot snap) {
+        public override void snapshot(Sit.Snapshot snap) {
             Gsk.RoundedRect border_box;
             if (get_native_border_box(this, out border_box)) {
                 snap.push_rounded_clip(border_box);
@@ -36,7 +36,7 @@ namespace Singularity.Widgets {
             float radius = CORNER_RADIUS;
 
             // Disable rounding in states that need sharp/full edges
-            var root = get_root() as Gtk.Widget;
+            var root = get_root() as Sit.Widget;
             if (root != null && (
                 root.has_css_class("maximized")     ||
                 root.has_css_class("fullscreen")    ||
@@ -71,10 +71,10 @@ namespace Singularity.Widgets {
     /**
      * Base window class for Singularity apps.
      *
-     * Provides an opinionated Gtk.ApplicationWindow with:
+     * Provides an opinionated Sit.ApplicationWindow with:
      * - An integrated ToolBar rendered as a floating overlay or as a
      * static SSD title bar depending on the desktop decoration preference.
-     * - An animated Gtk.Revealer-based sidebar.
+     * - An animated Sit.Revealer-based sidebar.
      * - Automatic save and restore of window size and maximised state across
      * launches (stored in the desktop's `window-states` GSettings key).
      * - Rounded-corners and shadow CSS classes toggled in real time.
@@ -85,7 +85,7 @@ namespace Singularity.Widgets {
      * - `sidebar_area`  - optional side panel; hidden by default.
      * - `main_container` - horizontal box containing sidebar + content.
      */
-    public class Window : Gtk.ApplicationWindow, Singularity.Migration.Stateful {
+    public class Window : Sit.ApplicationWindow, Singularity.Migration.Stateful {
 
         /** Priority that keeps a bubble in the row at any width. */
         public const int BUBBLE_PRIORITY_PINNED = int.MAX;
@@ -180,7 +180,7 @@ namespace Singularity.Widgets {
         private WindowHandle? _flat_drag_handle  = null;
         private Button?       _flat_close_btn    = null;
         [CCode (cname = "singularity_window_set_border_widget", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool set_native_border_widget(Gtk.Window window, Gtk.Widget? frame);
+        private static extern bool set_native_border_widget(Sit.Window window, Sit.Widget? frame);
 
         private RoundedFrame? _app_frame         = null;
         private ulong _rounded_corners_handler = 0;
@@ -215,7 +215,7 @@ namespace Singularity.Widgets {
         private bool             _shell_present       = false;
         private uint             _shell_watch         = 0;
         private ulong            _global_menu_handler = 0;
-        private Gtk.Application? _menubar_app         = null;
+        private Sit.Application? _menubar_app         = null;
         private ulong            _menubar_handler     = 0;
         private Singularity.Shell.GlobalMenuBar? _classic_menubar = null;
         private ScrolledWindow? _tool_row = null;
@@ -305,14 +305,14 @@ namespace Singularity.Widgets {
             return form_factor == FormFactorKind.TV && !form_factor_compat ? size * 2 : size;
         }
 
-        public Window(Gtk.Application app) {
+        public Window(Sit.Application app) {
             Object(application: app);
         }
 
         construct {
             add_css_class("singularity");
             add_css_class("singularity-app");
-            overflow = Gtk.Overflow.VISIBLE;
+            overflow = Sit.Overflow.VISIBLE;
 
             desktop_settings = Singularity.Core.safe_settings(Singularity.Runtime.desktop_settings_schema);
             _force_ssd = desktop_settings != null && desktop_settings.get_boolean("force-ssd");
@@ -469,7 +469,7 @@ namespace Singularity.Widgets {
                 // a random rogue widget in welcome states; killed.
                 _flat_close_btn = null;
 
-                ((Gtk.Widget) this).realize.connect(() => {
+                ((Sit.Widget) this).realize.connect(() => {
                     if (floating_bubbles && !content_window_controls && _bubble_bar == null) _ensure_bubble_bar();
                 });
             }
@@ -627,7 +627,7 @@ namespace Singularity.Widgets {
             Singularity.Style.BackgroundEffect.apply_frame(this, _app_frame, mode);
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             _apply_background_effect();
             base.snapshot(snapshot);
         }
@@ -637,8 +637,8 @@ namespace Singularity.Widgets {
             base.show();
             if (chosen || !form_factor.is_touch_first() || form_factor_compat) return;
             var focus = get_focus();
-            if ((focus is Gtk.Text && ((Gtk.Text) focus).editable)
-                    || (focus is Gtk.TextView && ((Gtk.TextView) focus).editable)) {
+            if ((focus is Sit.Text && ((Sit.Text) focus).editable)
+                    || (focus is Sit.TextView && ((Sit.TextView) focus).editable)) {
                 set_focus(null);
             }
         }
@@ -1544,9 +1544,9 @@ namespace Singularity.Widgets {
          * `app`, styled like the App Menu bubble, or returns null when the
          * app has no menu bar.
          */
-        public static Gtk.PopoverMenu? create_popover(Gtk.Application app) {
+        public static Sit.PopoverMenu? create_popover(Sit.Application app) {
             if (app.menubar == null) return null;
-            var popover = new Gtk.PopoverMenu.from_model(app.menubar);
+            var popover = new Sit.PopoverMenu.from_model(app.menubar);
             popover.add_css_class("singularity-app-menu");
             return popover;
         }
@@ -1557,7 +1557,7 @@ namespace Singularity.Widgets {
          *
          * @return false when the app has no menu bar.
          */
-        public static bool popup(Gtk.Application app, Gtk.Widget anchor) {
+        public static bool popup(Sit.Application app, Sit.Widget anchor) {
             var popover = create_popover(app);
             if (popover == null) return false;
             popover.set_parent(anchor);

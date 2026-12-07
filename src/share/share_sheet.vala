@@ -1,10 +1,10 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
     public class ShareSheet : AppDialog {
         public ShareContent content { get; private set; }
-        public Gtk.Window? parent_window { get; private set; }
+        public Sit.Window? parent_window { get; private set; }
 
         public bool working { get; private set; default = false; }
 
@@ -35,8 +35,8 @@ namespace Singularity.Widgets {
         private Toast? waiting_toast;
         private int page_serial;
 
-        public ShareSheet(Gtk.Window? parent, ShareContent content, Gtk.Application? app = null) {
-            base(parent != null ? parent.application : (app ?? (Gtk.Application) GLib.Application.get_default()), parent != null, true);
+        public ShareSheet(Sit.Window? parent, ShareContent content, Sit.Application? app = null) {
+            base(parent != null ? parent.application : (app ?? (Sit.Application) GLib.Application.get_default()), parent != null, true);
             this.content = content;
             parent_window = parent;
             transient_for = parent;
@@ -635,7 +635,7 @@ namespace Singularity.Widgets {
                 if (file == null) return;
                 yield file.replace_contents_async(code.to_png(12), null, false, FileCreateFlags.REPLACE_DESTINATION, null, null);
             } catch (Error e) {
-                if (!(e is Gtk.DialogError.DISMISSED)) show_error(_("Could Not Save"), e.message);
+                if (!(e is Sit.DialogError.DISMISSED)) show_error(_("Could Not Save"), e.message);
             }
         }
 

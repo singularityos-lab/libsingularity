@@ -1,7 +1,7 @@
 namespace Singularity.Animation {
 
     [CCode (cname = "singularity_widget_get_border_box", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool get_indicator_border_box(Gtk.Widget widget, out Gsk.RoundedRect box);
+    private extern bool get_indicator_border_box(Sit.Widget widget, out Gsk.RoundedRect box);
 
     /**
      * Selection indicator of a switcher that travels as a glass lens.
@@ -20,7 +20,7 @@ namespace Singularity.Animation {
         public const double MAX_STRETCH = 0.35;
         public const double LIFT = 3.0;
 
-        public unowned Gtk.Widget host { get; construct; }
+        public unowned Sit.Widget host { get; construct; }
 
         public Gdk.RGBA tint { get; set; }
 
@@ -28,7 +28,7 @@ namespace Singularity.Animation {
         private SpringAnimation? _width_spring = null;
         private SpringAnimation? _lift_spring = null;
         private Singularity.Style.Glass _glass;
-        private Gtk.Widget? _target = null;
+        private Sit.Widget? _target = null;
         private double _x = 0.0;
         private double _y = 0.0;
         private double _width = 0.0;
@@ -38,7 +38,7 @@ namespace Singularity.Animation {
         private bool _placed = false;
         private ulong _tuning_handler = 0;
 
-        public GlassIndicator(Gtk.Widget host) {
+        public GlassIndicator(Sit.Widget host) {
             Object(host: host);
         }
 
@@ -60,7 +60,7 @@ namespace Singularity.Animation {
             });
         }
 
-        private bool measure(Gtk.Widget option, out double x, out double y,
+        private bool measure(Sit.Widget option, out double x, out double y,
                              out double width, out double height, out double radius) {
             x = y = width = height = radius = 0.0;
             Graphene.Rect bounds;
@@ -79,7 +79,7 @@ namespace Singularity.Animation {
             return true;
         }
 
-        public void move_to(Gtk.Widget? option) {
+        public void move_to(Sit.Widget? option) {
             if (option == _target) return;
             _target = option;
             if (option == null) {
@@ -167,7 +167,7 @@ namespace Singularity.Animation {
             host.queue_draw();
         }
 
-        public void snapshot(Gtk.Snapshot snapshot) {
+        public void snapshot(Sit.Snapshot snapshot) {
             if (!_placed) place_now();
             if (_lift <= 0.001 || _width <= 0.0) return;
             double amount = _lift.clamp(0.0, 1.2);

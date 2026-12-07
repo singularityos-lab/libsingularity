@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -173,7 +173,7 @@ namespace Singularity.Widgets {
          * Horizontal adjustment of the outer scroll, exposed so apps
          * can scroll-to-end after pushing a pane.
          */
-        public Gtk.Adjustment hadjustment {
+        public Sit.Adjustment hadjustment {
             get { return _scroll.get_hadjustment (); }
         }
     }

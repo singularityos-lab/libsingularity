@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Annotations;
 
 namespace Singularity.Widgets {

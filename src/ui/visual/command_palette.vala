@@ -1,5 +1,5 @@
 using GLib;
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -28,7 +28,7 @@ namespace Singularity.Widgets {
     /**
      * Command palette over {@link OverlaySearch}: a floating, filterable list
      * of actions (VS Code style Ctrl+P / Ctrl+Shift+P). Drop it into a
-     * Gtk.Overlay, call {@link set_items} with the command table, then
+     * Sit.Overlay, call {@link set_items} with the command table, then
      * {@link open} / {@link close}. The visual, filtering and keyboard
      * handling come from OverlaySearch; this holds the action dispatch table.
      */
@@ -40,7 +40,7 @@ namespace Singularity.Widgets {
 
         public CommandPalette () {
             Object (orientation: Orientation.VERTICAL, spacing: 0);
-            // Stay invisible (and so non-hit-testable inside Gtk.Overlay)
+            // Stay invisible (and so non-hit-testable inside Sit.Overlay)
             // until explicitly opened. Same for the inner search widget.
             hexpand = false;
             vexpand = false;

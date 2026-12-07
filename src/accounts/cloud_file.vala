@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Accounts {
 
@@ -147,15 +147,15 @@ namespace Singularity.Accounts {
         private CloudFileDialogMode mode;
         private string[] mime_types;
         private File? save_source;
-        private Gtk.ListBox accounts_list;
-        private Gtk.ListBox files_list;
-        private Gtk.Stack stack;
+        private Sit.ListBox accounts_list;
+        private Sit.ListBox files_list;
+        private Sit.Stack stack;
         private Singularity.Widgets.StatusPage status;
-        private Gtk.Label location;
-        private Gtk.Button up_button;
-        private Gtk.Button primary;
-        private Gtk.Entry name_entry;
-        private Gtk.Spinner spinner;
+        private Sit.Label location;
+        private Sit.Button up_button;
+        private Sit.Button primary;
+        private Sit.Entry name_entry;
+        private Sit.Spinner spinner;
         private Singularity.Widgets.CircularProgress transfer_ring;
         private CloudDrive? drive;
         private Gee.ArrayList<string> trail = new Gee.ArrayList<string>();
@@ -164,7 +164,7 @@ namespace Singularity.Accounts {
         private Cancellable cancellable = new Cancellable();
         private bool done;
 
-        public CloudFileDialog(Gtk.Window parent, CloudFileDialogMode mode, string[]? mime_types = null, File? save_source = null, string suggested_name = "") {
+        public CloudFileDialog(Sit.Window parent, CloudFileDialogMode mode, string[]? mime_types = null, File? save_source = null, string suggested_name = "") {
             base(parent.application, true, false);
             this.mode = mode;
             this.mime_types = mime_types ?? new string[0];
@@ -282,7 +282,7 @@ namespace Singularity.Accounts {
          * @param parent     Window the dialog belongs to.
          * @param mime_types Media types to show besides folders; empty shows every file.
          */
-        public static async CloudFile? open(Gtk.Window parent, string[]? mime_types = null) {
+        public static async CloudFile? open(Sit.Window parent, string[]? mime_types = null) {
             var dialog = new CloudFileDialog(parent, CloudFileDialogMode.OPEN, mime_types);
             CloudFile? result = null;
             dialog.finished.connect((f) => {
@@ -299,7 +299,7 @@ namespace Singularity.Accounts {
          * file, or null when the user cancelled. Later saves can call
          * CloudFile.save_back() on the result.
          */
-        public static async CloudFile? save(Gtk.Window parent, File source, string suggested_name) {
+        public static async CloudFile? save(Sit.Window parent, File source, string suggested_name) {
             var dialog = new CloudFileDialog(parent, CloudFileDialogMode.SAVE, null, source, suggested_name);
             CloudFile? result = null;
             dialog.finished.connect((f) => {

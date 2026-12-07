@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gdk;
 
 namespace Singularity.Style {
@@ -63,7 +63,7 @@ namespace Singularity.Style {
 
         public static void pin_brand_themes() {
             typeof(StyleManager).class_ref();
-            var gs = Gtk.Settings.get_default();
+            var gs = Sit.Settings.get_default();
             if (gs == null) return;
             gs.gtk_theme_name = BRAND_GTK_THEME;
             gs.notify["gtk-theme-name"].connect(() => {
@@ -128,7 +128,7 @@ namespace Singularity.Style {
 
         private static void refresh_icon_theme() {
             if (!_icon_theme_pinned) return;
-            var gs = Gtk.Settings.get_default();
+            var gs = Sit.Settings.get_default();
             if (gs == null) return;
             string name = resolve_icon_theme(_desired_icon_theme);
             if (gs.gtk_icon_theme_name != name) gs.gtk_icon_theme_name = name;
@@ -137,7 +137,7 @@ namespace Singularity.Style {
 
         private static void refresh_icon_look() {
             if (!_icon_theme_pinned) return;
-            var gs = Gtk.Settings.get_default();
+            var gs = Sit.Settings.get_default();
             if (gs == null || gs.get_class().find_property("gtk-icon-accent") == null) return;
             bool dark = ThemeMode.get_default().app_dark();
             var sm = get_default();
@@ -152,7 +152,7 @@ namespace Singularity.Style {
         private static bool icon_theme_installed(string name) {
             var display = Gdk.Display.get_default();
             if (display == null) return false;
-            string[]? dirs = Gtk.IconTheme.get_for_display(display).get_search_path();
+            string[]? dirs = Sit.IconTheme.get_for_display(display).get_search_path();
             if (dirs == null) return false;
             foreach (unowned string dir in dirs) {
                 if (FileUtils.test(Path.build_filename(dir, name, "index.theme"), FileTest.EXISTS))
@@ -165,7 +165,7 @@ namespace Singularity.Style {
             uint8 r, g, b;
             _parse_hex(hex, out r, out g, out b);
             float h, s, v;
-            Gtk.rgb_to_hsv(r / 255.0f, g / 255.0f, b / 255.0f, out h, out s, out v);
+            Sit.rgb_to_hsv(r / 255.0f, g / 255.0f, b / 255.0f, out h, out s, out v);
             if (s < 0.2 || v < 0.15) return "slate";
             string best = "blue";
             float best_d = 2.0f;
@@ -173,7 +173,7 @@ namespace Singularity.Style {
                 uint8 cr, cg, cb;
                 _parse_hex(Palette.ACCENT_HEXES[i], out cr, out cg, out cb);
                 float ch, cs, cv;
-                Gtk.rgb_to_hsv(cr / 255.0f, cg / 255.0f, cb / 255.0f, out ch, out cs, out cv);
+                Sit.rgb_to_hsv(cr / 255.0f, cg / 255.0f, cb / 255.0f, out ch, out cs, out cv);
                 float d = (h - ch).abs();
                 if (d > 0.5f) d = 1.0f - d;
                 if (d < best_d) {
@@ -232,51 +232,51 @@ namespace Singularity.Style {
         private static void install_bubble_buttons() {
             if (bubble_buttons_installed) return;
             bubble_buttons_installed = true;
-            typeof(Gtk.Button).class_ref();
-            uint map_signal = Signal.lookup("map", typeof(Gtk.Widget));
+            typeof(Sit.Button).class_ref();
+            uint map_signal = Signal.lookup("map", typeof(Sit.Widget));
             Signal.add_emission_hook(map_signal, 0, (hint, values) => {
                 var object = values[0].get_object();
-                var button = object as Gtk.Button;
+                var button = object as Sit.Button;
                 if (button != null) track_button(button);
-                var popover = object as Gtk.Popover;
+                var popover = object as Sit.Popover;
                 if (popover != null) Singularity.Style.BackgroundEffect.track_popover(popover);
                 return true;
             });
         }
 
-        private static void track_button(Gtk.Button button) {
+        private static void track_button(Sit.Button button) {
             if (!button.get_data<bool>("singularity-bubble-tracked")) {
                 button.set_data<bool>("singularity-bubble-tracked", true);
-                button.notify["css-classes"].connect((obj, pspec) => classify_button((Gtk.Button) obj));
+                button.notify["css-classes"].connect((obj, pspec) => classify_button((Sit.Button) obj));
             }
             classify_button(button);
         }
 
-        private static void classify_button(Gtk.Button button) {
+        private static void classify_button(Sit.Button button) {
             bool bubble = is_plain_button(button);
             if (bubble == button.has_css_class(BUBBLE_BUTTON_CLASS)) return;
             if (bubble) button.add_css_class(BUBBLE_BUTTON_CLASS);
             else button.remove_css_class(BUBBLE_BUTTON_CLASS);
         }
 
-        private static bool has_only_neutral_classes(Gtk.Widget widget) {
+        private static bool has_only_neutral_classes(Sit.Widget widget) {
             foreach (unowned string name in widget.get_css_classes()) {
                 if (!(name in NEUTRAL_BUTTON_CLASSES)) return false;
             }
             return true;
         }
 
-        private static bool is_plain_button(Gtk.Button button) {
+        private static bool is_plain_button(Sit.Button button) {
             if (!has_only_neutral_classes(button)) return false;
             for (var parent = button.get_parent(); parent != null; parent = parent.get_parent()) {
-                if (parent is Gtk.MenuButton || parent is Gtk.DropDown || parent is Singularity.Widgets.ChoiceButton) {
+                if (parent is Sit.MenuButton || parent is Sit.DropDown || parent is Singularity.Widgets.ChoiceButton) {
                     if (!has_only_neutral_classes(parent)) return false;
                     continue;
                 }
-                if (parent is Gtk.Button || parent is Gtk.SpinButton || parent is Gtk.WindowControls
-                        || parent is Gtk.HeaderBar || parent is Gtk.StackSwitcher || parent is Gtk.ScaleButton
-                        || parent is Gtk.Calendar || parent is Gtk.ColorDialogButton
-                        || parent is Gtk.FontDialogButton) {
+                if (parent is Sit.Button || parent is Sit.SpinButton || parent is Sit.WindowControls
+                        || parent is Sit.HeaderBar || parent is Sit.StackSwitcher || parent is Sit.ScaleButton
+                        || parent is Sit.Calendar || parent is Sit.ColorDialogButton
+                        || parent is Sit.FontDialogButton) {
                     return false;
                 }
                 foreach (unowned string name in ROLE_CONTAINER_CLASSES) {
@@ -378,7 +378,7 @@ namespace Singularity.Style {
                 var display = Gdk.Display.get_default();
                 if (display != null) {
                     StyleContext.add_provider_for_display(display, density_provider,
-                        Gtk.STYLE_PROVIDER_PRIORITY_USER + 2);
+                        Sit.STYLE_PROVIDER_PRIORITY_USER + 2);
                 }
             }
             load_css(density_provider, css);
@@ -521,7 +521,7 @@ namespace Singularity.Style {
                 var display = Gdk.Display.get_default();
                 if (display != null) {
                     StyleContext.add_provider_for_display(display, material_provider,
-                        Gtk.STYLE_PROVIDER_PRIORITY_USER + 1);
+                        Sit.STYLE_PROVIDER_PRIORITY_USER + 1);
                 }
             }
             try {
@@ -539,7 +539,7 @@ namespace Singularity.Style {
          * or the special value `"wallpaper"`, which case the dominant 
          * colour is sampled from `wallpaper_path`.
          *
-         * @param provider     The Gtk.CssProvider to update.
+         * @param provider     The Sit.CssProvider to update.
          * @param color_name   Accent colour identifier.
          * @param wallpaper_path Filesystem path to the wallpaper image; only
          *                      used when `color_name` is `"wallpaper"`.
@@ -670,7 +670,7 @@ namespace Singularity.Style {
                 if (base_provider == null) {
                     base_provider = new CssProvider();
                     load_css(base_provider, base_css);
-                    if (display != null) StyleContext.add_provider_for_display(display, base_provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION - 1);
+                    if (display != null) StyleContext.add_provider_for_display(display, base_provider, Sit.STYLE_PROVIDER_PRIORITY_APPLICATION - 1);
                 } else {
                     load_css(base_provider, base_css);
                 }
@@ -682,7 +682,7 @@ namespace Singularity.Style {
             if (accent_provider == null) {
                 accent_provider = new CssProvider();
                 load_css(accent_provider, combined);
-                if (display != null) StyleContext.add_provider_for_display(display, accent_provider, Gtk.STYLE_PROVIDER_PRIORITY_USER);
+                if (display != null) StyleContext.add_provider_for_display(display, accent_provider, Sit.STYLE_PROVIDER_PRIORITY_USER);
             } else {
                 load_css(accent_provider, combined);
             }
@@ -702,7 +702,7 @@ namespace Singularity.Style {
             if (switch_provider == null) {
                 switch_provider = new CssProvider();
                 load_css(switch_provider, switch_css);
-                if (display != null) StyleContext.add_provider_for_display(display, switch_provider, Gtk.STYLE_PROVIDER_PRIORITY_USER + 1);
+                if (display != null) StyleContext.add_provider_for_display(display, switch_provider, Sit.STYLE_PROVIDER_PRIORITY_USER + 1);
             } else {
                 load_css(switch_provider, switch_css);
             }
@@ -1218,7 +1218,7 @@ namespace Singularity.Style {
             if (recolor_provider == null) {
                 recolor_provider = new CssProvider();
                 StyleContext.add_provider_for_display(display, recolor_provider,
-                    Gtk.STYLE_PROVIDER_PRIORITY_USER + 2);
+                    Sit.STYLE_PROVIDER_PRIORITY_USER + 2);
             }
             load_css(recolor_provider, css.str);
             recolored();
@@ -1243,7 +1243,7 @@ namespace Singularity.Style {
                         StyleContext.add_provider_for_display(
                             Gdk.Display.get_default(),
                             high_contrast_provider,
-                            Gtk.STYLE_PROVIDER_PRIORITY_USER + 5
+                            Sit.STYLE_PROVIDER_PRIORITY_USER + 5
                         );
                     } catch (Error e) {
                         warning("StyleManager: failed to load high-contrast theme: %s", e.message);
@@ -1284,7 +1284,7 @@ namespace Singularity.Style {
         public void set_text_scale(double factor) {
             factor = factor.clamp(0.5, 3.0);
             text_scale = factor;
-            var gtk_settings = Gtk.Settings.get_default();
+            var gtk_settings = Sit.Settings.get_default();
             if (gtk_settings != null) {
                 gtk_settings.gtk_font_name = "Inter %d".printf((int) Math.round(10 * factor));
             }
@@ -1308,7 +1308,7 @@ namespace Singularity.Style {
             if (large_text_provider == null) {
                 large_text_provider = new CssProvider();
                 StyleContext.add_provider_for_display(display, large_text_provider,
-                    Gtk.STYLE_PROVIDER_PRIORITY_USER + 5);
+                    Sit.STYLE_PROVIDER_PRIORITY_USER + 5);
             }
             load_css(large_text_provider, scaled_font_css(css, factor));
         }
@@ -1396,7 +1396,7 @@ namespace Singularity.Style {
                 StyleContext.add_provider_for_display(
                     Gdk.Display.get_default(),
                     user_theme_provider,
-                    Gtk.STYLE_PROVIDER_PRIORITY_USER + 3
+                    Sit.STYLE_PROVIDER_PRIORITY_USER + 3
                 );
             } catch (Error e) {
                 warning("StyleManager: failed to load user theme '%s': %s", theme_name, e.message);
@@ -1427,7 +1427,7 @@ namespace Singularity.Style {
                 StyleContext.add_provider_for_display(
                     Gdk.Display.get_default(),
                     user_theme_variant_provider,
-                    Gtk.STYLE_PROVIDER_PRIORITY_USER + 4
+                    Sit.STYLE_PROVIDER_PRIORITY_USER + 4
                 );
             } catch (Error e) {
                 warning("StyleManager: failed to load user theme variant: %s", e.message);

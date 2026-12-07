@@ -169,7 +169,7 @@ namespace Singularity.MediaSources {
         public signal void ended();
         public signal void failed(string message);
 
-        public abstract Gtk.Widget widget { get; }
+        public abstract Sit.Widget widget { get; }
         public abstract int min_width { get; }
         public abstract int min_height { get; }
         public abstract PlaybackState state { get; }

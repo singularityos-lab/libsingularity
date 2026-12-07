@@ -75,7 +75,7 @@ namespace Singularity.Animation {
          * @param duration_ms Duration in milliseconds.
          * @param easing_type Easing curve; defaults to `Easing.EASE_OUT_CUBIC`.
          */
-        public TimedAnimation(Gtk.Widget? widget, double from, double to, uint duration_ms, Easing easing_type = Easing.EASE_OUT_CUBIC) {
+        public TimedAnimation(Sit.Widget? widget, double from, double to, uint duration_ms, Easing easing_type = Easing.EASE_OUT_CUBIC) {
             base(widget);
             this.value_from = from;
             this.value_to = to;
@@ -93,7 +93,7 @@ namespace Singularity.Animation {
          * @param duration_ms Duration in milliseconds, usually a `Motion.Duration`.
          * @param curve       The Motion curve to follow.
          */
-        public TimedAnimation.with_curve(Gtk.Widget? widget, double from, double to, uint duration_ms, Singularity.Motion.Curve curve) {
+        public TimedAnimation.with_curve(Sit.Widget? widget, double from, double to, uint duration_ms, Singularity.Motion.Curve curve) {
             this(widget, from, to, duration_ms, Easing.LINEAR);
             set_curve(curve);
         }

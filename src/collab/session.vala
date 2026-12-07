@@ -311,7 +311,7 @@ namespace Singularity.Collab {
             return yield client.create_link(id);
         }
 
-        public void share_link(Gtk.Widget anchor, bool read_only = false) {
+        public void share_link(Sit.Widget anchor, bool read_only = false) {
             create_link.begin(read_only, (obj, res) => {
                 try {
                     Client.show_link(anchor, create_link.end(res));
@@ -321,7 +321,7 @@ namespace Singularity.Collab {
             });
         }
 
-        public void pick_and_share(Gtk.Widget anchor, owned PersonPicked? shared = null) {
+        public void pick_and_share(Sit.Widget anchor, owned PersonPicked? shared = null) {
             var done = (owned) shared;
             Client.pick(anchor, true, (person) => {
                 share_with.begin(person, false, (obj, res) => {
@@ -354,7 +354,7 @@ namespace Singularity.Collab {
 
     public delegate void Sent(Person person);
 
-    public static void send_to(Gtk.Widget anchor, string kind, string title, string payload, string text, owned Sent? sent = null) {
+    public static void send_to(Sit.Widget anchor, string kind, string title, string payload, string text, owned Sent? sent = null) {
         var done = (owned) sent;
         Client.pick(anchor, false, (person) => {
             Client.get_default().send.begin(person.id, kind, title, payload, text, (obj, res) => {

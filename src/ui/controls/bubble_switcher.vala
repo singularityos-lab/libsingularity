@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Gee;
 
@@ -10,7 +10,7 @@ namespace Singularity.Widgets {
      * Options are plain text entries inside a single bubble, in the same
      * visual language as the path in Files: the current option reads at
      * full strength, the others are dimmed, and hovering shows a round
-     * halo. Drives a Gtk.Stack like {@link SegmentedControl}, or works
+     * halo. Drives a Sit.Stack like {@link SegmentedControl}, or works
      * standalone through {@link add_option} and {@link selected}.
      */
     public class BubbleSwitcher : Box {
@@ -36,7 +36,7 @@ namespace Singularity.Widgets {
             _indicator = new Singularity.Animation.GlassIndicator(this);
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             base.snapshot(snapshot);
             var tint = get_color();
             tint.alpha = 0.12f;

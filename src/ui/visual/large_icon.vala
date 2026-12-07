@@ -12,7 +12,7 @@ namespace Singularity.Widgets {
         string color = name.substring (0, name.length - "-symbolic".length);
         var display = Gdk.Display.get_default ();
         if (display == null) return name;
-        var paintable = Gtk.IconTheme.get_for_display (display).lookup_icon (color, null, 64, 1, Gtk.TextDirection.NONE, 0);
+        var paintable = Sit.IconTheme.get_for_display (display).lookup_icon (color, null, 64, 1, Sit.TextDirection.NONE, 0);
         var file = paintable.get_file ();
         string? path = file != null ? file.get_path () : null;
         if (path == null || path.has_suffix ("-symbolic.svg") || !path.contains ("/icons/Singularity")) return name;

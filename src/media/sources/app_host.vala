@@ -7,7 +7,7 @@ namespace Singularity.MediaSources {
         private Soup.Session _session;
         private KeyFile _values = new KeyFile();
         private string _values_path;
-        private Gtk.Window? _window = null;
+        private Sit.Window? _window = null;
         private bool _accounts_loading = false;
 
         public signal void message(string source_id, string text);
@@ -39,7 +39,7 @@ namespace Singularity.MediaSources {
             NetworkMonitor.get_default().network_changed.connect(() => accounts_changed());
         }
 
-        public void attach_window(Gtk.Window window) {
+        public void attach_window(Sit.Window window) {
             _window = window;
             window.notify["visible"].connect(() => visibility_changed());
             window.notify["suspended"].connect(() => visibility_changed());
@@ -90,7 +90,7 @@ namespace Singularity.MediaSources {
         }
 
         public void open_external(string uri) {
-            var launcher = new Gtk.UriLauncher(uri);
+            var launcher = new Sit.UriLauncher(uri);
             launcher.launch.begin(_window, null, (o, r) => {
                 try {
                     launcher.launch.end(r);

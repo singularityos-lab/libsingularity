@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -12,7 +12,7 @@ namespace Singularity.Widgets {
      * switch images and Escape closes. Images that are still loading show a
      * spinner and appear as soon as `set_image()` provides them.
      */
-    public class ImageViewer : Gtk.Window {
+    public class ImageViewer : Sit.Window {
         private const double MAX_ZOOM = 8.0;
 
         private Gdk.Paintable?[] images;
@@ -31,7 +31,7 @@ namespace Singularity.Widgets {
         private double pointer_x = -1;
         private double pointer_y = -1;
 
-        public ImageViewer(Gtk.Window? parent, Gdk.Paintable?[] images, int index) {
+        public ImageViewer(Sit.Window? parent, Gdk.Paintable?[] images, int index) {
             this.images = images;
             current = index.clamp(0, int.max(images.length - 1, 0));
             if (parent != null) {
@@ -260,7 +260,7 @@ namespace Singularity.Widgets {
             if (fw <= 0) return;
             double w = fw * zoom;
             double h = fh * zoom;
-            var snapshot = new Gtk.Snapshot();
+            var snapshot = new Sit.Snapshot();
             image.snapshot(snapshot, w, h);
             var node = snapshot.free_to_node();
             if (node == null) return;

@@ -69,15 +69,15 @@ namespace FakeMedia {
     }
 
     public class FakeEmbed : Object, EmbeddedPlayer {
-        private Gtk.Widget? _widget = null;
+        private Sit.Widget? _widget = null;
         private PlaybackState _state = PlaybackState.STOPPED;
         private int64 _position = 0;
         private int64 _duration = 0;
         private double _volume = 1;
 
-        public Gtk.Widget widget {
+        public Sit.Widget widget {
             get {
-                if (_widget == null) _widget = new Gtk.Label("Embedded player");
+                if (_widget == null) _widget = new Sit.Label("Embedded player");
                 return _widget;
             }
         }

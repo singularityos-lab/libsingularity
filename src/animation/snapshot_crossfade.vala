@@ -6,7 +6,7 @@ namespace Singularity.Animation {
      * Draws a still image of a window on top of it while the window changes
      * underneath, then fades the image away.
      */
-    public class SnapshotCover : Gtk.Widget {
+    public class SnapshotCover : Sit.Widget {
 
         public Gdk.Texture texture { get; construct; }
 
@@ -23,7 +23,7 @@ namespace Singularity.Animation {
             can_focus = false;
         }
 
-        public override void measure(Gtk.Orientation orientation, int for_size,
+        public override void measure(Sit.Orientation orientation, int for_size,
                                      out int minimum, out int natural,
                                      out int minimum_baseline, out int natural_baseline) {
             minimum = 0;
@@ -32,7 +32,7 @@ namespace Singularity.Animation {
             natural_baseline = -1;
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             var rect = Graphene.Rect();
             rect.init(0, 0, texture.get_width(), texture.get_height());
             snapshot.append_texture(texture, rect);
@@ -49,7 +49,7 @@ namespace Singularity.Animation {
      */
     public class SnapshotCrossfade : Object {
 
-        private Gtk.Window window;
+        private Sit.Window window;
         private SnapshotCover cover;
         private Gdk.FrameClock? clock = null;
         private ulong layout_handler = 0;
@@ -57,7 +57,7 @@ namespace Singularity.Animation {
 
         private static GenericArray<SnapshotCrossfade> running = null;
 
-        private SnapshotCrossfade(Gtk.Window window, Gdk.Texture texture) {
+        private SnapshotCrossfade(Sit.Window window, Gdk.Texture texture) {
             this.window = window;
             cover = new SnapshotCover(texture);
         }
@@ -66,14 +66,14 @@ namespace Singularity.Animation {
             get { return running != null ? running.length : 0; }
         }
 
-        public static Gdk.Texture? render_window(Gtk.Window window) {
+        public static Gdk.Texture? render_window(Sit.Window window) {
             int width = window.get_width();
             int height = window.get_height();
             if (width <= 0 || height <= 0 || !window.get_mapped()) return null;
             var renderer = window.get_renderer();
             if (renderer == null) return null;
-            var paintable = new Gtk.WidgetPaintable(window);
-            var snapshot = new Gtk.Snapshot();
+            var paintable = new Sit.WidgetPaintable(window);
+            var snapshot = new Sit.Snapshot();
             paintable.snapshot(snapshot, width, height);
             var node = snapshot.to_node();
             if (node == null) return null;
@@ -89,9 +89,9 @@ namespace Singularity.Animation {
             }
             finish_all();
             var fades = new GenericArray<SnapshotCrossfade>();
-            var toplevels = Gtk.Window.get_toplevels();
+            var toplevels = Sit.Window.get_toplevels();
             for (uint i = 0; i < toplevels.get_n_items(); i++) {
-                var window = toplevels.get_item(i) as Gtk.Window;
+                var window = toplevels.get_item(i) as Sit.Window;
                 if (window == null || !window.get_mapped() || !window.visible) continue;
                 var texture = render_window(window);
                 if (texture == null) continue;
@@ -127,9 +127,9 @@ namespace Singularity.Animation {
         private void place() {
             if (cover.get_parent() != window) return;
             int minimum, natural, minimum_baseline, natural_baseline;
-            cover.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, out natural,
+            cover.measure(Sit.Orientation.HORIZONTAL, -1, out minimum, out natural,
                 out minimum_baseline, out natural_baseline);
-            cover.measure(Gtk.Orientation.VERTICAL, -1, out minimum, out natural,
+            cover.measure(Sit.Orientation.VERTICAL, -1, out minimum, out natural,
                 out minimum_baseline, out natural_baseline);
             cover.allocate(cover.texture.get_width(), cover.texture.get_height(), -1, null);
         }

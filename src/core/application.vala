@@ -1,16 +1,16 @@
-using Gtk;
+using Sit;
 
 namespace Singularity {
 
      /**
      * Base application class for Singularity apps.
      *
-     * Extends Gtk.Application with automatic theme loading, accent
+     * Extends Sit.Application with automatic theme loading, accent
      * colour management, dark-mode toggling, and per-app window-state
      * persistence. All Singularity apps should subclass this instead of
-     * Gtk.Application directly.
+     * Sit.Application directly.
      */
-    public class Application : Gtk.Application {
+    public class Application : Sit.Application {
 
         private GLib.Settings? desktop_settings;
         private GLib.Settings? iface_settings;
@@ -42,7 +42,7 @@ namespace Singularity {
                     return;
                 }
             }
-            Gtk.Settings.get_default().gtk_application_prefer_dark_theme = dark || force_dark;
+            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark || force_dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark || force_dark);
         }
 
@@ -128,7 +128,7 @@ namespace Singularity {
             Intl.bindtextdomain("libsingularity", locale_dir);
             Intl.bind_textdomain_codeset("libsingularity", "UTF-8");
 
-            // GTK_CSD must be set BEFORE Gtk.init runs. Application.startup
+            // GTK_CSD must be set BEFORE Sit.init runs. Application.startup
             // runs after init, so we read the user's force-ssd setting
             // here and disable GTK's CSD so labwc draws its own SSD via
             // xdg-decoration instead of GTK's fallback titlebar.
@@ -317,7 +317,7 @@ namespace Singularity {
                 fallback_dark = (Environment.get_variable("GTK_THEME") ?? "").contains(":dark");
             }
             if (!has_desktop_settings && !fallback_dark) {
-                var gs = Gtk.Settings.get_default();
+                var gs = Sit.Settings.get_default();
                 if (gs != null) fallback_dark = gs.gtk_application_prefer_dark_theme;
             }
             // Apply our own dark-mode preference last so it always wins over
@@ -325,7 +325,7 @@ namespace Singularity {
             if (has_desktop_settings) {
                 update_theme_mode();
             } else if (fallback_dark || force_dark) {
-                Gtk.Settings.get_default().gtk_application_prefer_dark_theme = true;
+                Sit.Settings.get_default().gtk_application_prefer_dark_theme = true;
                 Singularity.Style.StyleManager.get_default().apply_color_scheme(true);
                 Singularity.Style.StyleManager.get_default().apply_accent_color(fallback_accent);
             }
@@ -333,7 +333,7 @@ namespace Singularity {
             observer.mark("color-scheme-applied");
             var quit_action = new SimpleAction("quit", null);
             quit_action.activate.connect(() => {
-                var windows = new Gee.ArrayList<Gtk.Window>();
+                var windows = new Gee.ArrayList<Sit.Window>();
                 foreach (var win in get_windows()) windows.add(win);
                 foreach (var win in windows) win.close();
             });
@@ -368,12 +368,12 @@ namespace Singularity {
 
         private bool _slack_raised = false;
 
-        private void _watch_suspended(Gtk.Window window) {
-            ((Gtk.Widget) window).realize.connect(() => {
+        private void _watch_suspended(Sit.Window window) {
+            ((Sit.Widget) window).realize.connect(() => {
                 var surface = window.get_surface();
                 if (surface != null) surface.notify["state"].connect(_update_timer_slack);
             });
-            ((Gtk.Widget) window).unrealize.connect(() => Idle.add(() => {
+            ((Sit.Widget) window).unrealize.connect(() => Idle.add(() => {
                 _update_timer_slack();
                 return Source.REMOVE;
             }));
@@ -399,23 +399,23 @@ namespace Singularity {
          * Names a shortcut for the desktop, which lists the accelerators of
          * the app even when it has no menu bar. See Singularity.ActionAccels.
          */
-        public const int APP_STYLE_PRIORITY = Gtk.STYLE_PROVIDER_PRIORITY_USER + 1;
+        public const int APP_STYLE_PRIORITY = Sit.STYLE_PROVIDER_PRIORITY_USER + 1;
 
-        public static Gtk.CssProvider? add_app_css(string css) {
+        public static Sit.CssProvider? add_app_css(string css) {
             var display = Gdk.Display.get_default();
             if (display == null) return null;
-            var provider = new Gtk.CssProvider();
+            var provider = new Sit.CssProvider();
             provider.load_from_string(css);
-            Gtk.StyleContext.add_provider_for_display(display, provider, APP_STYLE_PRIORITY);
+            Sit.StyleContext.add_provider_for_display(display, provider, APP_STYLE_PRIORITY);
             return provider;
         }
 
-        public static Gtk.CssProvider? add_app_css_resource(string resource_path) {
+        public static Sit.CssProvider? add_app_css_resource(string resource_path) {
             var display = Gdk.Display.get_default();
             if (display == null) return null;
-            var provider = new Gtk.CssProvider();
+            var provider = new Sit.CssProvider();
             provider.load_from_resource(resource_path);
-            Gtk.StyleContext.add_provider_for_display(display, provider, APP_STYLE_PRIORITY);
+            Sit.StyleContext.add_provider_for_display(display, provider, APP_STYLE_PRIORITY);
             return provider;
         }
 
@@ -431,7 +431,7 @@ namespace Singularity {
          * @param parent Window the dialog is placed over; defaults to the
          *               active window.
          */
-        public void show_about(Gtk.Window? parent = null) {
+        public void show_about(Sit.Window? parent = null) {
             string icon = about_icon ?? application_id ?? "application-x-executable";
             string? description = about_description;
             if (description == null) {
@@ -452,7 +452,7 @@ namespace Singularity {
          * @param parent Window the dialog is placed over; defaults to the
          *               active window.
          */
-        public void show_shortcuts(Gtk.Window? parent = null) {
+        public void show_shortcuts(Sit.Window? parent = null) {
             var dlg = new Singularity.Widgets.ShortcutsDialog(this);
             dlg.transient_for = parent ?? get_active_window();
             dlg.present();
@@ -489,7 +489,7 @@ namespace Singularity {
         private void _sync_window_path() {
             if (_window_path_action == null) return;
             string path = "";
-            var win = get_active_window() as Gtk.ApplicationWindow;
+            var win = get_active_window() as Sit.ApplicationWindow;
             string? base_path = get_dbus_object_path();
             if (win != null && win.get_id() != 0 && base_path != null)
                 path = "%s/window/%u".printf(base_path, win.get_id());
@@ -636,7 +636,7 @@ namespace Singularity {
 
         private void update_theme_mode() {
             bool dark = app_dark();
-            Gtk.Settings.get_default().gtk_application_prefer_dark_theme = dark;
+            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark);
             // Re-apply accent so base tint colors use the correct light/dark base.
             update_accent_color();
@@ -644,7 +644,7 @@ namespace Singularity {
 
         private void apply_color_scheme(string scheme) {
             bool dark = force_dark || _tv_windows > 0 || (scheme == "prefer-dark");
-            Gtk.Settings.get_default().gtk_application_prefer_dark_theme = dark;
+            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark);
             if (has_desktop_settings) {
                 update_accent_color();
@@ -667,12 +667,12 @@ namespace Singularity {
                 default:
                     dark = (iface_settings != null
                             && iface_settings.get_string("color-scheme") == "prefer-dark");
-                    var gs = Gtk.Settings.get_default();
+                    var gs = Sit.Settings.get_default();
                     if (!dark && gs != null) dark = gs.gtk_application_prefer_dark_theme;
                     if (!dark) dark = (Environment.get_variable("GTK_THEME") ?? "").contains(":dark");
                     break;
             }
-            Gtk.Settings.get_default().gtk_application_prefer_dark_theme = dark;
+            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark);
         }
 
@@ -693,7 +693,7 @@ namespace Singularity {
          * method only controls the standalone preferences window that opens
          * outside the shell settings panel.
          */
-        protected virtual Gtk.Widget? get_preferences_page() {
+        protected virtual Sit.Widget? get_preferences_page() {
             return null;
         }
 
@@ -707,7 +707,7 @@ namespace Singularity {
          * @param parent Optional parent window for the dialog; used to place
          *               the preferences window near the calling window.
          */
-        public void open_preferences(Gtk.Window? parent = null) {
+        public void open_preferences(Sit.Window? parent = null) {
             var page = get_preferences_page();
             if (page == null) return;
 

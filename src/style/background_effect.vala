@@ -26,24 +26,24 @@ namespace Singularity.Style {
     }
 
     [CCode (cname = "singularity_surface_effect_set", cheader_filename = "wayland/surface_effect.h")]
-    private extern void set_native_surface_effect(Gtk.Widget widget, uint32 mode,
+    private extern void set_native_surface_effect(Sit.Widget widget, uint32 mode,
                                                    int x, int y, int width, int height,
                                                    uint32 strength);
 
     [CCode (cname = "singularity_surface_effect_set_card", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool set_native_card_effect(Gtk.Widget window, Gtk.Widget bin,
-        Gtk.Widget card, Gsk.Transform? transform, uint32 mode, uint32 strength,
+    private extern bool set_native_card_effect(Sit.Widget window, Sit.Widget bin,
+        Sit.Widget card, Gsk.Transform? transform, uint32 mode, uint32 strength,
         bool visible);
 
     [CCode (cname = "singularity_surface_effect_set_frame", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool set_native_frame_effect(Gtk.Widget window, Gtk.Widget frame,
+    private extern bool set_native_frame_effect(Sit.Widget window, Sit.Widget frame,
         uint32 mode, uint32 strength);
 
     [CCode (cname = "singularity_surface_effect_set_shapes", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool set_native_shapes_effect(Gtk.Widget window,
-        [CCode (array_length_type = "int")] Gtk.Widget[] shapes, uint32 mode, uint32 strength);
+    private extern bool set_native_shapes_effect(Sit.Widget window,
+        [CCode (array_length_type = "int")] Sit.Widget[] shapes, uint32 mode, uint32 strength);
 
-    public delegate Gtk.Widget[] EffectShapes();
+    public delegate Sit.Widget[] EffectShapes();
 
     public class BackgroundEffect : Object {
 
@@ -74,7 +74,7 @@ namespace Singularity.Style {
             return source.get_int("blur-strength").clamp(0, 100);
         }
 
-        internal static void apply_card(Gtk.Widget window, Singularity.Animation.MotionBin bin,
+        internal static void apply_card(Sit.Widget window, Singularity.Animation.MotionBin bin,
                                         BackgroundEffectMode mode) {
             if (bin.child == null) return;
             set_native_card_effect(window, bin, bin.child, bin.uses_native_transform ? null : bin.get_visual_transform(),
@@ -82,7 +82,7 @@ namespace Singularity.Style {
                 bin.opacity > 0);
         }
 
-        internal static void update_classes(Gtk.Widget widget, BackgroundEffectMode mode) {
+        internal static void update_classes(Sit.Widget widget, BackgroundEffectMode mode) {
             bool glass = mode == BackgroundEffectMode.GLASS || mode == BackgroundEffectMode.LIQUID;
             if (!glass) widget.remove_css_class("singularity-glass");
             if (mode != BackgroundEffectMode.LIQUID) widget.remove_css_class("singularity-liquid");
@@ -95,7 +95,7 @@ namespace Singularity.Style {
             }
         }
 
-        internal static void apply_frame(Gtk.Widget window, Gtk.Widget frame,
+        internal static void apply_frame(Sit.Widget window, Sit.Widget frame,
                                          BackgroundEffectMode mode) {
             update_classes(window, mode);
             if (!window.get_mapped()) return;
@@ -108,7 +108,7 @@ namespace Singularity.Style {
             }
         }
 
-        public static void apply_shapes(Gtk.Widget window, Gtk.Widget[] shapes,
+        public static void apply_shapes(Sit.Widget window, Sit.Widget[] shapes,
                                         BackgroundEffectMode mode) {
             update_classes(window, mode);
             if (!window.get_mapped()) return;
@@ -116,8 +116,8 @@ namespace Singularity.Style {
             set_native_surface_effect(window, (uint32) mode, 0, 0, 0, 0, (uint32) read_strength());
         }
 
-        public static void track(Gtk.Widget window, owned EffectShapes shapes) {
-            unowned Gtk.Widget target = window;
+        public static void track(Sit.Widget window, owned EffectShapes shapes) {
+            unowned Sit.Widget target = window;
             var settings = Singularity.Core.safe_settings(Singularity.Runtime.desktop_settings_schema);
             var mode = read(settings);
             update_classes(target, mode);
@@ -155,23 +155,23 @@ namespace Singularity.Style {
             target.map.connect_after(() => apply_shapes(target, shapes(), mode));
         }
 
-        internal static void track_popover(Gtk.Popover popover) {
+        internal static void track_popover(Sit.Popover popover) {
             if (popover.get_data<bool>("singularity-effect-tracked")) return;
             popover.set_data<bool>("singularity-effect-tracked", true);
-            unowned Gtk.Popover target = popover;
+            unowned Sit.Popover target = popover;
             track(popover, () => {
-                if (target.has_css_class("global-menu-popover")) return new Gtk.Widget[] { target };
+                if (target.has_css_class("global-menu-popover")) return new Sit.Widget[] { target };
                 if (!target.has_css_class("menu") && !target.has_css_class("context-menu")) {
-                    return new Gtk.Widget[] {};
+                    return new Sit.Widget[] {};
                 }
                 for (var child = target.get_first_child(); child != null; child = child.get_next_sibling()) {
-                    if (child.get_css_name() == "contents") return new Gtk.Widget[] { child };
+                    if (child.get_css_name() == "contents") return new Sit.Widget[] { child };
                 }
-                return new Gtk.Widget[] {};
+                return new Sit.Widget[] {};
             });
         }
 
-        public static void apply(Gtk.Widget widget, BackgroundEffectMode mode,
+        public static void apply(Sit.Widget widget, BackgroundEffectMode mode,
                                  int x = 0, int y = 0, int width = 0, int height = 0) {
             update_classes(widget, mode);
             if (widget.get_mapped()) {

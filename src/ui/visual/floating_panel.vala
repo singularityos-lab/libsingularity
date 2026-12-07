@@ -1,9 +1,9 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
-    public class FloatingPanel : Gtk.Box {
-        private unowned Gtk.Overlay _overlay;
+    public class FloatingPanel : Sit.Box {
+        private unowned Sit.Overlay _overlay;
         private int _x = 0;
         private int _y = 0;
         private int _grab_dx = 0;
@@ -11,9 +11,9 @@ namespace Singularity.Widgets {
         private const int MIN_W = 200;
         private const int MIN_H = 120;
 
-        private Gtk.Overlay _body;
-        private Gtk.Box      _titlebar;
-        private Gtk.Label    _title_lbl;
+        private Sit.Overlay _body;
+        private Sit.Box      _titlebar;
+        private Sit.Label    _title_lbl;
 
         public signal void close_requested ();
 
@@ -25,49 +25,49 @@ namespace Singularity.Widgets {
             }
         }
 
-        public FloatingPanel (Gtk.Overlay overlay) {
+        public FloatingPanel (Sit.Overlay overlay) {
             Object (orientation: Orientation.VERTICAL, spacing: 0);
             _overlay = overlay;
             add_css_class ("floating-panel");
             set_size_request (360, 220);
-            halign = Gtk.Align.START;
-            valign = Gtk.Align.START;
+            halign = Sit.Align.START;
+            valign = Sit.Align.START;
 
-            var drag_strip = new Gtk.Box (Orientation.HORIZONTAL, 0);
+            var drag_strip = new Sit.Box (Orientation.HORIZONTAL, 0);
             drag_strip.add_css_class ("floating-panel-drag");
             drag_strip.set_size_request (-1, 14);
             drag_strip.hexpand = true;
-            drag_strip.halign = Gtk.Align.FILL;
-            drag_strip.valign = Gtk.Align.START;
+            drag_strip.halign = Sit.Align.FILL;
+            drag_strip.valign = Sit.Align.START;
             drag_strip.set_cursor_from_name ("move");
 
             var close_btn = new Singularity.Widgets.CloseButton ();
             close_btn.add_css_class ("singularity-hover-btn");
-            close_btn.halign = Gtk.Align.END;
-            close_btn.valign = Gtk.Align.START;
+            close_btn.halign = Sit.Align.END;
+            close_btn.valign = Sit.Align.START;
             close_btn.margin_top = 6;
             close_btn.margin_end = 6;
             close_btn.clicked.connect (() => { dismiss (); close_requested (); });
 
-            var grip = new Gtk.Box (Orientation.HORIZONTAL, 0);
+            var grip = new Sit.Box (Orientation.HORIZONTAL, 0);
             grip.add_css_class ("floating-panel-grip");
             grip.set_size_request (16, 16);
-            grip.halign = Gtk.Align.END;
-            grip.valign = Gtk.Align.END;
+            grip.halign = Sit.Align.END;
+            grip.valign = Sit.Align.END;
             grip.set_cursor_from_name ("nwse-resize");
 
-            _titlebar = new Gtk.Box (Orientation.HORIZONTAL, 0);
+            _titlebar = new Sit.Box (Orientation.HORIZONTAL, 0);
             _titlebar.add_css_class ("floating-panel-titlebar");
-            _titlebar.halign = Gtk.Align.START;
-            _titlebar.valign = Gtk.Align.START;
+            _titlebar.halign = Sit.Align.START;
+            _titlebar.valign = Sit.Align.START;
             _titlebar.can_target = false;
             _titlebar.visible = false;
-            _title_lbl = new Gtk.Label ("");
+            _title_lbl = new Sit.Label ("");
             _title_lbl.add_css_class ("floating-panel-title");
             _title_lbl.ellipsize = Pango.EllipsizeMode.END;
             _titlebar.append (_title_lbl);
 
-            _body = new Gtk.Overlay ();
+            _body = new Sit.Overlay ();
             _body.hexpand = true;
             _body.vexpand = true;
             _body.add_overlay (drag_strip);
@@ -76,7 +76,7 @@ namespace Singularity.Widgets {
             _body.add_overlay (_titlebar);
             append (_body);
 
-            var drag = new Gtk.GestureDrag ();
+            var drag = new Sit.GestureDrag ();
             drag.drag_begin.connect ((sx, sy) => {
                 double gx, gy;
                 if (drag_strip.translate_coordinates (_overlay, sx, sy, out gx, out gy)) {
@@ -93,7 +93,7 @@ namespace Singularity.Widgets {
             });
             drag_strip.add_controller (drag);
 
-            var rsz = new Gtk.GestureDrag ();
+            var rsz = new Sit.GestureDrag ();
             rsz.drag_update.connect ((ox, oy) => {
                 double sx, sy;
                 rsz.get_start_point (out sx, out sy);
@@ -103,12 +103,12 @@ namespace Singularity.Widgets {
             });
             grip.add_controller (rsz);
 
-            var focus_ctrl = new Gtk.EventControllerFocus ();
+            var focus_ctrl = new Sit.EventControllerFocus ();
             focus_ctrl.enter.connect (() => raise_to_top ());
             add_controller (focus_ctrl);
         }
 
-        public void set_content (Gtk.Widget w) {
+        public void set_content (Sit.Widget w) {
             w.hexpand = true;
             w.vexpand = true;
             _body.set_child (w);

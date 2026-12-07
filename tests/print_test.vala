@@ -145,12 +145,12 @@ void check_options() {
     var s = o.to_gtk_settings();
     assert(s.get_printer() == "Office");
     assert(s.get_n_copies() == 3 && !s.get_collate());
-    assert(s.get_duplex() == Gtk.PrintDuplex.VERTICAL);
+    assert(s.get_duplex() == Sit.PrintDuplex.VERTICAL);
     assert(s.get_number_up() == 4);
-    assert(s.get_number_up_layout() == Gtk.NumberUpLayout.TBRL);
+    assert(s.get_number_up_layout() == Sit.NumberUpLayout.TBRL);
     assert(!s.get_use_color());
-    assert(s.get_orientation() == Gtk.PageOrientation.LANDSCAPE);
-    assert(s.get_print_pages() == Gtk.PrintPages.RANGES);
+    assert(s.get_orientation() == Sit.PageOrientation.LANDSCAPE);
+    assert(s.get_print_pages() == Sit.PrintPages.RANGES);
     var ranges = s.get_page_ranges();
     assert(ranges.length == 1 && ranges[0].start == 1 && ranges[0].end == 2);
 

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -10,7 +10,7 @@ namespace Singularity.Widgets {
      * the CSS color of class `.dock-circular-track` when present, otherwise
      * a translucent variant of `color`.
      */
-    public class CircularProgress : Gtk.Widget {
+    public class CircularProgress : Sit.Widget {
         private double _fraction = 0.0;
         private string _label = "";
         private string? _color_css = null;
@@ -79,7 +79,7 @@ namespace Singularity.Widgets {
             return rgba.parse(css);
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             int w = get_width();
             int h = get_height();
             double size = double.min(w, h);

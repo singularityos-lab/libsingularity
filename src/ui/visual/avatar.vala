@@ -1,8 +1,8 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
-    public class Avatar : Gtk.Widget {
+    public class Avatar : Sit.Widget {
         private Gdk.Texture? texture;
         private int pixel_size;
         public bool selected { get; set; default = false; }
@@ -33,14 +33,14 @@ namespace Singularity.Widgets {
             queue_draw ();
         }
 
-        public override void measure (Gtk.Orientation orientation, int for_size,
+        public override void measure (Sit.Orientation orientation, int for_size,
                                       out int minimum, out int natural,
                                       out int minimum_baseline, out int natural_baseline) {
             minimum = natural = pixel_size;
             minimum_baseline = natural_baseline = -1;
         }
 
-        public override void snapshot (Gtk.Snapshot snap) {
+        public override void snapshot (Sit.Snapshot snap) {
             int w = get_width ();
             int h = get_height ();
             float size = (float) (w < h ? w : h);

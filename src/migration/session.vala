@@ -3,9 +3,9 @@ namespace Singularity.Migration {
     public interface Migratable : Object {
         public abstract Variant save_model();
         public abstract async void restore_model(Variant model) throws Error;
-        public abstract string window_kind(Gtk.Window window);
-        public abstract Variant save_window(Gtk.Window window);
-        public abstract async Gtk.Window? rebuild_window(string kind, Variant data) throws Error;
+        public abstract string window_kind(Sit.Window window);
+        public abstract Variant save_window(Sit.Window window);
+        public abstract async Sit.Window? rebuild_window(string kind, Variant data) throws Error;
 
         public virtual string[] files() {
             return {};
@@ -14,11 +14,11 @@ namespace Singularity.Migration {
         public virtual void prepare_move() throws MigrationError {
         }
 
-        public virtual void release_window(Gtk.Window window) {
+        public virtual void release_window(Sit.Window window) {
         }
     }
 
-    public static void mark_live(Gtk.Widget widget) {
+    public static void mark_live(Sit.Widget widget) {
         widget.set_data<bool>("singularity-migration-live", true);
     }
 
@@ -26,7 +26,7 @@ namespace Singularity.Migration {
         return app_id + ".Migration";
     }
 
-    public static void discard_window(Gtk.Application app, Gtk.Window window) {
+    public static void discard_window(Sit.Application app, Sit.Window window) {
         var owner = app as Migratable;
         if (owner != null) owner.release_window(window);
         window.destroy();
@@ -72,21 +72,21 @@ namespace Singularity.Migration {
 
         private static uint created = 0;
 
-        public static void track(Gtk.Application app) {
+        public static void track(Sit.Application app) {
             var existing = app.get_windows().copy();
             existing.reverse();
             foreach (var w in existing) number(w);
             app.window_added.connect(number);
         }
 
-        private static void number(Gtk.Window window) {
+        private static void number(Sit.Window window) {
             if (window.get_data<uint>("singularity-migration-order") == 0) {
                 window.set_data<uint>("singularity-migration-order", ++created);
             }
         }
 
-        private static Gee.List<Gtk.Window> windows_of(Gtk.Application app) {
-            var list = new Gee.ArrayList<Gtk.Window>();
+        private static Gee.List<Sit.Window> windows_of(Sit.Application app) {
+            var list = new Gee.ArrayList<Sit.Window>();
             foreach (var w in app.get_windows()) list.insert(0, w);
             foreach (var w in list) number(w);
             list.sort((a, b) => {
@@ -97,12 +97,12 @@ namespace Singularity.Migration {
             return list;
         }
 
-        public static Variant capture(Gtk.Application app) throws MigrationError {
+        public static Variant capture(Sit.Application app) throws MigrationError {
             if (!supported(app)) throw new MigrationError.UNSUPPORTED("%s cannot move to another device".printf(app.application_id));
             var owner = (Migratable) app;
             owner.prepare_move();
             var windows = windows_of(app);
-            var kept = new Gee.ArrayList<Gtk.Window>();
+            var kept = new Gee.ArrayList<Sit.Window>();
             foreach (var w in windows) {
                 if (w.visible && owner.window_kind(w) != "") kept.add(w);
             }
@@ -125,7 +125,7 @@ namespace Singularity.Migration {
             });
         }
 
-        public static async Report restore(Gtk.Application app, Variant state) throws Error {
+        public static async Report restore(Sit.Application app, Variant state) throws Error {
             if (!supported(app)) throw new MigrationError.UNSUPPORTED("%s cannot receive apps from another device".printf(app.application_id));
             if (!state.is_of_type(new VariantType(TYPE))) throw new MigrationError.INVALID("this is not an app state");
             uint version = state.get_child_value(0).get_uint32();
@@ -142,11 +142,11 @@ namespace Singularity.Migration {
             }
         }
 
-        private static async Report rebuild(Gtk.Application app, Variant model, Variant windows) throws Error {
+        private static async Report rebuild(Sit.Application app, Variant model, Variant windows) throws Error {
             var owner = (Migratable) app;
             yield Singularity.Startup.Boot.of(app).wait(Singularity.Startup.Milestone.CONTENT_READY);
             yield owner.restore_model(model);
-            var built = new Gee.ArrayList<Gtk.Window>();
+            var built = new Gee.ArrayList<Sit.Window>();
             var states = new Gee.ArrayList<WidgetState>();
             var differences = new Gee.ArrayList<string>();
             var iter = windows.iterator();
@@ -176,7 +176,7 @@ namespace Singularity.Migration {
             return report;
         }
 
-        private static async void mapped(Gtk.Window w) {
+        private static async void mapped(Sit.Window w) {
             if (!w.get_mapped()) {
                 ulong id = w.map.connect(() => mapped.callback());
                 yield;
@@ -186,14 +186,14 @@ namespace Singularity.Migration {
             yield;
         }
 
-        private static void invalidate(Gtk.Widget widget) {
+        private static void invalidate(Sit.Widget widget) {
             widget.queue_draw();
             for (var child = widget.get_first_child(); child != null; child = child.get_next_sibling()) {
                 invalidate(child);
             }
         }
 
-        private static async void repainted(Gtk.Window w) {
+        private static async void repainted(Sit.Window w) {
             var clock = w.get_frame_clock();
             if (clock == null) return;
             ulong id = clock.after_paint.connect(() => repainted.callback());
@@ -207,7 +207,7 @@ namespace Singularity.Migration {
             Source.remove(timeout);
         }
 
-        private static async Bytes? painted(Gtk.Window w) {
+        private static async Bytes? painted(Sit.Window w) {
             int64 deadline = get_monotonic_time() + SETTLE_MS * 1000;
             while (true) {
                 var pixels = compared(w);
@@ -217,7 +217,7 @@ namespace Singularity.Migration {
             }
         }
 
-        private static async void activated(Gtk.Application app) {
+        private static async void activated(Sit.Application app) {
             int64 deadline = get_monotonic_time() + ACTIVATE_MS * 1000;
             while (get_monotonic_time() < deadline) {
                 foreach (var w in windows_of(app)) {
@@ -232,7 +232,7 @@ namespace Singularity.Migration {
             }
         }
 
-        private static async void settle(Gee.List<Gtk.Window> windows, Gee.List<WidgetState> states) {
+        private static async void settle(Gee.List<Sit.Window> windows, Gee.List<WidgetState> states) {
             int64 deadline = get_monotonic_time() + SETTLE_MS * 1000;
             while (true) {
                 bool done = true;
@@ -243,8 +243,8 @@ namespace Singularity.Migration {
             }
         }
 
-        public static async Report certify(Gtk.Application app) throws Error {
-            var settings = Gtk.Settings.get_default();
+        public static async Report certify(Sit.Application app) throws Error {
+            var settings = Sit.Settings.get_default();
             bool blink = settings.gtk_cursor_blink;
             bool animations = settings.gtk_enable_animations;
             settings.gtk_cursor_blink = false;
@@ -303,7 +303,7 @@ namespace Singularity.Migration {
             }
         }
 
-        public static Variant snapshot(Gtk.Application app) {
+        public static Variant snapshot(Sit.Application app) {
             var owner = app as Migratable;
             var all = new VariantBuilder(new VariantType("a(siiay)"));
             foreach (var w in windows_of(app)) {
@@ -316,12 +316,12 @@ namespace Singularity.Migration {
             return all.end();
         }
 
-        public static Bytes? picture(Gtk.Window w) {
+        public static Bytes? picture(Sit.Window w) {
             int width = w.get_width(), height = w.get_height();
             var native = w.get_native();
             if (width <= 0 || height <= 0 || native == null || native.get_renderer() == null) return null;
-            var paintable = new Gtk.WidgetPaintable(w);
-            var snapshot = new Gtk.Snapshot();
+            var paintable = new Sit.WidgetPaintable(w);
+            var snapshot = new Sit.Snapshot();
             paintable.snapshot(snapshot, width, height);
             var node = snapshot.to_node();
             if (node == null) return null;
@@ -336,7 +336,7 @@ namespace Singularity.Migration {
             return ByteArray.free_to_bytes(packed);
         }
 
-        private static Bytes? compared(Gtk.Window w) {
+        private static Bytes? compared(Sit.Window w) {
             var raw = picture(w);
             if (raw == null) return null;
             int width = w.get_width(), height = w.get_height();
@@ -355,10 +355,10 @@ namespace Singularity.Migration {
             return ByteArray.free_to_bytes(packed);
         }
 
-        private static void transient_areas(Gtk.Widget widget, Gtk.Window window, Gee.List<Graphene.Rect?> areas) {
+        private static void transient_areas(Sit.Widget widget, Sit.Window window, Gee.List<Graphene.Rect?> areas) {
             if (!widget.get_mapped()) return;
-            var parent = widget.get_parent() as Gtk.ScrolledWindow;
-            bool indicator = widget is Gtk.Scrollbar && parent != null && parent.overlay_scrolling;
+            var parent = widget.get_parent() as Sit.ScrolledWindow;
+            bool indicator = widget is Sit.Scrollbar && parent != null && parent.overlay_scrolling;
             if (indicator || widget.get_data<bool>("singularity-migration-live")) {
                 Graphene.Rect bounds;
                 if (widget.compute_bounds(window, out bounds)) areas.add(bounds);
@@ -369,7 +369,7 @@ namespace Singularity.Migration {
             }
         }
 
-        private static async Bytes? sampled(Gtk.Window w, Gee.Set<int> live) {
+        private static async Bytes? sampled(Sit.Window w, Gee.Set<int> live) {
             var first = compared(w);
             Timeout.add(LIVE_MS, () => {
                 sampled.callback();
@@ -381,7 +381,7 @@ namespace Singularity.Migration {
             return second;
         }
 
-        private static async Bytes? steady(Gtk.Window w, Gee.Set<int> live) {
+        private static async Bytes? steady(Sit.Window w, Gee.Set<int> live) {
             int64 deadline = get_monotonic_time() + SETTLE_MS * 1000;
             var moving = new Gee.HashSet<int>();
             var last = compared(w);

@@ -4,7 +4,7 @@ namespace Singularity.Widgets {
      * A paintable that shows the frames of a GStreamer pipeline.
      *
      * Plug `sink` into a pipeline, for example as the `video-sink` of a
-     * playbin, and show the paintable in a Gtk.Picture. The sink is
+     * playbin, and show the paintable in a Sit.Picture. The sink is
      * gtk4paintablesink when that plugin is installed. Otherwise frames
      * go through an appsink, are converted to RGBA by GStreamer and are
      * uploaded as textures on the main thread, so video still renders on

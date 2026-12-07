@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -25,7 +25,7 @@ namespace Singularity.Widgets {
             set { _entry.placeholder_text = value; }
         }
 
-        public Gtk.SearchEntry entry { get { return _entry.entry; } }
+        public Sit.SearchEntry entry { get { return _entry.entry; } }
 
         public bool large {
             get { return has_css_class ("large"); }

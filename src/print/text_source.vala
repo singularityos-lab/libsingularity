@@ -1,13 +1,13 @@
 namespace Singularity.Print {
 
     /**
-     * Prints a Gtk.TextBuffer with the formatting of its tags: weight,
+     * Prints a Sit.TextBuffer with the formatting of its tags: weight,
      * style, underline, strikethrough, size, scale, family, colours,
      * justification, indents and paragraph spacing. Paragraphs flow
      * across pages line by line.
      */
     public class TextBufferSource : PageSource {
-        public Gtk.TextBuffer buffer { get; construct; }
+        public Sit.TextBuffer buffer { get; construct; }
         public string font { get; set; default = "Serif 11"; }
 
         private struct Slice {
@@ -28,7 +28,7 @@ namespace Singularity.Print {
         private Gee.ArrayList<Gee.ArrayList<Slice?>> pages = new Gee.ArrayList<Gee.ArrayList<Slice?>>();
         private PageFormat format = new PageFormat();
 
-        public TextBufferSource(Gtk.TextBuffer buffer, string title) {
+        public TextBufferSource(Sit.TextBuffer buffer, string title) {
             Object(buffer: buffer);
             this.title = title;
         }
@@ -44,10 +44,10 @@ namespace Singularity.Print {
             var ctx = Pango.cairo_create_context(cr);
             Pango.cairo_context_set_resolution(ctx, 72);
             double width = format.content_width;
-            Gtk.TextIter start;
+            Sit.TextIter start;
             buffer.get_start_iter(out start);
             bool selection = print_selection && buffer.has_selection;
-            Gtk.TextIter sel_start, sel_end;
+            Sit.TextIter sel_start, sel_end;
             buffer.get_selection_bounds(out sel_start, out sel_end);
             if (selection) start = sel_start;
             int count = 0;
@@ -70,7 +70,7 @@ namespace Singularity.Print {
             return pages.size;
         }
 
-        private Paragraph build_paragraph(Pango.Context ctx, Gtk.TextIter start, Gtk.TextIter end, double width) {
+        private Paragraph build_paragraph(Pango.Context ctx, Sit.TextIter start, Sit.TextIter end, double width) {
             var p = new Paragraph();
             var layout = new Pango.Layout(ctx);
             layout.set_font_description(Pango.FontDescription.from_string(font));
@@ -87,9 +87,9 @@ namespace Singularity.Print {
                 if (tag.indent_set) indent = tag.indent * 0.75;
                 if (tag.justification_set) {
                     switch (tag.justification) {
-                        case Gtk.Justification.CENTER: layout.set_alignment(Pango.Alignment.CENTER); break;
-                        case Gtk.Justification.RIGHT: layout.set_alignment(Pango.Alignment.RIGHT); break;
-                        case Gtk.Justification.FILL: layout.set_justify(true); break;
+                        case Sit.Justification.CENTER: layout.set_alignment(Pango.Alignment.CENTER); break;
+                        case Sit.Justification.RIGHT: layout.set_alignment(Pango.Alignment.RIGHT); break;
+                        case Sit.Justification.FILL: layout.set_justify(true); break;
                         default: break;
                     }
                 }
@@ -116,7 +116,7 @@ namespace Singularity.Print {
             return p;
         }
 
-        private void add_tag_attrs(Pango.AttrList list, Gtk.TextTag tag, uint a, uint b) {
+        private void add_tag_attrs(Pango.AttrList list, Sit.TextTag tag, uint a, uint b) {
             Pango.Attribute? attr;
             if (tag.weight_set) { attr = Pango.attr_weight_new((Pango.Weight) tag.weight); insert(list, attr, a, b); }
             if (tag.style_set) { attr = Pango.attr_style_new(tag.style); insert(list, attr, a, b); }

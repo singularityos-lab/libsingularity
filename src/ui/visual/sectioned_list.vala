@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -201,13 +201,13 @@ namespace Singularity.Widgets {
             int active = -1;
             for (int i = 0; i < headers.length; i++) {
                 if (!headers[i].visible) continue;
-                Gtk.Allocation a;
+                Sit.Allocation a;
                 headers[i].get_allocation(out a);
                 if (a.y <= v) active = i;
                 else break;
             }
             if (active >= 0) {
-                Gtk.Allocation a;
+                Sit.Allocation a;
                 headers[active].get_allocation(out a);
                 if (a.y < v - 1) {
                     sticky.label = header_titles[active];

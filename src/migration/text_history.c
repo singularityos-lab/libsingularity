@@ -2,10 +2,10 @@
 
 #include <gmodule.h>
 
-typedef GVariant *(*SaveBuffer)(GtkTextBuffer *buffer);
-typedef gboolean (*RestoreBuffer)(GtkTextBuffer *buffer, GVariant *history);
-typedef GVariant *(*SaveText)(GtkText *text);
-typedef gboolean (*RestoreText)(GtkText *text, GVariant *history);
+typedef GVariant *(*SaveBuffer)(SitTextBuffer *buffer);
+typedef gboolean (*RestoreBuffer)(SitTextBuffer *buffer, GVariant *history);
+typedef GVariant *(*SaveText)(SitText *text);
+typedef gboolean (*RestoreText)(SitText *text, GVariant *history);
 
 static SaveBuffer save_buffer;
 static RestoreBuffer restore_buffer;
@@ -38,28 +38,28 @@ singularity_migration_text_history_available(void)
 }
 
 GVariant *
-singularity_migration_save_buffer_history(GtkTextBuffer *buffer)
+singularity_migration_save_buffer_history(SitTextBuffer *buffer)
 {
 	load_history();
 	return save_buffer != NULL ? save_buffer(buffer) : NULL;
 }
 
 gboolean
-singularity_migration_restore_buffer_history(GtkTextBuffer *buffer, GVariant *history)
+singularity_migration_restore_buffer_history(SitTextBuffer *buffer, GVariant *history)
 {
 	load_history();
 	return restore_buffer != NULL && restore_buffer(buffer, history);
 }
 
 GVariant *
-singularity_migration_save_text_history(GtkText *text)
+singularity_migration_save_text_history(SitText *text)
 {
 	load_history();
 	return save_text != NULL ? save_text(text) : NULL;
 }
 
 gboolean
-singularity_migration_restore_text_history(GtkText *text, GVariant *history)
+singularity_migration_restore_text_history(SitText *text, GVariant *history)
 {
 	load_history();
 	return restore_text != NULL && restore_text(text, history);

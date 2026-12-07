@@ -7,7 +7,7 @@ typedef void (*NativeRun)(gpointer scope, int qos, GDestroyNotify result_destroy
 	SingularityAsyncWork func, gpointer func_data, GDestroyNotify func_data_destroy,
 	GCancellable *cancellable, GAsyncReadyCallback callback, gpointer user_data);
 typedef gpointer (*NativeRunFinish)(GAsyncResult *result, GError **error);
-typedef gpointer (*NativeWidgetScope)(GtkWidget *widget);
+typedef gpointer (*NativeWidgetScope)(SitWidget *widget);
 typedef GCancellable *(*NativeScopeCancellable)(gpointer scope);
 typedef gpointer (*NativeStreamNew)(void);
 typedef void (*NativeStreamPush)(gpointer stream, GObject *item);
@@ -154,7 +154,7 @@ singularity_async_submit_finish(GAsyncResult *result, GError **error)
 }
 
 static void
-widget_destroyed(GtkWidget *widget, GCancellable *cancellable)
+widget_destroyed(SitWidget *widget, GCancellable *cancellable)
 {
 	g_cancellable_cancel(cancellable);
 }
@@ -167,12 +167,12 @@ widget_cancellable_free(gpointer data)
 }
 
 GCancellable *
-singularity_async_widget_cancellable(GtkWidget *widget)
+singularity_async_widget_cancellable(SitWidget *widget)
 {
 	static GQuark quark;
 	GCancellable *cancellable;
 
-	g_return_val_if_fail(GTK_IS_WIDGET(widget), NULL);
+	g_return_val_if_fail(SIT_IS_WIDGET(widget), NULL);
 
 	if (singularity_async_native())
 		return native_scope_cancellable(native_widget_scope(widget));

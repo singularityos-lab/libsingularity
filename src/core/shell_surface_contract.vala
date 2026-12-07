@@ -99,7 +99,7 @@ namespace Singularity {
          * Called once per monitor the surface is shown on. Return null to
          * decline (the shell falls back to its built-in).
          */
-        public virtual Gtk.Widget? create_content(Gdk.Monitor monitor) { return null; }
+        public virtual Sit.Widget? create_content(Gdk.Monitor monitor) { return null; }
 
         /**
          * SURFACE_OWNERSHIP: the shell yields the role - show your surface.

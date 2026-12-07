@@ -1,12 +1,12 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
     /**
-     * The Singularity search-entry primitive. Wraps a Gtk.SearchEntry
+     * The Singularity search-entry primitive. Wraps a Sit.SearchEntry
      * and shifts the inner GtkText right by 10% so the placeholder /
      * text isn't glued to the search icon. Every Singularity app
-     * uses this in place of Gtk.SearchEntry for a uniform visual.
+     * uses this in place of Sit.SearchEntry for a uniform visual.
      *
      * GtkSearchEntry can't be subclassed (its class struct is not
      * public), so this widget is a Box composition with proxied
@@ -15,9 +15,9 @@ namespace Singularity.Widgets {
      */
     public class SearchEntry : Box {
 
-        /** The underlying Gtk.SearchEntry - exposed for callers that
+        /** The underlying Sit.SearchEntry - exposed for callers that
          *  need direct access (e.g. focus chain, gesture controllers). */
-        public Gtk.SearchEntry entry { get; private set; }
+        public Sit.SearchEntry entry { get; private set; }
 
         public string text {
             get { return entry.text; }
@@ -29,14 +29,14 @@ namespace Singularity.Widgets {
             set { entry.placeholder_text = value; }
         }
 
-        /** Forwarded from Gtk.SearchEntry.search_changed. */
+        /** Forwarded from Sit.SearchEntry.search_changed. */
         public signal void search_changed ();
 
         construct {
             orientation = Orientation.HORIZONTAL;
             spacing = 0;
 
-            entry = new Gtk.SearchEntry ();
+            entry = new Sit.SearchEntry ();
             entry.hexpand = true;
             entry.search_changed.connect (() => search_changed ());
             append (entry);
@@ -51,7 +51,7 @@ namespace Singularity.Widgets {
 
         private bool _menu_attached = false;
 
-        private void _setup_text (Gtk.Text text) {
+        private void _setup_text (Sit.Text text) {
             text.margin_start = 6;
             if (!_menu_attached) {
                 _menu_attached = true;
@@ -62,14 +62,14 @@ namespace Singularity.Widgets {
         private void _apply_xalign () {
             Widget? child = entry.get_first_child ();
             while (child != null) {
-                if (child is Gtk.Text) {
-                    _setup_text ((Gtk.Text) child);
+                if (child is Sit.Text) {
+                    _setup_text ((Sit.Text) child);
                     return;
                 }
                 Widget? grand = child.get_first_child ();
                 while (grand != null) {
-                    if (grand is Gtk.Text) {
-                        _setup_text ((Gtk.Text) grand);
+                    if (grand is Sit.Text) {
+                        _setup_text ((Sit.Text) grand);
                         return;
                     }
                     grand = grand.get_next_sibling ();

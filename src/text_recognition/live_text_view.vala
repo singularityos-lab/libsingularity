@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.TextRecognition;
 
 namespace Singularity.Widgets {
@@ -226,7 +226,7 @@ namespace Singularity.Widgets {
                 Capabilities.call_and_forget(Contracts.CALENDAR, "NewEventAt", new Variant("(xbs)", item.when, item.timed, ""));
                 return;
             }
-            var root = get_root() as Gtk.Window;
+            var root = get_root() as Sit.Window;
             new UriLauncher(item.uri).launch.begin(root, null, (obj, res) => {
                 try {
                     ((UriLauncher) obj).launch.end(res);
@@ -278,7 +278,7 @@ namespace Singularity.Widgets {
                 }
                 if (AppInfo.get_default_for_uri_scheme("geo") != null) {
                     menu.add_item(_("Show on Map"), "mark-location-symbolic", () => {
-                        new UriLauncher("geo:0,0?q=" + Uri.escape_string(chosen.replace("\n", ", "), null, false)).launch.begin(get_root() as Gtk.Window, null);
+                        new UriLauncher("geo:0,0?q=" + Uri.escape_string(chosen.replace("\n", ", "), null, false)).launch.begin(get_root() as Sit.Window, null);
                     });
                 }
                 if (Notes.NotePicker.available()) {
@@ -335,7 +335,7 @@ namespace Singularity.Widgets {
             return result.word_at(ix, iy, 6 / double.max(scale, 0.05)) >= 0;
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             if (result == null || result.is_empty) return;
             double ox, oy, scale;
             if (!geometry(out ox, out oy, out scale)) return;

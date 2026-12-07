@@ -14,13 +14,13 @@ namespace Singularity.Widgets {
      * Otherwise the bin keeps a translucent CSS fill. The shape is the CSS border box, so
      * `border-radius` shapes the glass too.
      */
-    public class GlassBin : Gtk.Widget {
+    public class GlassBin : Sit.Widget {
 
-        private Gtk.Widget? _child = null;
+        private Sit.Widget? _child = null;
         private GlassMaterial _material = GlassMaterial.FROSTED;
         private ulong _tuning_handler = 0;
 
-        public Gtk.Widget? child {
+        public Sit.Widget? child {
             get { return _child; }
             set {
                 if (_child == value) return;
@@ -40,11 +40,11 @@ namespace Singularity.Widgets {
         }
 
         static construct {
-            set_layout_manager_type(typeof(Gtk.BinLayout));
+            set_layout_manager_type(typeof(Sit.BinLayout));
             set_css_name("glass");
         }
 
-        public GlassBin(Gtk.Widget? child = null, GlassMaterial material = GlassMaterial.FROSTED) {
+        public GlassBin(Sit.Widget? child = null, GlassMaterial material = GlassMaterial.FROSTED) {
             Object(child: child, material: material);
         }
 

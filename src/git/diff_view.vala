@@ -1,9 +1,9 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Git {
 
-        public class DiffView : Gtk.Box {
+        public class DiffView : Sit.Box {
         private GtkSource.View view;
         private GtkSource.Buffer buffer;
         private TextTag tag_add;

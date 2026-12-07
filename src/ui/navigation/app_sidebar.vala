@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -22,7 +22,7 @@ namespace Singularity.Widgets {
      *   window.set_sidebar(sidebar);
      * }}}
      */
-    public class AppSidebar : Box, Gtk.Buildable {
+    public class AppSidebar : Box, Sit.Buildable {
 
         /** The inner content box. Append your rows here. */
         public Box box { get; private set; }
@@ -235,7 +235,7 @@ namespace Singularity.Widgets {
         }
 
         // Buildable: nested <child> widgets populate the inner content box.
-        public void add_child(Gtk.Builder builder, GLib.Object child, string? type) {
+        public void add_child(Sit.Builder builder, GLib.Object child, string? type) {
             if (child is Widget && box != null) {
                 box.append((Widget) child);
             } else {

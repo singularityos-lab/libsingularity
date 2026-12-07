@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Widgets {
@@ -173,7 +173,7 @@ namespace Singularity.Widgets {
                 if (kv == Gdk.Key.Escape) { close_requested(); return true; }
                 return false;
             });
-            ((Gtk.Widget)this).add_controller(esc);
+            ((Sit.Widget)this).add_controller(esc);
         }
 
         public void open(string? prefill = null) {

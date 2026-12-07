@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -31,7 +31,7 @@ namespace Singularity.Widgets {
      * The app bubble group of a HoverControls row.
      *
      * Bubbles are laid out left to right at their natural width, exactly
-     * like a horizontal Gtk.Box. When the group gets less room than that,
+     * like a horizontal Sit.Box. When the group gets less room than that,
      * search bubbles collapse to an icon, view switchers collapse to a
      * single bubble showing the current value, and then bubbles move into
      * an automatic more bubble: lowest priority first, and among equal
@@ -785,7 +785,7 @@ namespace Singularity.Widgets {
             base.dispose ();
         }
 
-        public override void snapshot (Gtk.Snapshot snapshot) {
+        public override void snapshot (Sit.Snapshot snapshot) {
             var window = get_root () as Window;
             if (_child != null && window != null && window.band_color != null && _child.margin_top > 0) {
                 snapshot.append_color (window.band_color, Graphene.Rect ().init (0, 0, get_width (), _child.margin_top));

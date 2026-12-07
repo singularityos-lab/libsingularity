@@ -326,11 +326,11 @@ namespace Singularity {
             return !convertible || posture.is_tablet();
         }
 
-        public bool hinge_offset(Gtk.Widget widget, out int offset) {
+        public bool hinge_offset(Sit.Widget widget, out int offset) {
             offset = 0;
             var monitor = FormFactor.monitor_of(widget);
             if (monitor == null || !hinge_crosses(monitor) || !hinge_is_vertical(monitor)) return false;
-            var root = widget.get_root() as Gtk.Window;
+            var root = widget.get_root() as Sit.Window;
             if (root == null || !(root.maximized || root.fullscreened)) return false;
             Graphene.Point origin;
             if (!widget.compute_point(root, Graphene.Point() { x = 0, y = 0 }, out origin)) return false;
@@ -340,11 +340,11 @@ namespace Singularity {
             return true;
         }
 
-        public bool tabletop(Gtk.Widget widget, out int offset) {
+        public bool tabletop(Sit.Widget widget, out int offset) {
             offset = 0;
             var monitor = FormFactor.monitor_of(widget);
             if (monitor == null || !hinge_crosses(monitor) || hinge_is_vertical(monitor)) return false;
-            var root = widget.get_root() as Gtk.Window;
+            var root = widget.get_root() as Sit.Window;
             if (root == null || !(root.maximized || root.fullscreened)) return false;
             Graphene.Point origin;
             if (!widget.compute_point(root, Graphene.Point() { x = 0, y = 0 }, out origin)) return false;

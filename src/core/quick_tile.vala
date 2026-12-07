@@ -3,7 +3,7 @@ using GLib;
 namespace Singularity {
 
     /** Builds the detail page of a QuickTile when the user opens it. */
-    public delegate Gtk.Widget QuickTileDetailFunc();
+    public delegate Sit.Widget QuickTileDetailFunc();
 
     /**
      * A tile in the quick settings grid of the sidebar, registered by a
@@ -74,7 +74,7 @@ namespace Singularity {
         }
 
         /** Builds the detail page, or returns null when there is none. */
-        public Gtk.Widget? create_detail_page() {
+        public Sit.Widget? create_detail_page() {
             return _detail_func != null ? _detail_func() : null;
         }
 

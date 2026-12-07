@@ -4,17 +4,17 @@ namespace Singularity.Animation {
 
     public class ListAnimator : Object {
 
-        public Gtk.Widget container { get; construct; }
+        public Sit.Widget container { get; construct; }
 
-        public ListAnimator(Gtk.Widget container) {
+        public ListAnimator(Sit.Widget container) {
             Object(container: container);
         }
 
-        public static MotionBin wrap(Gtk.Widget content) {
+        public static MotionBin wrap(Sit.Widget content) {
             return new MotionBin(content);
         }
 
-        public void insert(Gtk.Widget row, owned ListChange change) {
+        public void insert(Sit.Widget row, owned ListChange change) {
             var before = positions();
             change();
             row.opacity = 0.0;
@@ -30,7 +30,7 @@ namespace Singularity.Animation {
             });
         }
 
-        public void remove(Gtk.Widget row, owned ListChange change) {
+        public void remove(Sit.Widget row, owned ListChange change) {
             var fade = Singularity.Motion.tween(row, "opacity", 0.0, Singularity.Motion.Duration.SMALL, Singularity.Motion.Curve.EXIT);
             fade.done.connect(() => {
                 var before = positions();
@@ -43,11 +43,11 @@ namespace Singularity.Animation {
 
         public uint max_new_rows { get; set; default = 3; }
 
-        public static void set_key(Gtk.Widget row, string key) {
+        public static void set_key(Sit.Widget row, string key) {
             row.set_data<string>(KEY_DATA, key);
         }
 
-        public static string? key_of(Gtk.Widget row) {
+        public static string? key_of(Sit.Widget row) {
             return row.get_data<string>(KEY_DATA);
         }
 
@@ -72,7 +72,7 @@ namespace Singularity.Animation {
         }
 
         private void settle_keyed(HashTable<string, Graphene.Point?> before) {
-            var fresh = new GenericArray<Gtk.Widget>();
+            var fresh = new GenericArray<Sit.Widget>();
             for (var child = container.get_first_child(); child != null; child = child.get_next_sibling()) {
                 string? key = key_of(child);
                 if (key != null && !before.contains(key) && child.get_mapped()) fresh.add(child);
@@ -118,8 +118,8 @@ namespace Singularity.Animation {
             after_layout(() => settle(before, null));
         }
 
-        private HashTable<Gtk.Widget, Graphene.Point?> positions() {
-            var table = new HashTable<Gtk.Widget, Graphene.Point?>(direct_hash, direct_equal);
+        private HashTable<Sit.Widget, Graphene.Point?> positions() {
+            var table = new HashTable<Sit.Widget, Graphene.Point?>(direct_hash, direct_equal);
             for (var child = container.get_first_child(); child != null; child = child.get_next_sibling()) {
                 Graphene.Point point;
                 if (child.compute_point(container, Graphene.Point() { x = 0, y = 0 }, out point)) {
@@ -129,7 +129,7 @@ namespace Singularity.Animation {
             return table;
         }
 
-        private void settle(HashTable<Gtk.Widget, Graphene.Point?> before, Gtk.Widget? skip) {
+        private void settle(HashTable<Sit.Widget, Graphene.Point?> before, Sit.Widget? skip) {
             if (Singularity.Motion.reduced()) return;
             for (var child = container.get_first_child(); child != null; child = child.get_next_sibling()) {
                 if (child == skip || !before.contains(child)) continue;
@@ -151,7 +151,7 @@ namespace Singularity.Animation {
             }
         }
 
-        private static MotionBin? bin_of(Gtk.Widget row) {
+        private static MotionBin? bin_of(Sit.Widget row) {
             var bin = row as MotionBin;
             if (bin != null) return bin;
             return row.get_first_child() as MotionBin;

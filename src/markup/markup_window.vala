@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Annotations;
 
 namespace Singularity.Widgets {
@@ -13,11 +13,11 @@ namespace Singularity.Widgets {
 
         public signal void saved(File target);
 
-        public MarkupWindow(Gtk.Application app, File file, bool save_in_place = false) {
+        public MarkupWindow(Sit.Application app, File file, bool save_in_place = false) {
             Object(application: app, file: file, save_in_place: save_in_place);
         }
 
-        public MarkupWindow.for_rendition(Gtk.Application app, File file, File source) {
+        public MarkupWindow.for_rendition(Sit.Application app, File file, File source) {
             Object(application: app, file: file, save_in_place: false, source: source);
         }
 
@@ -75,7 +75,7 @@ namespace Singularity.Widgets {
             ((Widget) this).add_controller(keys);
         }
 
-        private Gtk.Button? copy_button = null;
+        private Sit.Button? copy_button = null;
         private uint copy_reset_id = 0;
 
         private void flash_copy_button(string what) {

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -17,7 +17,7 @@ namespace Singularity.Widgets {
 
         private unowned Widget? _typed_on = null;
         private bool _typed = false;
-        private Gtk.Window? _win = null;
+        private Sit.Window? _win = null;
         private Widget? _focus = null;
         private Editable? _editable = null;
         private ulong _closed_handler = 0;
@@ -37,7 +37,7 @@ namespace Singularity.Widgets {
             return _bus;
         }
 
-        public bool key(Gtk.Window win, uint keyval) {
+        public bool key(Sit.Window win, uint keyval) {
             if (_editable != null) return remote_key(keyval);
             var focus = win.get_focus();
             Editable? editable = focus as Editable;
@@ -90,7 +90,7 @@ namespace Singularity.Widgets {
             }
         }
 
-        private bool open(Gtk.Window win, Widget focus, Editable editable) {
+        private bool open(Sit.Window win, Widget focus, Editable editable) {
             var keyboard = bus();
             if (keyboard == null) return false;
             try {

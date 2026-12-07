@@ -212,7 +212,7 @@ if host_machine.system() == 'android'
   )
 
   android_deps = [
-    dependency('gtk4'),
+    dependency('sit-1'),
     dependency('gee-0.8'),
     dependency('json-glib-1.0'),
     dependency('gio-2.0'),
@@ -237,7 +237,7 @@ if host_machine.system() == 'android'
   pkgconfig.generate(libsingularity,
     name: 'singularity-1.0',
     description: 'Singularity widgets for Android',
-    requires: ['gtk4', 'gee-0.8', 'json-glib-1.0'],
+    requires: ['sit-1', 'gee-0.8', 'json-glib-1.0'],
   )
   subdir_done()
 endif
@@ -253,7 +253,7 @@ libdir = get_option('libdir')
 girdir = join_paths(datadir, 'gir-1.0')
 typelibdir = join_paths(libdir, 'girepository-1.0')
 
-gtk4_dep       = dependency('gtk4',               version: '>= 4.6')
+gtk4_dep       = dependency('sit-1',               version: '>= 4.6')
 wayland_dep    = dependency('wayland-client')
 gee_dep        = dependency('gee-0.8',            version: '>= 0.20')
 json_dep       = dependency('json-glib-1.0',      version: '>= 1.6')
@@ -282,14 +282,8 @@ ipp_transport_lib = static_library('ipp-transport', 'src/print/ipp_transport.c',
 lcms2_dep      = dependency('lcms2')
 lcms2_c_args   = ['-I' + lcms2_dep.get_variable(pkgconfig: 'includedir')]
 lcms2_link_args = ['-L' + lcms2_dep.get_variable(pkgconfig: 'libdir'), '-llcms2']
-libsingularity_requires = ['gtk4', 'gio-unix-2.0', 'gee-0.8', 'json-glib-1.0', 'libpeas-2', 'gtksourceview-5', 'libsoup-3.0']
+libsingularity_requires = ['sit-1', 'gio-unix-2.0', 'gee-0.8', 'json-glib-1.0', 'libpeas-2', 'gtksourceview-5', 'libsoup-3.0']
 libsingularity_requires += ['gstreamer-1.0', 'gstreamer-video-1.0', 'gstreamer-app-1.0']
-
-if get_option('layer-shell')
-  layershell_dep = dependency('gtk4-layer-shell-0', version: '>= 0.7')
-  libsingularity_deps = [layershell_dep] + libsingularity_deps
-  libsingularity_requires += ['gtk4-layer-shell-0']
-endif
 
 wayland_scanner = find_program('wayland-scanner')
 effect_protocol_xml = 'protocols/singularity-blur-unstable-v1.xml'
@@ -720,15 +714,13 @@ if gtk4_dep.version().version_compare('>= 4.16')
   libsingularity_vala_args += ['-D', 'HAVE_TEXTURE_BUILDER']
 endif
 
-if get_option('layer-shell')
-  libsingularity_sources += files(
-    'src/shell/shell_dialog.vala',
+libsingularity_sources += files(
+  'src/shell/shell_dialog.vala',
   'src/shell/shell_confirm_dialog.vala',
-    'src/shell/show_on_dialog.vala',
-    'src/shell/osd_overlay.vala',
-    'src/shell/screen_flash.vala',
-  )
-endif
+  'src/shell/show_on_dialog.vala',
+  'src/shell/osd_overlay.vala',
+  'src/shell/screen_flash.vala',
+)
 
 libsingularity = shared_library('singularity',
   libsingularity_sources + libsingularity_resources + [palette_vala,

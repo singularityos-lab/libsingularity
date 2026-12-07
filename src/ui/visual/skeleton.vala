@@ -20,7 +20,7 @@ namespace Singularity.Widgets {
      *   Singularity.Widgets.Skeleton.reveal (placeholder, content);
      * }}}
      */
-    public class Skeleton : Gtk.Widget {
+    public class Skeleton : Sit.Widget {
 
         public const uint SHEEN_PERIOD_MS = 1200;
         public const double BAND = 160.0;
@@ -41,7 +41,7 @@ namespace Singularity.Widgets {
             set_size_request(width, height);
             if (width < 0) hexpand = true;
             add_css_class("singularity-skeleton");
-            update_property(Gtk.AccessibleProperty.LABEL, _("Loading"), -1);
+            update_property(Sit.AccessibleProperty.LABEL, _("Loading"), -1);
         }
 
         construct {
@@ -99,7 +99,7 @@ namespace Singularity.Widgets {
             return now >= 0 ? now : GLib.get_monotonic_time();
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             float width = get_width();
             float height = get_height();
             if (width <= 0 || height <= 0) return;
@@ -118,8 +118,8 @@ namespace Singularity.Widgets {
             snapshot.pop();
         }
 
-        private void append_sheen(Gtk.Snapshot snapshot, Gdk.RGBA fg, float width, float height) {
-            var root = get_root() as Gtk.Widget;
+        private void append_sheen(Sit.Snapshot snapshot, Gdk.RGBA fg, float width, float height) {
+            var root = get_root() as Sit.Widget;
             float span = root != null ? root.get_width() : width;
             float offset = 0.0f;
             if (root != null) {
@@ -144,23 +144,23 @@ namespace Singularity.Widgets {
             snapshot.append_linear_gradient(bounds, start, end, stops);
         }
 
-        public static Gtk.Box list(uint rows = 5, bool avatar = true) {
-            var box = new Gtk.Box(Gtk.Orientation.VERTICAL, 18);
+        public static Sit.Box list(uint rows = 5, bool avatar = true) {
+            var box = new Sit.Box(Sit.Orientation.VERTICAL, 18);
             box.add_css_class("singularity-skeleton-list");
             box.margin_top = 12;
             box.margin_start = 12;
             box.margin_end = 12;
             for (uint i = 0; i < rows; i++) {
-                var row = new Gtk.Box(Gtk.Orientation.HORIZONTAL, 12);
+                var row = new Sit.Box(Sit.Orientation.HORIZONTAL, 12);
                 if (avatar) {
                     var circle = new Skeleton(SkeletonShape.CIRCLE, 40, 40);
                     circle.hexpand = false;
-                    circle.valign = Gtk.Align.CENTER;
+                    circle.valign = Sit.Align.CENTER;
                     row.append(circle);
                 }
-                var lines = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+                var lines = new Sit.Box(Sit.Orientation.VERTICAL, 8);
                 lines.hexpand = true;
-                lines.valign = Gtk.Align.CENTER;
+                lines.valign = Sit.Align.CENTER;
                 var title = new Skeleton(SkeletonShape.LINE, -1, 14);
                 title.margin_end = (int) (40 + (i * 37) % 90);
                 lines.append(title);
@@ -173,20 +173,20 @@ namespace Singularity.Widgets {
             return box;
         }
 
-        public static Gtk.FlowBox grid(uint count = 8, int tile_width = 160, int tile_height = 120, bool caption = true) {
-            var flow = new Gtk.FlowBox();
+        public static Sit.FlowBox grid(uint count = 8, int tile_width = 160, int tile_height = 120, bool caption = true) {
+            var flow = new Sit.FlowBox();
             flow.add_css_class("singularity-skeleton-grid");
-            flow.selection_mode = Gtk.SelectionMode.NONE;
+            flow.selection_mode = Sit.SelectionMode.NONE;
             flow.homogeneous = true;
             flow.column_spacing = 12;
             flow.row_spacing = 12;
             flow.margin_top = 12;
             flow.margin_start = 12;
             flow.margin_end = 12;
-            flow.valign = Gtk.Align.START;
+            flow.valign = Sit.Align.START;
             flow.can_target = false;
             for (uint i = 0; i < count; i++) {
-                var tile = new Gtk.Box(Gtk.Orientation.VERTICAL, 8);
+                var tile = new Sit.Box(Sit.Orientation.VERTICAL, 8);
                 var block = new Skeleton(SkeletonShape.BLOCK, tile_width, tile_height);
                 block.hexpand = false;
                 block.radius = 10;
@@ -201,7 +201,7 @@ namespace Singularity.Widgets {
             return flow;
         }
 
-        public static Singularity.Animation.AnimationGroup reveal(Gtk.Widget placeholder, Gtk.Widget content) {
+        public static Singularity.Animation.AnimationGroup reveal(Sit.Widget placeholder, Sit.Widget content) {
             return Singularity.Motion.crossfade(placeholder, content);
         }
     }

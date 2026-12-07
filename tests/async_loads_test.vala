@@ -216,12 +216,12 @@ static void test_tile_cache() {
         cr.set_source_rgb(AtomicInt.get(ref color), 0, 0);
         cr.paint();
     }, 64);
-    var area = new Gtk.DrawingArea();
-    var window = new Gtk.Window();
+    var area = new Sit.DrawingArea();
+    var window = new Sit.Window();
     window.set_child(area);
     var viewport = Graphene.Rect().init(0, 0, 200, 130);
 
-    var snap = new Gtk.Snapshot();
+    var snap = new Sit.Snapshot();
     cache.snapshot(snap, area, viewport, 0, 0);
     snap.to_node();
     assert(cache.missing_last_frame == 12);
@@ -233,7 +233,7 @@ static void test_tile_cache() {
     assert(AtomicInt.get(ref calls) == 12);
     assert(AtomicInt.get(ref main_calls) == 0);
 
-    snap = new Gtk.Snapshot();
+    snap = new Sit.Snapshot();
     cache.snapshot(snap, area, viewport, 0, 0);
     snap.to_node();
     assert(cache.ready_last_frame == 12);
@@ -241,7 +241,7 @@ static void test_tile_cache() {
 
     AtomicInt.set(ref color, 1);
     cache.invalidate_area(0, 0, 10, 10);
-    snap = new Gtk.Snapshot();
+    snap = new Sit.Snapshot();
     cache.snapshot(snap, area, viewport, 0, 0);
     snap.to_node();
     assert(cache.stale_last_frame == 1);
@@ -249,7 +249,7 @@ static void test_tile_cache() {
     assert(cache.in_flight == 1);
 
     cache.invalidate();
-    snap = new Gtk.Snapshot();
+    snap = new Sit.Snapshot();
     cache.snapshot(snap, area, viewport, 0, 0);
     snap.to_node();
     assert(cache.stale_last_frame == 12);
@@ -257,7 +257,7 @@ static void test_tile_cache() {
 
     deadline = get_monotonic_time() + 5 * 1000000;
     while (cache.in_flight > 0 && get_monotonic_time() < deadline) MainContext.default().iteration(true);
-    snap = new Gtk.Snapshot();
+    snap = new Sit.Snapshot();
     cache.snapshot(snap, area, viewport, 0, 0);
     snap.to_node();
     assert(cache.ready_last_frame == 12);
@@ -273,7 +273,7 @@ int main(string[] args) {
         error("%s", e.message);
     }
     Environment.set_variable("XDG_CACHE_HOME", Path.build_filename(dir, "cache"), true);
-    Gtk.init();
+    Sit.init();
     Test.add_func("/async/load-bytes", test_load_bytes);
     Test.add_func("/async/load-bytes-missing", test_load_bytes_missing);
     Test.add_func("/async/load-texture", test_load_texture);

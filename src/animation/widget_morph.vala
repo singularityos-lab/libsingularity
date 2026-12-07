@@ -9,7 +9,7 @@ namespace Singularity.Animation {
      * `shrink()` sends it back into the rectangle over LARGE with the
      * standard curve while it fades. `content` is the part of the widget
      * that shows the element, such as the picture inside a letterboxed
-     * `Gtk.Picture`; the element keeps its proportions on the way. With
+     * `Sit.Picture`; the element keeps its proportions on the way. With
      * Reduced Motion both are short fades.
      */
     public class WidgetMorph : Object {
@@ -43,7 +43,7 @@ namespace Singularity.Animation {
             return true;
         }
 
-        private static ChildTransform? prepare(Gtk.Widget widget, Graphene.Rect rect, Gtk.Widget relative_to,
+        private static ChildTransform? prepare(Sit.Widget widget, Graphene.Rect rect, Sit.Widget relative_to,
                                               Graphene.Rect? content, out double tx, out double ty, out double s) {
             tx = 0.0;
             ty = 0.0;
@@ -60,7 +60,7 @@ namespace Singularity.Animation {
             return transform;
         }
 
-        public static AnimationGroup grow(Gtk.Widget widget, Graphene.Rect rect, Gtk.Widget relative_to,
+        public static AnimationGroup grow(Sit.Widget widget, Graphene.Rect rect, Sit.Widget relative_to,
                                           Graphene.Rect? content = null) {
             var group = new AnimationGroup(GroupMode.PARALLEL);
             widget.opacity = 0.0;
@@ -85,7 +85,7 @@ namespace Singularity.Animation {
             return group;
         }
 
-        public static AnimationGroup shrink(Gtk.Widget widget, Graphene.Rect rect, Gtk.Widget relative_to,
+        public static AnimationGroup shrink(Sit.Widget widget, Graphene.Rect rect, Sit.Widget relative_to,
                                             Graphene.Rect? content = null) {
             var group = new AnimationGroup(GroupMode.PARALLEL);
             double tx = 0.0, ty = 0.0, s = 1.0;

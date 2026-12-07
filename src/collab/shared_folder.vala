@@ -122,7 +122,7 @@ namespace Singularity.Collab {
             return f;
         }
 
-        public void invite(Gtk.Widget anchor, owned PersonPicked? shared = null) {
+        public void invite(Sit.Widget anchor, owned PersonPicked? shared = null) {
             var done = (owned) shared;
             Client.pick(anchor, true, (person) => {
                 session.share_with.begin(person, read_only, (obj, res) => {

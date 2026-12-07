@@ -12,7 +12,7 @@ void test_zone () {
     assert (TileZone.at (50, 98, 100, 100) == TileZone.BOTTOM);
     assert (TileZone.LEFT.is_before ());
     assert (!TileZone.BOTTOM.is_before ());
-    assert (TileZone.TOP.orientation () == Gtk.Orientation.VERTICAL);
+    assert (TileZone.TOP.orientation () == Sit.Orientation.VERTICAL);
 }
 
 void test_add_split_remove () {
@@ -24,7 +24,7 @@ void test_add_split_remove () {
     assert (tree.root.is_leaf);
     tree.split ("a", "b", TileZone.RIGHT);
     assert (order (tree) == "a,b");
-    assert (tree.root.orientation == Gtk.Orientation.HORIZONTAL);
+    assert (tree.root.orientation == Sit.Orientation.HORIZONTAL);
     tree.split ("a", "c", TileZone.TOP);
     assert (order (tree) == "c,a,b");
     assert (!tree.split ("a", "b", TileZone.LEFT));
@@ -65,13 +65,13 @@ void test_geometry_and_neighbors () {
 }
 
 void test_json_round_trip () {
-    var tree = TileTree.balanced ({ "a", "b", "c" }, Gtk.Orientation.VERTICAL);
+    var tree = TileTree.balanced ({ "a", "b", "c" }, Sit.Orientation.VERTICAL);
     tree.root.ratio = 0.3;
     var node = tree.to_json ();
     var copy = TileTree.from_json (node, { "c", "b", "a" });
     assert (copy != null);
     assert (order (copy) == "a,b,c");
-    assert (copy.root.orientation == Gtk.Orientation.VERTICAL);
+    assert (copy.root.orientation == Sit.Orientation.VERTICAL);
     assert (Math.fabs (copy.root.ratio - 0.3) < 1e-9);
     assert (TileTree.from_json (node, { "a", "b" }) == null);
     assert (TileTree.from_json (node, { "a", "b", "x" }) == null);

@@ -95,7 +95,7 @@ namespace Singularity.Startup {
             plan_report = boot.report_node();
         }
 
-        public void watch(Gtk.Application app) {
+        public void watch(Sit.Application app) {
             if (!enabled) return;
             app.startup.connect(() => mark("startup-end"));
             app.activate.connect(() => mark("activate-begin"));
@@ -106,15 +106,15 @@ namespace Singularity.Startup {
             app.window_added.connect(watch_window);
         }
 
-        private void watch_window(Gtk.Window window) {
+        private void watch_window(Sit.Window window) {
             if (settled) return;
             mark("window-added", window.get_type().name());
             if (window.get_realized()) watch_clock(window);
-            else ((Gtk.Widget) window).realize.connect(() => watch_clock(window));
-            ((Gtk.Widget) window).map.connect(() => mark("window-mapped", window.get_type().name()));
+            else ((Sit.Widget) window).realize.connect(() => watch_clock(window));
+            ((Sit.Widget) window).map.connect(() => mark("window-mapped", window.get_type().name()));
         }
 
-        private void watch_clock(Gtk.Window window) {
+        private void watch_clock(Sit.Window window) {
             var clock = window.get_frame_clock();
             if (clock == null) return;
             clock.before_paint.connect_after(() => phase_mark = get_monotonic_time());

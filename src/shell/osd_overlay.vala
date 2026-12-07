@@ -1,6 +1,6 @@
-using Gtk;
+using Sit;
 using GLib;
-using GtkLayerShell;
+using Sit.LayerShell;
 
 namespace Singularity.Shell {
 
@@ -13,7 +13,7 @@ namespace Singularity.Shell {
      *
      * Obtain the shared instance via `get_default()`.
      */
-    public class OsdOverlay : Gtk.Window {
+    public class OsdOverlay : Sit.Window {
         private static OsdOverlay? _instance = null;
         private Image icon_widget;
         private ProgressBar bar;
@@ -42,7 +42,7 @@ namespace Singularity.Shell {
         public static OsdOverlay get_default() {
             if (_instance == null) {
                 _instance = new OsdOverlay();
-                var app = GLib.Application.get_default() as Gtk.Application;
+                var app = GLib.Application.get_default() as Sit.Application;
                 if (app != null) _instance.set_application(app);
             }
             return _instance;
@@ -62,7 +62,7 @@ namespace Singularity.Shell {
             var pill = new Box(Orientation.HORIZONTAL, 0);
             pill.add_css_class("osd-pill");
             _pill = pill;
-            Singularity.Style.BackgroundEffect.track(this, () => { return new Gtk.Widget[] { pill }; });
+            Singularity.Style.BackgroundEffect.track(this, () => { return new Sit.Widget[] { pill }; });
             pill.valign = Align.START;
             pill.halign = Align.CENTER;
 
@@ -182,13 +182,13 @@ namespace Singularity.Shell {
         }
 
         private void try_setup_layer_shell() {
-            GtkLayerShell.init_for_window(this);
-            GtkLayerShell.set_layer(this, GtkLayerShell.Layer.OVERLAY);
-            GtkLayerShell.set_anchor(this, GtkLayerShell.Edge.TOP, true);
-            GtkLayerShell.set_anchor(this, GtkLayerShell.Edge.LEFT, false);
-            GtkLayerShell.set_anchor(this, GtkLayerShell.Edge.RIGHT, false);
-            GtkLayerShell.set_margin(this, GtkLayerShell.Edge.TOP, 16);
-            GtkLayerShell.set_keyboard_mode(this, GtkLayerShell.KeyboardMode.NONE);
+            Sit.LayerShell.init_for_window(this);
+            Sit.LayerShell.set_layer(this, Sit.LayerShell.Layer.OVERLAY);
+            Sit.LayerShell.set_anchor(this, Sit.LayerShell.Edge.TOP, true);
+            Sit.LayerShell.set_anchor(this, Sit.LayerShell.Edge.LEFT, false);
+            Sit.LayerShell.set_anchor(this, Sit.LayerShell.Edge.RIGHT, false);
+            Sit.LayerShell.set_margin(this, Sit.LayerShell.Edge.TOP, 16);
+            Sit.LayerShell.set_keyboard_mode(this, Sit.LayerShell.KeyboardMode.NONE);
         }
 
         /**

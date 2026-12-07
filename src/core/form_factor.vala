@@ -267,14 +267,14 @@ namespace Singularity {
             return get_default().for_monitor(monitor);
         }
 
-        public static Gdk.Monitor? monitor_of(Gtk.Widget widget) {
+        public static Gdk.Monitor? monitor_of(Sit.Widget widget) {
             var native = widget.get_native();
             var surface = native != null ? native.get_surface() : null;
             if (surface == null) return null;
             return surface.get_display().get_monitor_at_surface(surface);
         }
 
-        public static FormFactorKind of_widget(Gtk.Widget widget) {
+        public static FormFactorKind of_widget(Sit.Widget widget) {
             return at(monitor_of(widget));
         }
 
@@ -335,7 +335,7 @@ namespace Singularity {
             return get_default().kind;
         }
 
-        public static void apply_css_class(Gtk.Widget widget, Gdk.Monitor? monitor = null) {
+        public static void apply_css_class(Sit.Widget widget, Gdk.Monitor? monitor = null) {
             var ff = get_default();
             Gdk.Monitor? fixed_monitor = monitor;
             Gdk.Surface? watched = null;
@@ -361,7 +361,7 @@ namespace Singularity {
             });
         }
 
-        private static void sync_css_class(Gtk.Widget widget, FormFactorKind kind) {
+        private static void sync_css_class(Sit.Widget widget, FormFactorKind kind) {
             foreach (var k in FormFactorKind.all()) widget.remove_css_class("form-" + k.to_id());
             widget.add_css_class("form-" + kind.to_id());
         }

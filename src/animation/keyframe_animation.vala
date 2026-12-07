@@ -10,7 +10,7 @@ namespace Singularity.Animation {
 
         public uint duration { get; set; default = Singularity.Motion.Duration.MEDIUM; }
 
-        public KeyframeAnimation(Gtk.Widget? widget, uint duration_ms, double start_value) {
+        public KeyframeAnimation(Sit.Widget? widget, uint duration_ms, double start_value) {
             base(widget);
             duration = duration_ms;
             value = start_value;

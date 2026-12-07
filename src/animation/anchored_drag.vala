@@ -10,13 +10,13 @@ namespace Singularity.Animation {
         public double travel_x { get; private set; default = 0.0; }
         public double travel_y { get; private set; default = 0.0; }
 
-        public unowned Gtk.GestureDrag gesture { get; construct; }
+        public unowned Sit.GestureDrag gesture { get; construct; }
 
-        private AnchoredDrag(Gtk.GestureDrag gesture) {
+        private AnchoredDrag(Sit.GestureDrag gesture) {
             Object(gesture: gesture);
         }
 
-        public static AnchoredDrag attach(Gtk.GestureDrag gesture) {
+        public static AnchoredDrag attach(Sit.GestureDrag gesture) {
             var anchored = new AnchoredDrag(gesture);
             gesture.set_data<AnchoredDrag>(DATA_KEY, anchored);
             return anchored;

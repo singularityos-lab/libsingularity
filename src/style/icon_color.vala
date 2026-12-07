@@ -22,8 +22,8 @@ namespace Singularity.Style {
         private static string? compute(GLib.Icon icon) {
             var display = Gdk.Display.get_default();
             if (display == null) return null;
-            var paintable = Gtk.IconTheme.get_for_display(display).lookup_by_gicon(icon, SIZE, 1, Gtk.TextDirection.NONE, 0);
-            var snapshot = new Gtk.Snapshot();
+            var paintable = Sit.IconTheme.get_for_display(display).lookup_by_gicon(icon, SIZE, 1, Sit.TextDirection.NONE, 0);
+            var snapshot = new Sit.Snapshot();
             paintable.snapshot(snapshot, SIZE, SIZE);
             var node = snapshot.to_node();
             if (node == null) return null;

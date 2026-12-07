@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Widgets {
@@ -58,7 +58,7 @@ namespace Singularity.Widgets {
         private Label  _body_label;
         private Button _close_btn;
         private Box    _prefix_box;
-        private Gtk.Text _rename_text;
+        private Sit.Text _rename_text;
 
         public Chip (string id, string? label = null) {
             Object (orientation: Orientation.HORIZONTAL, spacing: 0, chip_id: id);
@@ -89,7 +89,7 @@ namespace Singularity.Widgets {
             _body_btn.clicked.connect (_on_body_clicked);
             append (_body_btn);
 
-            _rename_text = new Gtk.Text ();
+            _rename_text = new Sit.Text ();
             _rename_text.add_css_class ("chip-body");
             _rename_text.valign  = Align.CENTER;
             _rename_text.visible = false;
@@ -296,7 +296,7 @@ namespace Singularity.Widgets {
      * Horizontal bar of Chip widgets shown at the bottom
      * of a LeafPane when one or more bugs are attached to it.
      */
-    public class ChipBar : Box, Gtk.Buildable {
+    public class ChipBar : Box, Sit.Buildable {
 
         /** Emitted with the chip's id when the chip body is clicked. */
         public signal void chip_activated (string id);
@@ -421,7 +421,7 @@ namespace Singularity.Widgets {
         // Buildable: a <child> Chip declared in markup is routed into the bar
         // (appended to the inner box and wired up) instead of GtkBox's default
         // of adding it as a direct child.
-        public void add_child (Gtk.Builder builder, GLib.Object child, string? type) {
+        public void add_child (Sit.Builder builder, GLib.Object child, string? type) {
             var chip = child as Chip;
             if (chip != null) {
                 _register_chip (chip);
@@ -478,7 +478,7 @@ namespace Singularity.Widgets {
             if (chip.get_data<bool> ("singularity-chip-drag-installed")) return;
             chip.set_data<bool> ("singularity-chip-drag-installed", true);
 
-            var src = new Gtk.DragSource ();
+            var src = new Sit.DragSource ();
             src.set_actions (Gdk.DragAction.MOVE);
             string cid = chip.chip_id;
             ChipDragPayload? payload = null;
@@ -490,7 +490,7 @@ namespace Singularity.Widgets {
             // "ghost"); the original is dimmed in place so it reads as the slot
             // being moved.
             src.drag_begin.connect ((drag) => {
-                var ghost = new Gtk.WidgetPaintable (chip);
+                var ghost = new Sit.WidgetPaintable (chip);
                 src.set_icon (ghost, chip.get_width () / 2, chip.get_height () / 2);
                 chip.add_css_class ("chip-dragging");
             });
@@ -514,11 +514,11 @@ namespace Singularity.Widgets {
                 return false;
             });
             chip.add_controller (src);
-            chip.set_data<Gtk.DragSource> ("singularity-chip-drag-src", src);
+            chip.set_data<Sit.DragSource> ("singularity-chip-drag-src", src);
 
             if (!reorderable) return;
 
-            var tgt = new Gtk.DropTarget (typeof (ChipDragPayload), Gdk.DragAction.MOVE);
+            var tgt = new Sit.DropTarget (typeof (ChipDragPayload), Gdk.DragAction.MOVE);
             // While hovering, mark which side of this chip the drop will land on
             // so the user sees where the dragged chip is going.
             tgt.motion.connect ((x, y) => {
@@ -551,7 +551,7 @@ namespace Singularity.Widgets {
                 return true;
             });
             chip.add_controller (tgt);
-            chip.set_data<Gtk.DropTarget> ("singularity-chip-drop-tgt", tgt);
+            chip.set_data<Sit.DropTarget> ("singularity-chip-drop-tgt", tgt);
         }
 
         // Highlight the gap where the dragged chip will be inserted, on the
@@ -572,12 +572,12 @@ namespace Singularity.Widgets {
 
         private void _uninstall_drag (Chip chip) {
             if (!chip.get_data<bool> ("singularity-chip-drag-installed")) return;
-            var src = chip.get_data<Gtk.DragSource> ("singularity-chip-drag-src");
-            var tgt = chip.get_data<Gtk.DropTarget>  ("singularity-chip-drop-tgt");
+            var src = chip.get_data<Sit.DragSource> ("singularity-chip-drag-src");
+            var tgt = chip.get_data<Sit.DropTarget>  ("singularity-chip-drop-tgt");
             if (src != null) chip.remove_controller (src);
             if (tgt != null) chip.remove_controller (tgt);
-            chip.set_data<Gtk.DragSource>    ("singularity-chip-drag-src", null);
-            chip.set_data<Gtk.DropTarget>    ("singularity-chip-drop-tgt", null);
+            chip.set_data<Sit.DragSource>    ("singularity-chip-drag-src", null);
+            chip.set_data<Sit.DropTarget>    ("singularity-chip-drop-tgt", null);
             chip.set_data<bool>              ("singularity-chip-drag-installed", false);
         }
 

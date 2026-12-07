@@ -10,7 +10,7 @@ namespace Singularity.Animation {
      * and the shadow change.
      *
      * {{{
-     *   var source = new Gtk.DragSource ();
+     *   var source = new Sit.DragSource ();
      *   tile.add_controller (source);
      *   Singularity.Animation.DragLift.attach (source, tile);
      * }}}
@@ -27,21 +27,21 @@ namespace Singularity.Animation {
         private double _press_x = -1.0;
         private double _press_y = -1.0;
 
-        public unowned Gtk.DragSource source { get; construct; }
+        public unowned Sit.DragSource source { get; construct; }
 
-        public unowned Gtk.Widget item { get; construct; }
+        public unowned Sit.Widget item { get; construct; }
 
         public bool use_icon { get; set; default = true; }
 
         public signal void lifted(MotionBin icon);
 
-        private DragLift(Gtk.DragSource source, Gtk.Widget item) {
+        private DragLift(Sit.DragSource source, Sit.Widget item) {
             Object(source: source, item: item);
         }
 
         construct {
-            var press = new Gtk.GestureClick();
-            press.propagation_phase = Gtk.PropagationPhase.CAPTURE;
+            var press = new Sit.GestureClick();
+            press.propagation_phase = Sit.PropagationPhase.CAPTURE;
             press.button = 0;
             press.pressed.connect((n, x, y) => {
                 _press_x = x;
@@ -57,7 +57,7 @@ namespace Singularity.Animation {
             });
         }
 
-        public static DragLift attach(Gtk.DragSource source, Gtk.Widget? item = null) {
+        public static DragLift attach(Sit.DragSource source, Sit.Widget? item = null) {
             var existing = source.get_data<DragLift>(DATA_KEY);
             if (existing != null) return existing;
             var lift = new DragLift(source, item ?? source.get_widget());
@@ -65,15 +65,15 @@ namespace Singularity.Animation {
             return lift;
         }
 
-        public static MotionBin build_icon(Gtk.Widget item) {
-            var paintable = new Gtk.WidgetPaintable(item);
+        public static MotionBin build_icon(Sit.Widget item) {
+            var paintable = new Sit.WidgetPaintable(item);
             var image = paintable.get_current_image();
-            var picture = new Gtk.Picture.for_paintable(image);
+            var picture = new Sit.Picture.for_paintable(image);
             picture.can_shrink = false;
             picture.set_size_request(item.get_width(), item.get_height());
-            var card = new Gtk.Box(Gtk.Orientation.VERTICAL, 0);
+            var card = new Sit.Box(Sit.Orientation.VERTICAL, 0);
             card.add_css_class("singularity-drag-lift");
-            card.overflow = Gtk.Overflow.HIDDEN;
+            card.overflow = Sit.Overflow.HIDDEN;
             card.append(picture);
             var bin = new MotionBin(card);
             bin.margin_top = SHADOW_ROOM;
@@ -97,7 +97,7 @@ namespace Singularity.Animation {
             if (!use_icon || item.get_width() <= 0) return;
             var bin = build_icon(item);
             _icon_bin = bin;
-            var icon = GdkExtra.drag_icon_for_drag(drag) as Gtk.DragIcon;
+            var icon = GdkExtra.drag_icon_for_drag(drag) as Sit.DragIcon;
             if (icon == null) return;
             icon.child = bin;
             double x = _press_x, y = _press_y;
@@ -136,7 +136,7 @@ namespace Singularity.Animation {
             Singularity.Motion.spring_to(transform, "scale-y", 1.0, Singularity.Motion.Spring.SNAPPY, double.NAN, item);
         }
 
-        public static ChildPlacement place_in_parent(Gtk.Widget child) {
+        public static ChildPlacement place_in_parent(Sit.Widget child) {
             var parent = child.get_parent();
             Graphene.Rect bounds = Graphene.Rect();
             bool known = parent != null && child.compute_bounds(parent, out bounds);

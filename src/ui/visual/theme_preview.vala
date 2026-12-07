@@ -1,8 +1,8 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
-    public class ThemePreview : Gtk.DrawingArea {
+    public class ThemePreview : Sit.DrawingArea {
 
         private bool _shell_dark = true;
         private bool _app_dark = false;

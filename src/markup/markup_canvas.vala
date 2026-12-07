@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Annotations;
 
 namespace Singularity.Widgets {
@@ -302,7 +302,7 @@ namespace Singularity.Widgets {
             }
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             if (_document == null) return;
             double ox, oy, scale;
             if (!image_geometry(out ox, out oy, out scale)) return;

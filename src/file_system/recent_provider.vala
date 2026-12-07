@@ -1,11 +1,11 @@
 using GLib;
-using Gtk;
+using Sit;
 
 namespace Singularity.FileSystem {
 
     /**
      * A FileProvider that surfaces the user's recently-opened files
-     * via Gtk.RecentManager.
+     * via Sit.RecentManager.
      *
      * Returns up to 50 recently-accessed files sorted by modification date (newest first).
      * Handles the `recent` URI scheme.

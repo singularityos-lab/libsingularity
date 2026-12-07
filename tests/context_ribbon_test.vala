@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 bool gtk_ready = false;
@@ -335,8 +335,8 @@ int main(string[] args) {
         display = start_private_display(runtime_dir);
     } catch (Error e) {
     }
-    gtk_ready = display != null && Gtk.init_check();
-    if (gtk_ready) Gtk.Settings.get_default().gtk_enable_animations = false;
+    gtk_ready = display != null && Sit.init_check();
+    if (gtk_ready) Sit.Settings.get_default().gtk_enable_animations = false;
     Test.add_func("/context-ribbon/style-keys", test_style_keys);
     Test.add_func("/context-ribbon/item-faces", test_item_faces);
     Test.add_func("/context-ribbon/tooltips", test_tooltips);

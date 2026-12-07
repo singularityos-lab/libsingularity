@@ -51,14 +51,14 @@ namespace Singularity {
             }
         }
 
-        private unowned Gtk.Application app;
+        private unowned Sit.Application app;
         private List<Intent> intents = new List<Intent>();
         private AppContextProvider? context_provider = null;
         private DBusConnection? connection = null;
         private AppAgentService? service = null;
         private uint registration = 0;
 
-        internal AppAgent(Gtk.Application app) {
+        internal AppAgent(Sit.Application app) {
             this.app = app;
             add_builtin_intents();
         }
@@ -144,7 +144,7 @@ namespace Singularity {
         private Gee.ArrayList<ContextRibbon> ribbons() {
             var list = new Gee.ArrayList<ContextRibbon>();
             foreach (unowned ContextRibbon r in ContextRibbon.live) {
-                var w = r.get_root() as Gtk.Window;
+                var w = r.get_root() as Sit.Window;
                 if (w != null && w.application == app) list.add(r);
             }
             var active = app.get_active_window();
@@ -198,7 +198,7 @@ namespace Singularity {
                     m.unparent();
                 }
             } else if (it is RibbonWidget) {
-                b.set_member_name("kind").add_string_value((((RibbonWidget) it).child is Gtk.Button) ? "button" : "field");
+                b.set_member_name("kind").add_string_value((((RibbonWidget) it).child is Sit.Button) ? "button" : "field");
             } else {
                 b.set_member_name("kind").add_string_value("button");
             }
@@ -224,8 +224,8 @@ namespace Singularity {
             foreach (var e in menu.entries) {
                 if (clean(e.label).down() != path[at].strip().down()) continue;
                 if (at + 1 < path.length) return e.sub != null && press_entry(e.sub, path, at + 1);
-                if (!e.row.sensitive || !(e.row is Gtk.Button)) return false;
-                ((Gtk.Button) e.row).clicked();
+                if (!e.row.sensitive || !(e.row is Sit.Button)) return false;
+                ((Sit.Button) e.row).clicked();
                 return true;
             }
             return false;
@@ -274,8 +274,8 @@ namespace Singularity {
                 b.set_member_name("entry").add_string_value(entry);
             } else if (it is RibbonButton) {
                 ((RibbonButton) it).button.clicked();
-            } else if (it is RibbonWidget && ((RibbonWidget) it).child is Gtk.Button) {
-                ((Gtk.Button) ((RibbonWidget) it).child).clicked();
+            } else if (it is RibbonWidget && ((RibbonWidget) it).child is Sit.Button) {
+                ((Sit.Button) ((RibbonWidget) it).child).clicked();
             } else {
                 throw new IOError.NOT_SUPPORTED("%s is a field, not a command", label);
             }
@@ -286,45 +286,45 @@ namespace Singularity {
             return n;
         }
 
-        private static void collect_text(Gtk.Widget w, Gee.ArrayList<Gtk.Widget> found) {
+        private static void collect_text(Sit.Widget w, Gee.ArrayList<Sit.Widget> found) {
             if (!w.get_mapped()) return;
-            if (w is Gtk.TextView || (w is Gtk.Editable && !(w is Gtk.Text))) {
+            if (w is Sit.TextView || (w is Sit.Editable && !(w is Sit.Text))) {
                 found.add(w);
                 return;
             }
             for (var c = w.get_first_child(); c != null; c = c.get_next_sibling()) collect_text(c, found);
         }
 
-        private static int text_size(Gtk.Widget w) {
-            if (w is Gtk.TextView) return ((Gtk.TextView) w).buffer.get_char_count() + 1000000;
-            return ((Gtk.Editable) w).text.char_count();
+        private static int text_size(Sit.Widget w) {
+            if (w is Sit.TextView) return ((Sit.TextView) w).buffer.get_char_count() + 1000000;
+            return ((Sit.Editable) w).text.char_count();
         }
 
-        private Gtk.Widget? document() {
+        private Sit.Widget? document() {
             var win = app.get_active_window();
             if (win == null && app.get_windows().length() > 0) win = app.get_windows().nth_data(0);
             if (win == null) return null;
             var focus = win.get_focus();
             for (var f = focus; f != null; f = f.get_parent()) {
-                if (f is Gtk.TextView) return f;
+                if (f is Sit.TextView) return f;
             }
-            var found = new Gee.ArrayList<Gtk.Widget>();
+            var found = new Gee.ArrayList<Sit.Widget>();
             collect_text(win, found);
-            Gtk.Widget? best = null;
+            Sit.Widget? best = null;
             foreach (var w in found) {
                 if (best == null || text_size(w) > text_size(best)) best = w;
             }
             return best;
         }
 
-        private static string widget_text(Gtk.Widget w) {
-            if (w is Gtk.TextView) {
-                var buf = ((Gtk.TextView) w).buffer;
-                Gtk.TextIter a, b;
+        private static string widget_text(Sit.Widget w) {
+            if (w is Sit.TextView) {
+                var buf = ((Sit.TextView) w).buffer;
+                Sit.TextIter a, b;
                 buf.get_bounds(out a, out b);
                 return buf.get_text(a, b, true);
             }
-            return ((Gtk.Editable) w).text;
+            return ((Sit.Editable) w).text;
         }
 
         private Json.Node read_document(Json.Object args) throws Error {
@@ -342,7 +342,7 @@ namespace Singularity {
             b.set_member_name("offset").add_int_value(offset);
             b.set_member_name("length").add_int_value(total);
             b.set_member_name("more").add_boolean_value(end < total);
-            b.set_member_name("editable").add_boolean_value((w is Gtk.TextView) ? ((Gtk.TextView) w).editable : ((Gtk.Editable) w).editable);
+            b.set_member_name("editable").add_boolean_value((w is Sit.TextView) ? ((Sit.TextView) w).editable : ((Sit.Editable) w).editable);
             b.end_object();
             return b.get_root();
         }
@@ -372,8 +372,8 @@ namespace Singularity {
                     expected = before.substring(0, at) + replace + before.substring(at + find.length);
                 }
             }
-            if (w is Gtk.TextView) {
-                var tv = (Gtk.TextView) w;
+            if (w is Sit.TextView) {
+                var tv = (Sit.TextView) w;
                 if (!tv.editable) throw new IOError.PERMISSION_DENIED("this text cannot be edited");
                 var buf = tv.buffer;
                 buf.begin_user_action();
@@ -386,7 +386,7 @@ namespace Singularity {
                         string now = widget_text(w);
                         int at = now.index_of(find, from);
                         if (at < 0) break;
-                        Gtk.TextIter s, e;
+                        Sit.TextIter s, e;
                         buf.get_iter_at_offset(out s, now.substring(0, at).char_count());
                         buf.get_iter_at_offset(out e, now.substring(0, at + find.length).char_count());
                         buf.delete(ref s, ref e);
@@ -397,7 +397,7 @@ namespace Singularity {
                 }
                 buf.end_user_action();
             } else {
-                var ed = (Gtk.Editable) w;
+                var ed = (Sit.Editable) w;
                 if (!ed.editable) throw new IOError.PERMISSION_DENIED("this text cannot be edited");
                 ed.text = expected;
             }

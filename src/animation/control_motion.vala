@@ -1,7 +1,7 @@
 namespace Singularity.Animation {
 
     /**
-     * Liquid motion for the knob of a `Gtk.Switch`.
+     * Liquid motion for the knob of a `Sit.Switch`.
      *
      * Pressing the switch turns the knob into a round glass lens that grows
      * past the track and magnifies it. The lens follows a drag, stretches
@@ -18,7 +18,7 @@ namespace Singularity.Animation {
         private const string DATA_KEY = "singularity-switch-motion";
         private const string LENS_CLASS = "glass-lens";
 
-        private Gtk.Widget? _slider = null;
+        private Sit.Widget? _slider = null;
         private ChildTransform? _transform = null;
         private SpringAnimation? _motion = null;
         private SpringAnimation? _lens_spring = null;
@@ -33,7 +33,7 @@ namespace Singularity.Animation {
         private bool _traveling = false;
         private ulong _tuning_handler = 0;
 
-        public unowned Gtk.Switch target { get; construct; }
+        public unowned Sit.Switch target { get; construct; }
 
         public double position {
             get { return _position; }
@@ -43,7 +43,7 @@ namespace Singularity.Animation {
             get { return _lens; }
         }
 
-        private SwitchMotion(Gtk.Switch target) {
+        private SwitchMotion(Sit.Switch target) {
             Object(target: target);
         }
 
@@ -51,8 +51,8 @@ namespace Singularity.Animation {
             _position = target.active ? 1.0 : 0.0;
             _glass = Singularity.Style.Glass.lens();
             target.notify["active"].connect(on_active);
-            var events = new Gtk.EventControllerLegacy();
-            events.propagation_phase = Gtk.PropagationPhase.CAPTURE;
+            var events = new Sit.EventControllerLegacy();
+            events.propagation_phase = Sit.PropagationPhase.CAPTURE;
             events.event.connect(on_event);
             target.add_controller(events);
             unowned SwitchMotion self = this;
@@ -66,7 +66,7 @@ namespace Singularity.Animation {
             });
         }
 
-        public static SwitchMotion attach(Gtk.Switch target) {
+        public static SwitchMotion attach(Sit.Switch target) {
             var existing = target.get_data<SwitchMotion>(DATA_KEY);
             if (existing != null) return existing;
             var motion = new SwitchMotion(target);
@@ -74,11 +74,11 @@ namespace Singularity.Animation {
             return motion;
         }
 
-        public static SwitchMotion? lookup(Gtk.Switch target) {
+        public static SwitchMotion? lookup(Sit.Switch target) {
             return target.get_data<SwitchMotion>(DATA_KEY);
         }
 
-        private Gtk.Widget? slider() {
+        private Sit.Widget? slider() {
             if (_slider != null && _slider.get_parent() == target) return _slider;
             for (var child = target.get_first_child(); child != null; child = child.get_next_sibling()) {
                 if (child.get_css_name() == "slider" || child.get_type().name() == "GtkGizmo") {
@@ -99,7 +99,7 @@ namespace Singularity.Animation {
 
         private void place(out int width, out int height, out double x, out double y) {
             int minimum, natural, minimum_baseline, natural_baseline;
-            _slider.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, out natural,
+            _slider.measure(Sit.Orientation.HORIZONTAL, -1, out minimum, out natural,
                 out minimum_baseline, out natural_baseline);
             width = minimum;
             height = target.get_height();
@@ -113,7 +113,7 @@ namespace Singularity.Animation {
             var knob = slider();
             if (knob == null) return 1.0;
             int minimum, natural, minimum_baseline, natural_baseline;
-            knob.measure(Gtk.Orientation.HORIZONTAL, -1, out minimum, out natural,
+            knob.measure(Sit.Orientation.HORIZONTAL, -1, out minimum, out natural,
                 out minimum_baseline, out natural_baseline);
             return double.max(1.0, target.get_width() - minimum);
         }
@@ -269,24 +269,24 @@ namespace Singularity.Animation {
         public static void install() {
             if (installed) return;
             installed = true;
-            typeof(Gtk.Switch).class_ref();
-            typeof(Gtk.Stack).class_ref();
-            typeof(Gtk.Popover).class_ref();
-            uint map_signal = Signal.lookup("map", typeof(Gtk.Widget));
+            typeof(Sit.Switch).class_ref();
+            typeof(Sit.Stack).class_ref();
+            typeof(Sit.Popover).class_ref();
+            uint map_signal = Signal.lookup("map", typeof(Sit.Widget));
             Signal.add_emission_hook(map_signal, 0, (hint, values) => {
-                var widget = values[0].get_object() as Gtk.Widget;
-                if (widget is Gtk.Switch) {
-                    SwitchMotion.attach((Gtk.Switch) widget);
-                } else if (widget is Gtk.Stack) {
-                    attach_stack((Gtk.Stack) widget);
-                } else if (widget is Gtk.Popover) {
-                    PopoverMotion.enter((Gtk.Popover) widget);
+                var widget = values[0].get_object() as Sit.Widget;
+                if (widget is Sit.Switch) {
+                    SwitchMotion.attach((Sit.Switch) widget);
+                } else if (widget is Sit.Stack) {
+                    attach_stack((Sit.Stack) widget);
+                } else if (widget is Sit.Popover) {
+                    PopoverMotion.enter((Sit.Popover) widget);
                 }
                 return true;
             });
         }
 
-        private static void attach_stack(Gtk.Stack stack) {
+        private static void attach_stack(Sit.Stack stack) {
             if (PageTransition.lookup(stack) != null || PageTransition.is_excluded(stack)) return;
             if (!PageTransition.is_page_like(stack.transition_type)) return;
             var root = stack.get_root() as Singularity.Widgets.Window;
@@ -303,20 +303,20 @@ namespace Singularity.Animation {
 
         private const string SKIP_KEY = "singularity-popover-motion-skip";
 
-        public static void exclude(Gtk.Popover popover) {
+        public static void exclude(Sit.Popover popover) {
             popover.set_data<bool>(SKIP_KEY, true);
         }
 
-        public static void origin_for(Gtk.PositionType position, out double x, out double y) {
+        public static void origin_for(Sit.PositionType position, out double x, out double y) {
             switch (position) {
-                case Gtk.PositionType.TOP: x = 0.5; y = 1.0; return;
-                case Gtk.PositionType.LEFT: x = 1.0; y = 0.5; return;
-                case Gtk.PositionType.RIGHT: x = 0.0; y = 0.5; return;
+                case Sit.PositionType.TOP: x = 0.5; y = 1.0; return;
+                case Sit.PositionType.LEFT: x = 1.0; y = 0.5; return;
+                case Sit.PositionType.RIGHT: x = 0.0; y = 0.5; return;
                 default: x = 0.5; y = 0.0; return;
             }
         }
 
-        public static void enter(Gtk.Popover popover) {
+        public static void enter(Sit.Popover popover) {
             if (popover.get_data<bool>(SKIP_KEY)) return;
             var content = popover.child;
             if (content == null) return;

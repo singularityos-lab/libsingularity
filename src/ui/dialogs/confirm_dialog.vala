@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -61,7 +61,7 @@ namespace Singularity.Widgets {
          * @param primary_label  Label for the primary action button (rightmost)
          * @param primary_style  Style for the primary button
          */
-        public ConfirmDialog(Gtk.Application app,
+        public ConfirmDialog(Sit.Application app,
                              string title,
                              string? icon_name,
                              string? description,
@@ -148,7 +148,7 @@ namespace Singularity.Widgets {
          * @param description  Body text shown below the title
          * @param button_label Label of the button, "OK" when null
          */
-        public ConfirmDialog.message(Gtk.Application app,
+        public ConfirmDialog.message(Sit.Application app,
                                      string title,
                                      string? icon_name,
                                      string? description,

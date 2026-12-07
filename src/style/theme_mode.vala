@@ -57,7 +57,7 @@ namespace Singularity.Style {
                 if_settings = Core.safe_settings("org.gnome.desktop.interface");
                 if (if_settings != null)
                     if_settings.changed["color-scheme"].connect(on_settings_changed);
-                var gs = Gtk.Settings.get_default();
+                var gs = Sit.Settings.get_default();
                 if (gs != null)
                     gs.notify["gtk-application-prefer-dark-theme"].connect(on_settings_changed);
             }
@@ -125,7 +125,7 @@ namespace Singularity.Style {
         private bool system_prefers_dark() {
             if (if_settings != null && if_settings.get_string("color-scheme") == "prefer-dark")
                 return true;
-            var gs = Gtk.Settings.get_default();
+            var gs = Sit.Settings.get_default();
             return gs != null && gs.gtk_application_prefer_dark_theme;
         }
 

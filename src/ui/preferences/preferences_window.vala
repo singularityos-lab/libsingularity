@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -14,8 +14,8 @@ namespace Singularity.Widgets {
          * @param preferences_page Widget to display (usually a `PreferencesPage`).
          * @param use_modal        Modal by default; pass false for floating.
          */
-        public PreferencesWindow(Gtk.Application app,
-                                 Gtk.Widget preferences_page,
+        public PreferencesWindow(Sit.Application app,
+                                 Sit.Widget preferences_page,
                                  bool use_modal = true) {
             base(app, use_modal);
             add_css_class("preferences-window");

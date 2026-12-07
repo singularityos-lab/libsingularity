@@ -255,19 +255,19 @@ namespace Singularity.Collab {
                 new Variant("(ssv)", NEARBY_INTERFACE, "RelaySetting", new Variant.string(value.strip())), null, DBusCallFlags.NONE, 5000, null);
         }
 
-        public static void show_link(Gtk.Widget anchor, string link) {
-            var root = anchor.get_root() as Gtk.Window;
-            var app = root != null && root.application != null ? root.application : (Gtk.Application) GLib.Application.get_default();
+        public static void show_link(Sit.Widget anchor, string link) {
+            var root = anchor.get_root() as Sit.Window;
+            var app = root != null && root.application != null ? root.application : (Sit.Application) GLib.Application.get_default();
             var dialog = new Widgets.ConfirmDialog(app, _("Invite with a Link"), "system-users",
                 _("Send this link to the people you want to invite. When someone opens it on Sinty, you are asked before they join. The link works once and expires after a week if nobody uses it."),
                 _("Copy Link"), Widgets.ConfirmDialog.ActionStyle.SUGGESTED);
             if (root != null) dialog.transient_for = root;
-            var label = new Gtk.Label(link);
+            var label = new Sit.Label(link);
             label.selectable = true;
             label.wrap = true;
             label.wrap_mode = Pango.WrapMode.CHAR;
             label.max_width_chars = 42;
-            label.justify = Gtk.Justification.CENTER;
+            label.justify = Sit.Justification.CENTER;
             label.add_css_class("monospace");
             dialog.custom_area.append(label);
             dialog.response.connect((r) => {
@@ -401,7 +401,7 @@ namespace Singularity.Collab {
             if (shared[s.session] == s) shared.unset(s.session);
         }
 
-        public static void pick(Gtk.Widget anchor, bool sessions_only, owned PersonPicked picked, owned LinkWanted? link = null) {
+        public static void pick(Sit.Widget anchor, bool sessions_only, owned PersonPicked picked, owned LinkWanted? link = null) {
             var client = get_default();
             var cb = (owned) picked;
             var wanted = (owned) link;
@@ -428,7 +428,7 @@ namespace Singularity.Collab {
             return setting != "" || fallback != "";
         }
 
-        private static void show_people(Gtk.Widget anchor, bool sessions_only, owned PersonPicked cb, owned LinkWanted? link, bool online) {
+        private static void show_people(Sit.Widget anchor, bool sessions_only, owned PersonPicked cb, owned LinkWanted? link, bool online) {
             var client = get_default();
             {
                 var menu = new Widgets.ContextMenu(anchor);

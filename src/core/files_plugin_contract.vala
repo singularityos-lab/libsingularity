@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Peas;
 
 namespace Singularity {

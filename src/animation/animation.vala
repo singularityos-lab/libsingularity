@@ -79,7 +79,7 @@ namespace Singularity.Animation {
          * When `null`, the animation only advances with the manual clock of
          * `Singularity.Motion`.
          */
-        public Gtk.Widget? widget { get; construct; }
+        public Sit.Widget? widget { get; construct; }
 
         /** Delay in milliseconds between `play()` and the first moving frame. */
         public uint delay { get; set; default = 0; }
@@ -142,7 +142,7 @@ namespace Singularity.Animation {
          *
          * @param widget The widget whose frame clock will drive this animation.
          */
-        protected Animation(Gtk.Widget? widget) {
+        protected Animation(Sit.Widget? widget) {
             Object(widget: widget);
         }
 
@@ -264,7 +264,7 @@ namespace Singularity.Animation {
             }
         }
 
-        private bool on_tick(Gtk.Widget widget, Gdk.FrameClock frame_clock) {
+        private bool on_tick(Sit.Widget widget, Gdk.FrameClock frame_clock) {
             if (state != AnimationState.PLAYING) {
                 tick_id = 0;
                 return false;

@@ -4,14 +4,14 @@ namespace Singularity.Style {
     private extern bool native_glass_supported();
 
     [CCode (cname = "singularity_widget_glass_accelerated", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool native_glass_accelerated(Gtk.Widget widget);
+    private extern bool native_glass_accelerated(Sit.Widget widget);
 
     [CCode (cname = "singularity_widget_set_glass", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool set_native_widget_glass(Gtk.Widget widget, bool enabled, float blur,
+    private extern bool set_native_widget_glass(Sit.Widget widget, bool enabled, float blur,
         float refraction, float bezel, float zoom, float saturation, float opacity);
 
     [CCode (cname = "singularity_snapshot_append_glass", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool append_native_glass(Gtk.Snapshot snapshot, Gsk.RoundedRect shape, float blur,
+    private extern bool append_native_glass(Sit.Snapshot snapshot, Gsk.RoundedRect shape, float blur,
         float refraction, float bezel, float zoom, float saturation, float opacity);
 
     /**
@@ -107,7 +107,7 @@ namespace Singularity.Style {
             }
         }
 
-        public static bool accelerated(Gtk.Widget widget) {
+        public static bool accelerated(Sit.Widget widget) {
             return supported && native_glass_accelerated(widget);
         }
 
@@ -144,18 +144,18 @@ namespace Singularity.Style {
             };
         }
 
-        public bool apply(Gtk.Widget widget) {
+        public bool apply(Sit.Widget widget) {
             if (!supported) return false;
             return set_native_widget_glass(widget, opacity > 0.0, (float) blur, (float) refraction,
                 (float) bezel, (float) zoom, (float) saturation, (float) opacity);
         }
 
-        public static void remove(Gtk.Widget widget) {
+        public static void remove(Sit.Widget widget) {
             if (!supported) return;
             set_native_widget_glass(widget, false, 0, 0, 0, 1, 1, 0);
         }
 
-        public bool append(Gtk.Snapshot snapshot, Gsk.RoundedRect shape) {
+        public bool append(Sit.Snapshot snapshot, Gsk.RoundedRect shape) {
             if (!supported || opacity <= 0.0) return false;
             return append_native_glass(snapshot, shape, (float) blur, (float) refraction,
                 (float) bezel, (float) zoom, (float) saturation, (float) opacity);

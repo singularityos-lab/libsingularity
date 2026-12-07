@@ -42,7 +42,7 @@ namespace Singularity.Print {
     /**
      * Everything the user chose in the print dialog. Serialises to a
      * dictionary for presets and "last used" settings, and maps to IPP
-     * job attributes and to Gtk.PrintSettings.
+     * job attributes and to Sit.PrintSettings.
      */
     public class JobOptions : Object {
         public string printer { get; set; default = ""; }
@@ -248,38 +248,38 @@ namespace Singularity.Print {
         }
 
         /**
-         * Maps to Gtk.PrintSettings, the form the print portal returns to
+         * Maps to Sit.PrintSettings, the form the print portal returns to
          * applications that render the document themselves.
          */
-        public Gtk.PrintSettings to_gtk_settings() {
-            var s = new Gtk.PrintSettings();
+        public Sit.PrintSettings to_gtk_settings() {
+            var s = new Sit.PrintSettings();
             s.set_printer(printer);
             s.set_n_copies(copies);
             s.set_collate(collate);
             s.set_reverse(reverse);
             s.set_use_color(!grayscale);
-            s.set_orientation(landscape ? Gtk.PageOrientation.LANDSCAPE : Gtk.PageOrientation.PORTRAIT);
-            s.set_duplex(duplex == Duplex.LONG_EDGE ? Gtk.PrintDuplex.HORIZONTAL
-                         : duplex == Duplex.SHORT_EDGE ? Gtk.PrintDuplex.VERTICAL : Gtk.PrintDuplex.SIMPLEX);
+            s.set_orientation(landscape ? Sit.PageOrientation.LANDSCAPE : Sit.PageOrientation.PORTRAIT);
+            s.set_duplex(duplex == Duplex.LONG_EDGE ? Sit.PrintDuplex.HORIZONTAL
+                         : duplex == Duplex.SHORT_EDGE ? Sit.PrintDuplex.VERTICAL : Sit.PrintDuplex.SIMPLEX);
             s.set_number_up(pages_per_sheet);
-            s.set_number_up_layout((Gtk.NumberUpLayout) nup_order_to_gtk());
-            s.set_page_set(page_set == PageSet.ODD ? Gtk.PageSet.ODD
-                           : page_set == PageSet.EVEN ? Gtk.PageSet.EVEN : Gtk.PageSet.ALL);
+            s.set_number_up_layout((Sit.NumberUpLayout) nup_order_to_gtk());
+            s.set_page_set(page_set == PageSet.ODD ? Sit.PageSet.ODD
+                           : page_set == PageSet.EVEN ? Sit.PageSet.EVEN : Sit.PageSet.ALL);
             s.set_scale(scale_mode == ScaleMode.CUSTOM ? scale : 100);
-            s.set_quality(quality >= 5 ? Gtk.PrintQuality.HIGH : quality <= 3 ? Gtk.PrintQuality.DRAFT
-                          : Gtk.PrintQuality.NORMAL);
+            s.set_quality(quality >= 5 ? Sit.PrintQuality.HIGH : quality <= 3 ? Sit.PrintQuality.DRAFT
+                          : Sit.PrintQuality.NORMAL);
             if (media_source != "") s.set_default_source(media_source);
             if (media_type != "") s.set_media_type(media_type);
             if (media != "") s.set_paper_size(Media.paper_size(media));
             switch (range_mode) {
-                case RangeMode.CURRENT: s.set_print_pages(Gtk.PrintPages.CURRENT); break;
-                case RangeMode.SELECTION: s.set_print_pages(Gtk.PrintPages.SELECTION); break;
+                case RangeMode.CURRENT: s.set_print_pages(Sit.PrintPages.CURRENT); break;
+                case RangeMode.SELECTION: s.set_print_pages(Sit.PrintPages.SELECTION); break;
                 case RangeMode.CUSTOM:
-                    s.set_print_pages(Gtk.PrintPages.RANGES);
-                    Gtk.PageRange[] list = {};
+                    s.set_print_pages(Sit.PrintPages.RANGES);
+                    Sit.PageRange[] list = {};
                     foreach (var part in ranges.replace(" ", "").split(",")) {
                         if (part == "") continue;
-                        var r = Gtk.PageRange();
+                        var r = Sit.PageRange();
                         string[] ab = part.split("-");
                         r.start = int.parse(ab[0]) - 1;
                         r.end = ab.length > 1 && ab[1] != "" ? int.parse(ab[1]) - 1 : (ab.length > 1 ? int.MAX / 2 : r.start);
@@ -287,41 +287,41 @@ namespace Singularity.Print {
                     }
                     s.set_page_ranges(list);
                     break;
-                default: s.set_print_pages(Gtk.PrintPages.ALL); break;
+                default: s.set_print_pages(Sit.PrintPages.ALL); break;
             }
             if (output_path != "") {
-                s.set(Gtk.PRINT_SETTINGS_OUTPUT_URI, File.new_for_path(output_path).get_uri());
-                s.set(Gtk.PRINT_SETTINGS_OUTPUT_FILE_FORMAT, "pdf");
+                s.set(Sit.PRINT_SETTINGS_OUTPUT_URI, File.new_for_path(output_path).get_uri());
+                s.set(Sit.PRINT_SETTINGS_OUTPUT_FILE_FORMAT, "pdf");
             }
             extras.foreach((k, v) => s.set("cups-" + k, v));
             return s;
         }
 
-        public void from_gtk_settings(Gtk.PrintSettings s) {
+        public void from_gtk_settings(Sit.PrintSettings s) {
             if (s.get_printer() != null) printer = s.get_printer();
-            if (s.has_key(Gtk.PRINT_SETTINGS_N_COPIES)) copies = int.max(1, s.get_n_copies());
-            if (s.has_key(Gtk.PRINT_SETTINGS_COLLATE)) collate = s.get_collate();
-            if (s.has_key(Gtk.PRINT_SETTINGS_REVERSE)) reverse = s.get_reverse();
-            if (s.has_key(Gtk.PRINT_SETTINGS_USE_COLOR)) grayscale = !s.get_use_color();
-            if (s.has_key(Gtk.PRINT_SETTINGS_ORIENTATION))
-                landscape = s.get_orientation() == Gtk.PageOrientation.LANDSCAPE
-                    || s.get_orientation() == Gtk.PageOrientation.REVERSE_LANDSCAPE;
-            if (s.has_key(Gtk.PRINT_SETTINGS_DUPLEX)) {
+            if (s.has_key(Sit.PRINT_SETTINGS_N_COPIES)) copies = int.max(1, s.get_n_copies());
+            if (s.has_key(Sit.PRINT_SETTINGS_COLLATE)) collate = s.get_collate();
+            if (s.has_key(Sit.PRINT_SETTINGS_REVERSE)) reverse = s.get_reverse();
+            if (s.has_key(Sit.PRINT_SETTINGS_USE_COLOR)) grayscale = !s.get_use_color();
+            if (s.has_key(Sit.PRINT_SETTINGS_ORIENTATION))
+                landscape = s.get_orientation() == Sit.PageOrientation.LANDSCAPE
+                    || s.get_orientation() == Sit.PageOrientation.REVERSE_LANDSCAPE;
+            if (s.has_key(Sit.PRINT_SETTINGS_DUPLEX)) {
                 var d = s.get_duplex();
-                duplex = d == Gtk.PrintDuplex.HORIZONTAL ? Duplex.LONG_EDGE
-                    : d == Gtk.PrintDuplex.VERTICAL ? Duplex.SHORT_EDGE : Duplex.ONE_SIDED;
+                duplex = d == Sit.PrintDuplex.HORIZONTAL ? Duplex.LONG_EDGE
+                    : d == Sit.PrintDuplex.VERTICAL ? Duplex.SHORT_EDGE : Duplex.ONE_SIDED;
             }
-            if (s.has_key(Gtk.PRINT_SETTINGS_NUMBER_UP)) pages_per_sheet = int.max(1, s.get_number_up());
+            if (s.has_key(Sit.PRINT_SETTINGS_NUMBER_UP)) pages_per_sheet = int.max(1, s.get_number_up());
             var paper = s.get_paper_size();
             if (paper != null) media = Media.keyword_for_paper(paper);
         }
 
         private int nup_order_to_gtk() {
             switch (nup_order) {
-                case NupOrder.RIGHT_LEFT_TOP_BOTTOM: return (int) Gtk.NumberUpLayout.RLTB;
-                case NupOrder.TOP_BOTTOM_LEFT_RIGHT: return (int) Gtk.NumberUpLayout.TBLR;
-                case NupOrder.TOP_BOTTOM_RIGHT_LEFT: return (int) Gtk.NumberUpLayout.TBRL;
-                default: return (int) Gtk.NumberUpLayout.LRTB;
+                case NupOrder.RIGHT_LEFT_TOP_BOTTOM: return (int) Sit.NumberUpLayout.RLTB;
+                case NupOrder.TOP_BOTTOM_LEFT_RIGHT: return (int) Sit.NumberUpLayout.TBLR;
+                case NupOrder.TOP_BOTTOM_RIGHT_LEFT: return (int) Sit.NumberUpLayout.TBRL;
+                default: return (int) Sit.NumberUpLayout.LRTB;
             }
         }
     }

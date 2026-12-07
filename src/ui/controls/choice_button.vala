@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -13,7 +13,7 @@ namespace Singularity.Widgets {
         private uint _selected = INVALID_LIST_POSITION;
         private ulong items_handler = 0;
 
-        public Gtk.Expression? expression { get; set; }
+        public Sit.Expression? expression { get; set; }
         public bool enable_search { get; set; default = false; }
         public string[] icon_names { get; set; default = {}; }
         public string[] descriptions { get; set; default = {}; }
@@ -53,7 +53,7 @@ namespace Singularity.Widgets {
             }
         }
 
-        public ChoiceButton(ListModel? model = null, owned Gtk.Expression? expression = null) {
+        public ChoiceButton(ListModel? model = null, owned Sit.Expression? expression = null) {
             Object();
             this.expression = expression;
             add_css_class("choice-button");
@@ -170,7 +170,7 @@ namespace Singularity.Widgets {
                 rows.add(row);
             }
             if (enable_search) {
-                var search = new Gtk.SearchEntry();
+                var search = new Sit.SearchEntry();
                 search.margin_bottom = 4;
                 search.search_changed.connect(() => {
                     string needle = search.text.casefold();

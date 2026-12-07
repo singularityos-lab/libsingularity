@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -86,8 +86,8 @@ namespace Singularity.Widgets {
             return row;
         }
 
-        private Gtk.Application? application() {
-            return GLib.Application.get_default() as Gtk.Application;
+        private Sit.Application? application() {
+            return GLib.Application.get_default() as Sit.Application;
         }
 
         private void confirm_remove(string id, string title, Button button) {
@@ -98,7 +98,7 @@ namespace Singularity.Widgets {
             }
             var dialog = new ConfirmDialog(app, _("Remove “%s”?").printf(title), "user-trash",
                 item.remove_description, _("Remove"), ConfirmDialog.ActionStyle.DESTRUCTIVE);
-            dialog.transient_for = get_root() as Gtk.Window;
+            dialog.transient_for = get_root() as Sit.Window;
             dialog.modal = true;
             dialog.response.connect((r) => {
                 if (r == ConfirmDialog.Response.PRIMARY) remove_entry.begin(id, button);
@@ -118,7 +118,7 @@ namespace Singularity.Widgets {
                 var app = application();
                 if (app != null) {
                     var notice = new ConfirmDialog.message(app, _("Could Not Remove"), "dialog-warning", e.message);
-                    notice.transient_for = get_root() as Gtk.Window;
+                    notice.transient_for = get_root() as Sit.Window;
                     notice.present();
                 }
             }
@@ -132,7 +132,7 @@ namespace Singularity.Widgets {
             var dialog = new ConfirmDialog(app, title, null, item.add_description, _("Add"),
                 ConfirmDialog.ActionStyle.SUGGESTED);
             dialog.closes_on_primary = false;
-            dialog.transient_for = get_root() as Gtk.Window;
+            dialog.transient_for = get_root() as Sit.Window;
             dialog.modal = true;
             var group = new PreferencesGroup();
             var entries = new Gee.ArrayList<EntryRow>();

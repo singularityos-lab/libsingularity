@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -70,7 +70,7 @@ namespace Singularity.Widgets {
             minimize_btn.visible = false;
             minimize_btn.tooltip_text = _("Minimize Window");
             minimize_btn.clicked.connect(() => {
-                var w = get_root() as Gtk.Window;
+                var w = get_root() as Sit.Window;
                 if (w != null) w.minimize();
             });
             end_box.append(minimize_btn);
@@ -82,7 +82,7 @@ namespace Singularity.Widgets {
             maximize_btn.visible = false;
             maximize_btn.tooltip_text = _("Maximize Window");
             maximize_btn.clicked.connect(() => {
-                var w = get_root() as Gtk.Window;
+                var w = get_root() as Sit.Window;
                 if (w == null) return;
                 if (w.maximized) w.unmaximize();
                 else w.maximize();
@@ -92,7 +92,7 @@ namespace Singularity.Widgets {
 
             close_btn = new Singularity.Widgets.CloseButton();
             close_btn.clicked.connect(() => {
-                var window = (Gtk.Window)get_root();
+                var window = (Sit.Window)get_root();
                 window.close();
             });
             end_box.append(close_btn);
@@ -183,7 +183,7 @@ namespace Singularity.Widgets {
                 string bl = wm.get_string("button-layout");
                 if (bl != null && bl != "") return bl;
             }
-            return Gtk.Settings.get_default().gtk_decoration_layout ?? ":close";
+            return Sit.Settings.get_default().gtk_decoration_layout ?? ":close";
         }
 
         /** Enables or disables server-side-decoration mode on this toolbar. */

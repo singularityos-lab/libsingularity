@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -13,7 +13,7 @@ namespace Singularity.Widgets {
         public delegate void CloseMenuAction ();
 
         private bool        _ssd_bypass = false;
-        private Gtk.Window? _ssd_target_window = null;
+        private Sit.Window? _ssd_target_window = null;
 
         private Overlay? _overlay;
         private Box      _row;
@@ -24,14 +24,14 @@ namespace Singularity.Widgets {
         private Button?  _sidebar_toggle = null;
         private bool     _compact_controls = false;
         private bool     _no_window_controls = false;
-        private Gtk.Window? _bubble_window = null;
+        private Sit.Window? _bubble_window = null;
         private bool _bubble_with_drag = true;
         private bool _bubble_with_close = true;
         private GLib.Settings? _wm_layout_settings = null;
 
         private Button?     _close_btn          = null;
         private Button?     _max_btn            = null;
-        private Gtk.Window? _close_target_window = null;
+        private Sit.Window? _close_target_window = null;
 
         private class CloseMenuEntry {
             public bool   is_separator;
@@ -281,7 +281,7 @@ namespace Singularity.Widgets {
             }
         }
 
-        public static HoverControls with_window_bubbles (Gtk.Window window,
+        public static HoverControls with_window_bubbles (Sit.Window window,
                                                          bool with_drag  = true,
                                                          bool with_close = true) {
             if (window is Singularity.Widgets.Window
@@ -395,10 +395,10 @@ namespace Singularity.Widgets {
                 string bl = wm.get_string ("button-layout");
                 if (bl != null && bl != "") return bl;
             }
-            return Gtk.Settings.get_default ().gtk_decoration_layout ?? ":close";
+            return Sit.Settings.get_default ().gtk_decoration_layout ?? ":close";
         }
 
-        private void _install_drag_bubble (Gtk.Window window, Box target) {
+        private void _install_drag_bubble (Sit.Window window, Box target) {
             var drag_btn = new Button ();
             drag_btn.add_css_class ("flat");
             drag_btn.add_css_class ("singularity-hover-btn");
@@ -410,7 +410,7 @@ namespace Singularity.Widgets {
             var grip = new Image.from_icon_name ("list-drag-handle-symbolic");
             grip.pixel_size = -1;
             drag_btn.set_child (grip);
-            var drag = new Gtk.GestureDrag ();
+            var drag = new Sit.GestureDrag ();
             drag.drag_begin.connect ((x, y) => {
                 var surface = window.get_surface ();
                 if (surface is Gdk.Toplevel) {
@@ -422,7 +422,7 @@ namespace Singularity.Widgets {
             target.append (drag_btn);
         }
 
-        private void _install_minimize_bubble (Gtk.Window window, Box target) {
+        private void _install_minimize_bubble (Sit.Window window, Box target) {
             var btn = new Button.from_icon_name ("window-minimize-symbolic");
             btn.add_css_class ("flat");
             btn.add_css_class ("singularity-hover-btn");
@@ -434,7 +434,7 @@ namespace Singularity.Widgets {
             target.append (btn);
         }
 
-        private void _install_maximize_bubble (Gtk.Window window, Box target) {
+        private void _install_maximize_bubble (Sit.Window window, Box target) {
             var btn = new Button.from_icon_name ("window-maximize-symbolic");
             btn.add_css_class ("flat");
             btn.add_css_class ("singularity-hover-btn");
@@ -451,7 +451,7 @@ namespace Singularity.Widgets {
             target.append (btn);
         }
 
-        private void _install_close_bubble (Gtk.Window window, Box target) {
+        private void _install_close_bubble (Sit.Window window, Box target) {
             _close_target_window = window;
             _close_btn = new Button.from_icon_name ("window-close-symbolic");
             _close_btn.add_css_class ("singularity-hover-btn");

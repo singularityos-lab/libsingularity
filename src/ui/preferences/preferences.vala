@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Gee;
 
 namespace Singularity.Widgets {
@@ -41,9 +41,9 @@ namespace Singularity.Widgets {
      * A group of preference rows with an optional title and description.
      *
      * Analogous to `Adw.PreferencesGroup`. Rows are stacked in a
-     * Gtk.ListBox and separated visually from other groups.
+     * Sit.ListBox and separated visually from other groups.
      */
-    public class PreferencesGroup : Box, Gtk.Buildable {
+    public class PreferencesGroup : Box, Sit.Buildable {
         private Gee.ArrayList<Widget> rows = new Gee.ArrayList<Widget>();
         private Box header_box;
         private Box title_box;
@@ -134,7 +134,7 @@ namespace Singularity.Widgets {
 
         // Buildable: <child> rows go to add_row; <child type="header-suffix">
         // goes to the header. Lets the whole group be declared in markup.
-        public void add_child(Gtk.Builder builder, GLib.Object child, string? type) {
+        public void add_child(Sit.Builder builder, GLib.Object child, string? type) {
             if (child is Widget) {
                 if (type == "header-suffix") {
                     add_header_suffix((Widget) child);
@@ -158,7 +158,7 @@ namespace Singularity.Widgets {
     /**
      * Appends a row to the group's list box.
      *
-     * @param row Any Gtk.Widget - typically a PreferencesRow subclass.
+     * @param row Any Sit.Widget - typically a PreferencesRow subclass.
      */
         public void add_row(Widget row) {
             rows.add(row);
@@ -450,7 +450,7 @@ namespace Singularity.Widgets {
     /**
      * Appends a widget to the trailing end of the row (after labels).
      *
-     * @param widget The widget to add (e.g. a Gtk.Switch).
+     * @param widget The widget to add (e.g. a Sit.Switch).
      */
         public void add_suffix(Widget widget) {
             suffix_box.append(widget);
@@ -485,7 +485,7 @@ namespace Singularity.Widgets {
      */
     public class SwitchRow : ActionRow {
         /**
-         * The underlying Gtk.Switch widget.
+         * The underlying Sit.Switch widget.
          *
          * Exposed publicly because consumers frequently need to:
          * - bind `switch_btn` to a GSettings key via `settings.bind()`
@@ -538,7 +538,7 @@ namespace Singularity.Widgets {
      * An ActionRow with a numeric spin-button suffix.
      */
     public class SpinRow : ActionRow {
-    /** The underlying Gtk.SpinButton widget. */
+    /** The underlying Sit.SpinButton widget. */
         public SpinButton spin_btn;
         /** Spin range minimum (set at construction). */
         public double min_value { get; construct; default = 0; }
@@ -598,7 +598,7 @@ namespace Singularity.Widgets {
      * Add child rows with `add_row()`. Toggle programmatically via the
      * `expanded` property. Users can also click the row to toggle.
      */
-    public class ExpanderRow : ActionRow, Gtk.Buildable {
+    public class ExpanderRow : ActionRow, Sit.Buildable {
         private Box content_box;
         private Revealer revealer;
         private Image arrow_icon;
@@ -654,7 +654,7 @@ namespace Singularity.Widgets {
         }
 
         // Buildable: nested <child> rows go into the expander content.
-        public void add_child(Gtk.Builder builder, GLib.Object child, string? type) {
+        public void add_child(Sit.Builder builder, GLib.Object child, string? type) {
             if (child is Widget && content_box != null) {
                 add_row((Widget) child);
             } else {
@@ -679,7 +679,7 @@ namespace Singularity.Widgets {
      * An ActionRow with an inline text entry.
      *
      * Clicking the row focuses the entry. Signals `entry_changed` and
-     * `entry_activated` mirror the underlying Gtk.Entry events.
+     * `entry_activated` mirror the underlying Sit.Entry events.
      */
     public class EntryRow : ActionRow {
         protected Entry entry;

@@ -7,11 +7,11 @@ namespace Singularity.Animation {
         private const string ANIMATED_KEY = "animated-icons";
         internal const string SOURCE = "singularity-icon-source";
 
-        public static void set_source(Gtk.Image image, GLib.File? file) {
+        public static void set_source(Sit.Image image, GLib.File? file) {
             image.set_data<GLib.File?>(SOURCE, file);
         }
 
-        public static bool play(Gtk.Image image, uint limit_ms = 0, double detail = 1.0, uint delay_ms = 0) {
+        public static bool play(Sit.Image image, uint limit_ms = 0, double detail = 1.0, uint delay_ms = 0) {
 #if IRIDE
             if (image.get_data<IconPlayback>(PLAYING) != null) return true;
             if (!image.get_mapped() || !allowed()) return false;
@@ -27,7 +27,7 @@ namespace Singularity.Animation {
 #endif
         }
 
-        public static bool animated(Gtk.Image image) {
+        public static bool animated(Sit.Image image) {
 #if IRIDE
             if (!animated_icons_enabled()) return false;
             int size = image.pixel_size > 0 ? image.pixel_size : int.min(image.get_width(), image.get_height());
@@ -37,14 +37,14 @@ namespace Singularity.Animation {
 #endif
         }
 
-        public static void stop(Gtk.Image image) {
+        public static void stop(Sit.Image image) {
 #if IRIDE
             var playback = image.get_data<IconPlayback>(PLAYING);
             if (playback != null) playback.skip();
 #endif
         }
 
-        public static void play_when_shown(Gtk.Image image) {
+        public static void play_when_shown(Sit.Image image) {
 #if IRIDE
             image.map.connect(on_shown);
             image.unmap.connect(on_hidden);
@@ -53,15 +53,15 @@ namespace Singularity.Animation {
         }
 
 #if IRIDE
-        private static void on_shown(Gtk.Widget widget) {
+        private static void on_shown(Sit.Widget widget) {
             widget.add_tick_callback((shown, clock) => {
-                if (shown.get_mapped()) play((Gtk.Image) shown);
+                if (shown.get_mapped()) play((Sit.Image) shown);
                 return Source.REMOVE;
             });
         }
 
-        private static void on_hidden(Gtk.Widget widget) {
-            stop((Gtk.Image) widget);
+        private static void on_hidden(Sit.Widget widget) {
+            stop((Sit.Image) widget);
         }
 
         private static void forget(Playable playable) {
@@ -125,7 +125,7 @@ namespace Singularity.Animation {
     private class IconPlayback : Animation {
         private const uint32 LARGEST = 256;
 
-        public Gtk.Image image { get { return (Gtk.Image) widget; } }
+        public Sit.Image image { get { return (Sit.Image) widget; } }
 
         private Bytes file;
         private Bytes? white;
@@ -142,11 +142,11 @@ namespace Singularity.Animation {
         private GLib.Icon? gicon;
         private Gdk.Paintable? paintable;
 
-        private IconPlayback(Gtk.Image image) {
+        private IconPlayback(Sit.Image image) {
             base(image);
         }
 
-        public static IconPlayback? open(Gtk.Image image, uint limit_ms, double detail) {
+        public static IconPlayback? open(Sit.Image image, uint limit_ms, double detail) {
             int size = image.pixel_size > 0 ? image.pixel_size : int.min(image.get_width(), image.get_height());
             if (size <= 0) return null;
             int scale = image.get_scale_factor();
@@ -208,21 +208,21 @@ namespace Singularity.Animation {
             return self;
         }
 
-        internal static string? sibling_of(Gtk.Image image, int size, int scale) {
-            var theme = Gtk.IconTheme.get_for_display(image.get_display());
+        internal static string? sibling_of(Sit.Image image, int size, int scale) {
+            var theme = Sit.IconTheme.get_for_display(image.get_display());
             var direction = image.get_direction();
-            Gtk.IconPaintable? found = null;
+            Sit.IconPaintable? found = null;
             switch (image.storage_type) {
-                case Gtk.ImageType.ICON_NAME:
+                case Sit.ImageType.ICON_NAME:
                     if (image.icon_name == null) return null;
                     found = theme.lookup_icon(image.icon_name, null, size, scale, direction, 0);
                     break;
-                case Gtk.ImageType.GICON:
+                case Sit.ImageType.GICON:
                     if (image.gicon == null) return null;
                     found = theme.lookup_by_gicon(image.gicon, size, scale, direction, 0);
                     break;
-                case Gtk.ImageType.PAINTABLE:
-                    found = image.paintable as Gtk.IconPaintable;
+                case Sit.ImageType.PAINTABLE:
+                    found = image.paintable as Sit.IconPaintable;
                     break;
                 default:
                     return null;
@@ -247,10 +247,10 @@ namespace Singularity.Animation {
 
         public void start() {
             switch (image.storage_type) {
-                case Gtk.ImageType.ICON_NAME:
+                case Sit.ImageType.ICON_NAME:
                     icon_name = image.icon_name;
                     break;
-                case Gtk.ImageType.GICON:
+                case Sit.ImageType.GICON:
                     gicon = image.gicon;
                     break;
                 default:

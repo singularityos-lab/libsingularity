@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 using Cairo;
 
@@ -8,7 +8,7 @@ namespace Singularity.Widgets {
     // style context, falling back to a sensible default if unavailable. We
     // re-read on every draw call so themes that recolour at runtime stay
     // in sync without explicit listener wiring.
-    internal Gdk.RGBA _resolve_accent_rgba(Gtk.Widget widget) {
+    internal Gdk.RGBA _resolve_accent_rgba(Sit.Widget widget) {
         var sc = widget.get_style_context();
         Gdk.RGBA c = Gdk.RGBA();
         if (sc.lookup_color("accent_color", out c)) return c;

@@ -7,7 +7,7 @@ namespace Singularity.Animation {
     }
 
     /**
-     * Direction-aware page changes for a `Gtk.Stack`.
+     * Direction-aware page changes for a `Sit.Stack`.
      *
      * The new page enters from 24 px on the side it comes from while it fades
      * in: a page further down the stack comes from the right, going back
@@ -21,28 +21,28 @@ namespace Singularity.Animation {
         private const string DATA_KEY = "singularity-page-transition";
         private const string SKIP_KEY = "singularity-page-transition-skip";
 
-        private Gtk.Widget? _current = null;
-        private Gtk.Widget? _animating = null;
+        private Sit.Widget? _current = null;
+        private Sit.Widget? _animating = null;
         private PageDirection _next = PageDirection.AUTO;
         private ulong _handler = 0;
 
-        public unowned Gtk.Stack stack { get; construct; }
+        public unowned Sit.Stack stack { get; construct; }
 
         public bool enabled { get; set; default = true; }
 
-        public signal void started(Gtk.Widget page, PageDirection direction);
+        public signal void started(Sit.Widget page, PageDirection direction);
 
-        private PageTransition(Gtk.Stack stack) {
+        private PageTransition(Sit.Stack stack) {
             Object(stack: stack);
         }
 
         construct {
-            stack.transition_type = Gtk.StackTransitionType.NONE;
+            stack.transition_type = Sit.StackTransitionType.NONE;
             _current = stack.visible_child;
             _handler = stack.notify["visible-child"].connect(on_visible_child);
         }
 
-        public static PageTransition attach(Gtk.Stack stack) {
+        public static PageTransition attach(Sit.Stack stack) {
             var existing = stack.get_data<PageTransition>(DATA_KEY);
             if (existing != null) return existing;
             var transition = new PageTransition(stack);
@@ -50,29 +50,29 @@ namespace Singularity.Animation {
             return transition;
         }
 
-        public static PageTransition? lookup(Gtk.Stack stack) {
+        public static PageTransition? lookup(Sit.Stack stack) {
             return stack.get_data<PageTransition>(DATA_KEY);
         }
 
-        public static void exclude(Gtk.Stack stack) {
+        public static void exclude(Sit.Stack stack) {
             stack.set_data<bool>(SKIP_KEY, true);
         }
 
-        public static bool is_excluded(Gtk.Stack stack) {
+        public static bool is_excluded(Sit.Stack stack) {
             return stack.get_data<bool>(SKIP_KEY);
         }
 
-        public static bool is_page_like(Gtk.StackTransitionType type) {
+        public static bool is_page_like(Sit.StackTransitionType type) {
             switch (type) {
-                case Gtk.StackTransitionType.CROSSFADE:
-                case Gtk.StackTransitionType.SLIDE_LEFT_RIGHT:
-                case Gtk.StackTransitionType.SLIDE_LEFT:
-                case Gtk.StackTransitionType.SLIDE_RIGHT:
-                case Gtk.StackTransitionType.OVER_LEFT_RIGHT:
-                case Gtk.StackTransitionType.UNDER_LEFT:
-                case Gtk.StackTransitionType.UNDER_RIGHT:
-                case Gtk.StackTransitionType.OVER_LEFT:
-                case Gtk.StackTransitionType.OVER_RIGHT:
+                case Sit.StackTransitionType.CROSSFADE:
+                case Sit.StackTransitionType.SLIDE_LEFT_RIGHT:
+                case Sit.StackTransitionType.SLIDE_LEFT:
+                case Sit.StackTransitionType.SLIDE_RIGHT:
+                case Sit.StackTransitionType.OVER_LEFT_RIGHT:
+                case Sit.StackTransitionType.UNDER_LEFT:
+                case Sit.StackTransitionType.UNDER_RIGHT:
+                case Sit.StackTransitionType.OVER_LEFT:
+                case Sit.StackTransitionType.OVER_RIGHT:
                     return true;
                 default:
                     return false;
@@ -87,7 +87,7 @@ namespace Singularity.Animation {
             _next = PageDirection.BACK;
         }
 
-        public static int page_index(Gtk.Stack stack, Gtk.Widget? page) {
+        public static int page_index(Sit.Stack stack, Sit.Widget? page) {
             if (page == null) return -1;
             int index = 0;
             for (var child = stack.get_first_child(); child != null; child = child.get_next_sibling()) {
@@ -129,7 +129,7 @@ namespace Singularity.Animation {
             }
         }
 
-        private void animate(Gtk.Widget page, PageDirection direction) {
+        private void animate(Sit.Widget page, PageDirection direction) {
             _animating = page;
             started(page, direction);
             page.opacity = 0.0;

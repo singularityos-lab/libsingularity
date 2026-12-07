@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Print {
@@ -98,9 +98,9 @@ namespace Singularity.Print {
         private const string[] HEADER_TEMPLATES = {"", "{title}", "{date}", "{title}, {date}"};
         private const string[] FOOTER_TEMPLATES = {"", "Page {page} of {pages}", "{page}", "{title}", "{date}"};
 
-        public PrintDialog(Gtk.Window? parent, PageSource? source, JobOptions? initial, string app_id) {
+        public PrintDialog(Sit.Window? parent, PageSource? source, JobOptions? initial, string app_id) {
             base(parent != null && parent.application != null ? parent.application
-                 : (Gtk.Application) GLib.Application.get_default(), parent != null, true);
+                 : (Sit.Application) GLib.Application.get_default(), parent != null, true);
             this.source = source;
             this.app_id = app_id;
             ensure_style();

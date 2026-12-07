@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -131,7 +131,7 @@ namespace Singularity.Widgets {
             }
             if (widget != null) {
                 widget.tooltip_text = tooltip_text ();
-                widget.update_property (Gtk.AccessibleProperty.LABEL, menu_label (), -1);
+                widget.update_property (Sit.AccessibleProperty.LABEL, menu_label (), -1);
             }
             if (widget is Button && face_box != null && face_label != null && ((Button) widget).child == face_box) {
                 bool only_icon = icon_shown && !face_label.visible;
@@ -164,15 +164,15 @@ namespace Singularity.Widgets {
 
         protected static string? accel_for_action (Widget w, string? action_name, Variant? target) {
             if (action_name == null) return null;
-            var app = GLib.Application.get_default () as Gtk.Application;
+            var app = GLib.Application.get_default () as Sit.Application;
             if (app == null) return null;
             string detailed = target != null ? GLib.Action.print_detailed_name (action_name, target) : action_name;
             string[] accels = app.get_accels_for_action (detailed);
             if (accels.length == 0) return null;
             uint key;
             Gdk.ModifierType mods;
-            if (!Gtk.accelerator_parse (accels[0], out key, out mods)) return null;
-            return Gtk.accelerator_get_label (key, mods);
+            if (!Sit.accelerator_parse (accels[0], out key, out mods)) return null;
+            return Sit.accelerator_get_label (key, mods);
         }
     }
 
@@ -327,7 +327,7 @@ namespace Singularity.Widgets {
             }
             if (widget != null) {
                 widget.tooltip_text = tooltip_text ();
-                widget.update_property (Gtk.AccessibleProperty.LABEL, menu_label (), -1);
+                widget.update_property (Sit.AccessibleProperty.LABEL, menu_label (), -1);
             }
         }
 

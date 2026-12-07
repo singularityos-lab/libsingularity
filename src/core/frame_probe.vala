@@ -24,20 +24,20 @@ namespace Singularity {
 
         private FrameProbe() {
             window_start = get_monotonic_time();
-            var toplevels = Gtk.Window.get_toplevels();
+            var toplevels = Sit.Window.get_toplevels();
             toplevels.items_changed.connect((pos, removed, added) => {
-                for (uint i = pos; i < pos + added; i++) watch((Gtk.Window) toplevels.get_item(i));
+                for (uint i = pos; i < pos + added; i++) watch((Sit.Window) toplevels.get_item(i));
             });
-            for (uint i = 0; i < toplevels.get_n_items(); i++) watch((Gtk.Window) toplevels.get_item(i));
+            for (uint i = 0; i < toplevels.get_n_items(); i++) watch((Sit.Window) toplevels.get_item(i));
             Timeout.add_seconds(5, report);
         }
 
-        private void watch(Gtk.Window window) {
+        private void watch(Sit.Window window) {
             if (window.get_realized()) attach(window);
-            ((Gtk.Widget) window).realize.connect(() => attach(window));
+            ((Sit.Widget) window).realize.connect(() => attach(window));
         }
 
-        private void attach(Gtk.Window window) {
+        private void attach(Sit.Window window) {
             var clock = window.get_frame_clock();
             if (clock == null || tracks.contains(clock)) return;
             var track = new Track();

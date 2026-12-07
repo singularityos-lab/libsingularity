@@ -451,7 +451,7 @@ namespace Singularity.Remote {
         }
 
         public void snapshot (Gdk.Snapshot target, double w, double h) {
-            var snapshot = (Gtk.Snapshot) target;
+            var snapshot = (Sit.Snapshot) target;
             if (width <= 0 || height <= 0) return;
             float sx = (float) (w / width), sy = (float) (h / height);
             var filter = RemoteDisplay.filter_for (sx);

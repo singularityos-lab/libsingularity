@@ -114,23 +114,23 @@ namespace Singularity.Accessibility {
 
         private void sync_focus() {
             always_show_focus = has(settings, "always-show-focus") && settings.get_boolean("always-show-focus");
-            var toplevels = Gtk.Window.get_toplevels();
+            var toplevels = Sit.Window.get_toplevels();
             for (uint i = 0; i < toplevels.get_n_items(); i++) {
-                var win = toplevels.get_item(i) as Gtk.Window;
+                var win = toplevels.get_item(i) as Sit.Window;
                 if (win != null) watch_focus(win);
             }
             if (!toplevels.get_data<bool>("singularity-a11y-watched")) {
                 toplevels.set_data<bool>("singularity-a11y-watched", true);
                 toplevels.items_changed.connect((pos, removed, added) => {
                     for (uint i = pos; i < pos + added; i++) {
-                        var win = toplevels.get_item(i) as Gtk.Window;
+                        var win = toplevels.get_item(i) as Sit.Window;
                         if (win != null) watch_focus(win);
                     }
                 });
             }
         }
 
-        private void watch_focus(Gtk.Window win) {
+        private void watch_focus(Sit.Window win) {
             if (always_show_focus) win.focus_visible = true;
             if (win.get_data<bool>("singularity-a11y-focus")) return;
             win.set_data<bool>("singularity-a11y-focus", true);

@@ -32,8 +32,8 @@ namespace Singularity {
             return this == LEFT || this == TOP;
         }
 
-        public Gtk.Orientation orientation () {
-            return this == LEFT || this == RIGHT ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL;
+        public Sit.Orientation orientation () {
+            return this == LEFT || this == RIGHT ? Sit.Orientation.HORIZONTAL : Sit.Orientation.VERTICAL;
         }
     }
 
@@ -46,7 +46,7 @@ namespace Singularity {
 
     public class TileNode : Object {
         public string? tile;
-        public Gtk.Orientation orientation;
+        public Sit.Orientation orientation;
         public double ratio = 0.5;
         public TileNode? start;
         public TileNode? end;
@@ -55,7 +55,7 @@ namespace Singularity {
             this.tile = tile;
         }
 
-        public TileNode.split (Gtk.Orientation orientation, TileNode start, TileNode end, double ratio = 0.5) {
+        public TileNode.split (Sit.Orientation orientation, TileNode start, TileNode end, double ratio = 0.5) {
             this.orientation = orientation;
             this.start = start;
             this.end = end;
@@ -224,16 +224,16 @@ namespace Singularity {
             changed ();
         }
 
-        public static TileTree balanced (string[] ids, Gtk.Orientation first = Gtk.Orientation.HORIZONTAL) {
+        public static TileTree balanced (string[] ids, Sit.Orientation first = Sit.Orientation.HORIZONTAL) {
             var tree = new TileTree ();
             if (ids.length > 0) tree.root = build_balanced (ids, 0, ids.length, first);
             return tree;
         }
 
-        private static TileNode build_balanced (string[] ids, int first, int count, Gtk.Orientation orientation) {
+        private static TileNode build_balanced (string[] ids, int first, int count, Sit.Orientation orientation) {
             if (count == 1) return new TileNode.leaf (ids[first]);
             int first_count = count / 2;
-            var next = orientation == Gtk.Orientation.HORIZONTAL ? Gtk.Orientation.VERTICAL : Gtk.Orientation.HORIZONTAL;
+            var next = orientation == Sit.Orientation.HORIZONTAL ? Sit.Orientation.VERTICAL : Sit.Orientation.HORIZONTAL;
             return new TileNode.split (orientation,
                 build_balanced (ids, first, first_count, next),
                 build_balanced (ids, first + first_count, count - first_count, next),
@@ -251,7 +251,7 @@ namespace Singularity {
                 rect = TileRect () { x = x, y = y, width = w, height = h };
                 return true;
             }
-            if (node.orientation == Gtk.Orientation.HORIZONTAL) {
+            if (node.orientation == Sit.Orientation.HORIZONTAL) {
                 double sw = w * node.ratio;
                 return (node.start != null && locate (node.start, id, x, y, sw, h, ref rect))
                     || (node.end != null && locate (node.end, id, x + sw, y, w - sw, h, ref rect));
@@ -321,7 +321,7 @@ namespace Singularity {
                 builder.add_string_value (node.tile);
             } else {
                 builder.set_member_name ("orientation");
-                builder.add_string_value (node.orientation == Gtk.Orientation.HORIZONTAL ? "horizontal" : "vertical");
+                builder.add_string_value (node.orientation == Sit.Orientation.HORIZONTAL ? "horizontal" : "vertical");
                 builder.set_member_name ("ratio");
                 builder.add_double_value (node.ratio);
                 builder.set_member_name ("start");
@@ -364,7 +364,7 @@ namespace Singularity {
             var end = read_node (obj.get_object_member ("end"));
             if (start == null || end == null) return null;
             double ratio = obj.has_member ("ratio") ? obj.get_double_member ("ratio") : 0.5;
-            return new TileNode.split (orientation == "horizontal" ? Gtk.Orientation.HORIZONTAL : Gtk.Orientation.VERTICAL,
+            return new TileNode.split (orientation == "horizontal" ? Sit.Orientation.HORIZONTAL : Sit.Orientation.VERTICAL,
                                        start, end, ratio);
         }
     }

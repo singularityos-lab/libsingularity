@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -86,7 +86,7 @@ namespace Singularity.Widgets {
 
         /** Swap the row's icon at runtime (e.g. trash empty / full).
          *  Named with the `update_` prefix to avoid collision with
-         *  Gtk.Button's own `set_icon_name`. */
+         *  Sit.Button's own `set_icon_name`. */
         public void update_icon_name (string name) {
             _img.set_from_icon_name (name);
         }

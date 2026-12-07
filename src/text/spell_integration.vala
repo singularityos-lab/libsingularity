@@ -3,48 +3,48 @@ namespace Singularity.Text {
     /**
      * Turns on spell checking for every text field of an application.
      *
-     * Once installed, any Gtk.TextView or Gtk.Entry that takes the keyboard
+     * Once installed, any Sit.TextView or Sit.Entry that takes the keyboard
      * focus in one of the application's windows gets misspelled words
      * underlined, with corrections and "Add to Dictionary" in its context
      * menu. Password, number, email, URL and terminal fields are skipped, as
-     * are fields that set Gtk.InputHints.NO_SPELLCHECK and source code views
-     * that do not ask for Gtk.InputHints.SPELLCHECK.
+     * are fields that set Sit.InputHints.NO_SPELLCHECK and source code views
+     * that do not ask for Sit.InputHints.SPELLCHECK.
      */
     public class SpellIntegration : Object {
         private const string DATA_KEY = "singularity-speller";
         private const string LANGUAGE_KEY = "singularity-spell-language";
 
         /** Starts spell checking the text fields of `app`. */
-        public static void install(Gtk.Application app) {
+        public static void install(Sit.Application app) {
             app.window_added.connect(watch_window);
             foreach (var window in app.get_windows()) watch_window(window);
         }
 
         /** Spell checks `widget` now if it is a text field that wants it. */
-        public static void attach(Gtk.Widget? widget) {
+        public static void attach(Sit.Widget? widget) {
             if (widget == null || widget.get_data<Object>(DATA_KEY) != null) return;
-            if (widget is Gtk.Entry) {
-                attach(((Gtk.Editable) widget).get_delegate() as Gtk.Widget);
+            if (widget is Sit.Entry) {
+                attach(((Sit.Editable) widget).get_delegate() as Sit.Widget);
                 return;
             }
-            if (widget is Gtk.TextView) {
-                var view = (Gtk.TextView) widget;
+            if (widget is Sit.TextView) {
+                var view = (Sit.TextView) widget;
                 bool source_view = view.get_type().name().has_prefix("GtkSource")
-                    && (view.input_hints & Gtk.InputHints.SPELLCHECK) == 0;
+                    && (view.input_hints & Sit.InputHints.SPELLCHECK) == 0;
                 if (!view.editable || source_view || !wanted(view.input_purpose, view.input_hints)) return;
                 widget.set_data<Object>(DATA_KEY, new TextViewSpeller(view));
-            } else if (widget is Gtk.Text) {
-                var text = (Gtk.Text) widget;
+            } else if (widget is Sit.Text) {
+                var text = (Sit.Text) widget;
                 if (!text.visibility || text.attributes != null
                         || !wanted(text.input_purpose, text.input_hints)) return;
                 widget.set_data<Object>(DATA_KEY, new EntrySpeller(text));
             }
         }
 
-        public static void set_language(Gtk.Widget widget, string? language) {
+        public static void set_language(Sit.Widget widget, string? language) {
             widget.set_data<string>(LANGUAGE_KEY, language);
-            if (widget is Gtk.Entry) {
-                var child = ((Gtk.Editable) widget).get_delegate() as Gtk.Widget;
+            if (widget is Sit.Entry) {
+                var child = ((Sit.Editable) widget).get_delegate() as Sit.Widget;
                 if (child != null) set_language(child, language);
                 return;
             }
@@ -54,23 +54,23 @@ namespace Singularity.Text {
             if (speller is EntrySpeller) ((EntrySpeller) speller).schedule_recheck();
         }
 
-        internal static SpellChecker checker_for(Gtk.Widget widget) {
+        internal static SpellChecker checker_for(Sit.Widget widget) {
             string? language = widget.get_data<string>(LANGUAGE_KEY);
             return language != null ? SpellChecker.for_language(language) : SpellChecker.get_default();
         }
 
-        private static void watch_window(Gtk.Window window) {
+        private static void watch_window(Sit.Window window) {
             var reference = WeakRef(window);
             window.notify["focus-widget"].connect(() => {
-                var watched = reference.get() as Gtk.Window;
+                var watched = reference.get() as Sit.Window;
                 if (watched != null) attach(watched.get_focus());
             });
         }
 
-        internal static bool wanted(Gtk.InputPurpose purpose, Gtk.InputHints hints) {
-            if ((hints & Gtk.InputHints.NO_SPELLCHECK) != 0) return false;
-            return purpose == Gtk.InputPurpose.FREE_FORM || purpose == Gtk.InputPurpose.ALPHA
-                || purpose == Gtk.InputPurpose.NAME;
+        internal static bool wanted(Sit.InputPurpose purpose, Sit.InputHints hints) {
+            if ((hints & Sit.InputHints.NO_SPELLCHECK) != 0) return false;
+            return purpose == Sit.InputPurpose.FREE_FORM || purpose == Sit.InputPurpose.ALPHA
+                || purpose == Sit.InputPurpose.NAME;
         }
 
         internal static bool checkable(string word) {
@@ -103,11 +103,11 @@ namespace Singularity.Text {
 
     internal class TextViewSpeller : Object {
         private class DirtyRange : Object {
-            private Gtk.TextBuffer buffer;
-            public Gtk.TextMark start;
-            public Gtk.TextMark end;
+            private Sit.TextBuffer buffer;
+            public Sit.TextMark start;
+            public Sit.TextMark end;
 
-            public DirtyRange(Gtk.TextBuffer buffer, Gtk.TextIter start, Gtk.TextIter end) {
+            public DirtyRange(Sit.TextBuffer buffer, Sit.TextIter start, Sit.TextIter end) {
                 this.buffer = buffer;
                 this.start = buffer.create_mark(null, start, true);
                 this.end = buffer.create_mark(null, end, false);
@@ -120,23 +120,23 @@ namespace Singularity.Text {
         }
 
         private WeakRef view_ref = WeakRef(null);
-        private Gtk.TextView? view { owned get { return view_ref.get() as Gtk.TextView; } }
-        private Gtk.TextBuffer buffer;
-        private Gtk.TextTag tag;
+        private Sit.TextView? view { owned get { return view_ref.get() as Sit.TextView; } }
+        private Sit.TextBuffer buffer;
+        private Sit.TextTag tag;
         private GLib.Menu section = new GLib.Menu();
-        private Gtk.TextMark word_start;
-        private Gtk.TextMark word_end;
-        private Gtk.TextMark previous_cursor;
+        private Sit.TextMark word_start;
+        private Sit.TextMark word_end;
+        private Sit.TextMark previous_cursor;
         private Gee.ArrayList<DirtyRange> dirty = new Gee.ArrayList<DirtyRange>();
         private Gee.HashSet<SpellChecker> observed = new Gee.HashSet<SpellChecker>();
-        private Gee.HashSet<Gtk.TextTag> language_tags = new Gee.HashSet<Gtk.TextTag>();
+        private Gee.HashSet<Sit.TextTag> language_tags = new Gee.HashSet<Sit.TextTag>();
         private SpellChecker menu_checker;
         private ulong[] buffer_handlers = {};
         private ulong[] table_handlers = {};
         private uint recheck_id = 0;
         private bool composing = false;
 
-        public TextViewSpeller(Gtk.TextView view) {
+        public TextViewSpeller(Sit.TextView view) {
             view_ref.set(view);
             menu_checker = SpellChecker.get_default();
             observe(menu_checker);
@@ -154,9 +154,9 @@ namespace Singularity.Text {
             actions.add_action(add);
             view.insert_action_group("spell", actions);
 
-            var click = new Gtk.GestureClick();
+            var click = new Sit.GestureClick();
             click.button = Gdk.BUTTON_SECONDARY;
-            click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
+            click.set_propagation_phase(Sit.PropagationPhase.CAPTURE);
             click.pressed.connect((n, x, y) => prepare_menu(x, y));
             view.add_controller(click);
             view.notify["buffer"].connect(bind_buffer);
@@ -210,7 +210,7 @@ namespace Singularity.Text {
             unbind_buffer();
             buffer = view.buffer;
             tag = buffer.create_tag(null, "underline", Pango.Underline.ERROR);
-            Gtk.TextIter start, cursor;
+            Sit.TextIter start, cursor;
             buffer.get_start_iter(out start);
             buffer.get_iter_at_mark(out cursor, buffer.get_insert());
             word_start = buffer.create_mark(null, start, true);
@@ -240,11 +240,11 @@ namespace Singularity.Text {
             recheck_all();
         }
 
-        private void inserted(ref Gtk.TextIter position, string text, int length) {
+        private void inserted(ref Sit.TextIter position, string text, int length) {
             queue_range(position, position);
         }
 
-        private void language_range(Gtk.TextTag language, Gtk.TextIter start, Gtk.TextIter end) {
+        private void language_range(Sit.TextTag language, Sit.TextIter start, Sit.TextIter end) {
             if (language.language_set) {
                 language_tags.add(language);
                 queue_range(start, end);
@@ -253,7 +253,7 @@ namespace Singularity.Text {
 
         private void cursor_moved() {
             if (view == null || buffer == null) return;
-            Gtk.TextIter previous, cursor;
+            Sit.TextIter previous, cursor;
             buffer.get_iter_at_mark(out previous, previous_cursor);
             buffer.get_iter_at_mark(out cursor, buffer.get_insert());
             queue_range(previous, previous);
@@ -261,14 +261,14 @@ namespace Singularity.Text {
             buffer.move_mark(previous_cursor, cursor);
         }
 
-        private void queue_range(Gtk.TextIter start, Gtk.TextIter end) {
+        private void queue_range(Sit.TextIter start, Sit.TextIter end) {
             if (view == null) return;
             var from = start;
             var to = end;
             if (from.backward_char() && !from.starts_word()) from.backward_word_start();
             if (to.forward_char() && !to.ends_word()) to.forward_word_end();
             for (int i = dirty.size - 1; i >= 0; i--) {
-                Gtk.TextIter left, right;
+                Sit.TextIter left, right;
                 buffer.get_iter_at_mark(out left, dirty[i].start);
                 buffer.get_iter_at_mark(out right, dirty[i].end);
                 if (from.compare(right) > 0 || to.compare(left) < 0) continue;
@@ -289,7 +289,7 @@ namespace Singularity.Text {
             if (view == null || buffer == null) return;
             stop_check();
             dirty.clear();
-            Gtk.TextIter start, end;
+            Sit.TextIter start, end;
             buffer.get_bounds(out start, out end);
             dirty.add(new DirtyRange(buffer, start, end));
             start_check();
@@ -303,7 +303,7 @@ namespace Singularity.Text {
             }, Priority.LOW);
         }
 
-        private SpellChecker checker_at(Gtk.TextIter iter) {
+        private SpellChecker checker_at(Sit.TextIter iter) {
             var checker = SpellIntegration.checker_for(view);
             foreach (var applied in iter.get_tags()) {
                 if (!applied.language_set) continue;
@@ -318,14 +318,14 @@ namespace Singularity.Text {
             var field = view;
             if (field == null || dirty.size == 0) return Source.REMOVE;
             if (!SpellChecker.get_default().enabled || !SpellIntegration.wanted(field.input_purpose, field.input_hints)) {
-                Gtk.TextIter start, end;
+                Sit.TextIter start, end;
                 buffer.get_bounds(out start, out end);
                 buffer.remove_tag(tag, start, end);
                 dirty.clear();
                 return Source.REMOVE;
             }
             var range = dirty[0];
-            Gtk.TextIter start, limit, cursor;
+            Sit.TextIter start, limit, cursor;
             buffer.get_iter_at_mark(out start, range.start);
             buffer.get_iter_at_mark(out limit, range.end);
             buffer.get_iter_at_mark(out cursor, buffer.get_insert());
@@ -356,8 +356,8 @@ namespace Singularity.Text {
         private void prepare_menu(double x, double y) {
             section.remove_all();
             int bx, by;
-            view.window_to_buffer_coords(Gtk.TextWindowType.WIDGET, (int) x, (int) y, out bx, out by);
-            Gtk.TextIter iter;
+            view.window_to_buffer_coords(Sit.TextWindowType.WIDGET, (int) x, (int) y, out bx, out by);
+            Sit.TextIter iter;
             if (!view.get_iter_at_location(out iter, bx, by)) return;
             if (!iter.inside_word() && !iter.ends_word()) return;
             var start = iter;
@@ -373,7 +373,7 @@ namespace Singularity.Text {
         }
 
         private void replace_word(string replacement) {
-            Gtk.TextIter start, end;
+            Sit.TextIter start, end;
             buffer.get_iter_at_mark(out start, word_start);
             buffer.get_iter_at_mark(out end, word_end);
             buffer.begin_user_action();
@@ -385,7 +385,7 @@ namespace Singularity.Text {
 
     internal class EntrySpeller : Object {
         private WeakRef field_ref = WeakRef(null);
-        private Gtk.Text? text { owned get { return field_ref.get() as Gtk.Text; } }
+        private Sit.Text? text { owned get { return field_ref.get() as Sit.Text; } }
         private SpellChecker checker;
         private Gee.HashSet<SpellChecker> observed = new Gee.HashSet<SpellChecker>();
         private bool composing = false;
@@ -395,7 +395,7 @@ namespace Singularity.Text {
         private int word_end = 0;
         private uint recheck_id = 0;
 
-        public EntrySpeller(Gtk.Text text) {
+        public EntrySpeller(Sit.Text text) {
             field_ref.set(text);
             checker = SpellIntegration.checker_for(text);
             observe(SpellChecker.get_default());
@@ -414,9 +414,9 @@ namespace Singularity.Text {
             actions.add_action(add);
             text.insert_action_group("spell", actions);
 
-            var click = new Gtk.GestureClick();
+            var click = new Sit.GestureClick();
             click.button = Gdk.BUTTON_SECONDARY;
-            click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
+            click.set_propagation_phase(Sit.PropagationPhase.CAPTURE);
             click.pressed.connect(() => prepare_menu());
             text.add_controller(click);
 

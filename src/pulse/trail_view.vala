@@ -1,6 +1,6 @@
 namespace Singularity.Pulse {
 
-    public class TrailView : Gtk.Widget {
+    public class TrailView : Sit.Widget {
         private const double PADDING = 24.0;
         private const float WIDTH = 7.0f;
 
@@ -67,7 +67,7 @@ namespace Singularity.Pulse {
             queue_draw();
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             if (_stroke == null || fade <= 0.0) return;
             Point[] points = _stroke.get_points();
             if (points.length < 2) return;

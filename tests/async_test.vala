@@ -75,8 +75,8 @@ static void test_run_error() {
 }
 
 static void test_widget_scope() {
-    Gtk.Window? window = new Gtk.Window();
-    Gtk.Label? label = new Gtk.Label("x");
+    Sit.Window? window = new Sit.Window();
+    Sit.Label? label = new Sit.Label("x");
     window.child = label;
     Cancellable scope = Async.scope_of(label);
     assert(scope == Async.scope_of(label));
@@ -190,7 +190,7 @@ static void test_dispatch() {
     bool applied = false;
     bool on_worker = false;
     unowned Thread<void*> main_thread = Thread.self<void*>();
-    var label = new Gtk.Label("");
+    var label = new Sit.Label("");
     Async.dispatch(label, Async.Qos.USER, (c) => {
         on_worker = Thread.self<void*>() != main_thread;
         string text = "ready";
@@ -210,8 +210,8 @@ static void test_dispatch_dropped() {
     bool applied = false;
     bool finished = false;
     var gate = new Cancellable();
-    Gtk.Window? window = new Gtk.Window();
-    Gtk.Label? label = new Gtk.Label("");
+    Sit.Window? window = new Sit.Window();
+    Sit.Label? label = new Sit.Label("");
     window.set_child(label);
     int started = 0;
     Async.dispatch(label, Async.Qos.USER, (c) => {
@@ -271,7 +271,7 @@ static void test_post() {
 extern void object_run_dispose(Object object);
 
 static void test_post_dropped() {
-    var label = new Gtk.Label("");
+    var label = new Sit.Label("");
     var scope = Async.scope_of(label);
     object_run_dispose(label);
     assert(scope.is_cancelled());
@@ -309,7 +309,7 @@ static void test_many() {
 }
 
 int main(string[] args) {
-    Gtk.test_init(ref args);
+    Sit.test_init(ref args);
     loop = new MainLoop();
     Test.add_func("/async/engine", test_engine);
     Test.add_func("/async/run-value", test_run_value);

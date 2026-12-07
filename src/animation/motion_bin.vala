@@ -1,18 +1,18 @@
 namespace Singularity.Animation {
 
-    public class MotionBin : Gtk.Widget {
+    public class MotionBin : Sit.Widget {
 
         [CCode (cname = "singularity_widget_set_visual_transform", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool set_native_visual_transform(Gtk.Widget widget, Gsk.Transform? transform);
+        private static extern bool set_native_visual_transform(Sit.Widget widget, Gsk.Transform? transform);
 
         [CCode (cname = "singularity_widget_set_visual_opacity", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool set_native_visual_opacity(Gtk.Widget widget, double opacity);
+        private static extern bool set_native_visual_opacity(Sit.Widget widget, double opacity);
         [CCode (cname = "singularity_widget_set_visual_clip", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool set_native_visual_clip(Gtk.Widget widget, Gsk.RoundedRect? clip);
+        private static extern bool set_native_visual_clip(Sit.Widget widget, Gsk.RoundedRect? clip);
 
         private bool _native_transform = false;
         internal bool uses_native_transform { get { return _native_transform; } }
-        private Gtk.Widget? _child = null;
+        private Sit.Widget? _child = null;
         private double _translate_x = 0.0;
         private double _translate_y = 0.0;
         private double _scale_x = 1.0;
@@ -21,7 +21,7 @@ namespace Singularity.Animation {
         private double _origin_x = 0.5;
         private double _origin_y = 0.5;
 
-        public Gtk.Widget? child {
+        public Sit.Widget? child {
             get { return _child; }
             set {
                 if (_child == value) return;
@@ -85,7 +85,7 @@ namespace Singularity.Animation {
             set_css_name("motionbin");
         }
 
-        public MotionBin(Gtk.Widget? child = null) {
+        public MotionBin(Sit.Widget? child = null) {
             Object();
             _native_transform = set_native_visual_transform(this, null);
             if (_native_transform) set_native_visual_opacity(this, opacity);
@@ -134,11 +134,11 @@ namespace Singularity.Animation {
             base.dispose();
         }
 
-        public override Gtk.SizeRequestMode get_request_mode() {
-            return _child != null ? _child.get_request_mode() : Gtk.SizeRequestMode.CONSTANT_SIZE;
+        public override Sit.SizeRequestMode get_request_mode() {
+            return _child != null ? _child.get_request_mode() : Sit.SizeRequestMode.CONSTANT_SIZE;
         }
 
-        public override void measure(Gtk.Orientation orientation, int for_size,
+        public override void measure(Sit.Orientation orientation, int for_size,
                                      out int minimum, out int natural,
                                      out int minimum_baseline, out int natural_baseline) {
             minimum = 0;
@@ -178,7 +178,7 @@ namespace Singularity.Animation {
                 .translate(back);
         }
 
-        public override void snapshot(Gtk.Snapshot snapshot) {
+        public override void snapshot(Sit.Snapshot snapshot) {
             if (_child == null) return;
             if (_transform_input || _native_transform || is_identity) {
                 snapshot_child(_child, snapshot);

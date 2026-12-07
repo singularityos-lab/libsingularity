@@ -2,7 +2,7 @@ namespace Singularity.Migration {
 
     [DBus (name = "dev.sinty.Migration1")]
     public class Service : Object {
-        private weak Gtk.Application app;
+        private weak Sit.Application app;
         private uint registration = 0;
         private DBusConnection? connection = null;
 
@@ -10,7 +10,7 @@ namespace Singularity.Migration {
             get { return Session.supported(app); }
         }
 
-        public Service(Gtk.Application app) {
+        public Service(Sit.Application app) {
             this.app = app;
             Session.track(app);
         }

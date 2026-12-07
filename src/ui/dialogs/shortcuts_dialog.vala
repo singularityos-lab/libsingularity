@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -8,7 +8,7 @@ namespace Singularity.Widgets {
      * Built from the application's menu bar: every top-level menu becomes a
      * group holding the items that have an accelerator, taken from the
      * item's `accel` attribute or from the accelerators set with
-     * Gtk.Application.set_accels_for_action. Singularity.Application opens
+     * Sit.Application.set_accels_for_action. Singularity.Application opens
      * it from the automatic `app.shortcuts` action.
      */
     public class ShortcutsDialog : AppDialog {
@@ -16,7 +16,7 @@ namespace Singularity.Widgets {
         /**
          * @param app Application whose menu bar and accelerators are listed.
          */
-        public ShortcutsDialog(Gtk.Application app) {
+        public ShortcutsDialog(Sit.Application app) {
             base(app, true);
             set_title(_("Keyboard Shortcuts"));
             set_default_size(460, 560);
@@ -53,7 +53,7 @@ namespace Singularity.Widgets {
             content_box.append(scroll);
         }
 
-        private static int _collect(Gtk.Application app, MenuModel model, PreferencesGroup group) {
+        private static int _collect(Sit.Application app, MenuModel model, PreferencesGroup group) {
             int rows = 0;
             int n = model.get_n_items();
             for (int i = 0; i < n; i++) {
@@ -67,12 +67,12 @@ namespace Singularity.Widgets {
                 if (accel == null) continue;
                 uint key;
                 Gdk.ModifierType mods;
-                if (!Gtk.accelerator_parse(accel, out key, out mods) || key == 0) continue;
+                if (!Sit.accelerator_parse(accel, out key, out mods) || key == 0) continue;
                 string? label = null;
                 model.get_item_attribute(i, Menu.ATTRIBUTE_LABEL, "s", out label);
                 if (label == null || label == "") continue;
                 var row = new ActionRow(label.replace("_", ""));
-                var keys = new Label(Gtk.accelerator_get_label(key, mods));
+                var keys = new Label(Sit.accelerator_get_label(key, mods));
                 keys.add_css_class("dim-label");
                 keys.valign = Align.CENTER;
                 row.add_suffix(keys);
@@ -90,9 +90,9 @@ namespace Singularity.Widgets {
          * @param app   Application holding the accelerators.
          * @param model Menu containing the item.
          * @param index Position of the item in `model`.
-         * @return The accelerator in Gtk.accelerator_parse format, or null.
+         * @return The accelerator in Sit.accelerator_parse format, or null.
          */
-        public static string? item_accel(Gtk.Application app, MenuModel model, int index) {
+        public static string? item_accel(Sit.Application app, MenuModel model, int index) {
             string? accel = null;
             model.get_item_attribute(index, "accel", "s", out accel);
             if (accel != null && accel != "") return accel;

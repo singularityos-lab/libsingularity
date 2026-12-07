@@ -110,7 +110,7 @@ void test_quick_tile_click() {
     tile.click();
     assert(tile.active && toggles == 1 && clicks == 2);
     assert(!tile.has_detail_page);
-    tile.set_detail_page(() => new Gtk.Label("detail"));
+    tile.set_detail_page(() => new Sit.Label("detail"));
     assert(tile.has_detail_page);
 }
 
@@ -220,7 +220,7 @@ void test_settings_page_actions_and_detail() {
     tile.detail_page_requested.connect(() => requested++);
     tile.open_detail_page();
     assert(requested == 0);
-    tile.set_detail_page(() => new Gtk.Label("detail"));
+    tile.set_detail_page(() => new Sit.Label("detail"));
     tile.open_detail_page();
     assert(requested == 1);
 }
@@ -313,7 +313,7 @@ int main(string[] args) {
     }
     Environment.set_variable("XDG_DATA_HOME", data_home, true);
     Test.init(ref args);
-    gtk_ready = Gtk.init_check();
+    gtk_ready = Sit.init_check();
     Test.add_func("/extension/find-data-files", test_find_data_files);
     Test.add_func("/extension/file-action-matching", test_file_action_matching);
     Test.add_func("/extension/declarative-file-action", test_declarative_file_action);

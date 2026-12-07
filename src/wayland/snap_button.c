@@ -72,17 +72,17 @@ get_manager(struct wl_display *display)
 }
 
 static struct zsingularity_snap_manager_v1 *
-manager_for_widget(GtkWidget *widget, struct wl_surface **surface_out)
+manager_for_widget(SitWidget *widget, struct wl_surface **surface_out)
 {
-	GdkDisplay *gdk_display = gtk_widget_get_display(widget);
+	GdkDisplay *gdk_display = sit_widget_get_display(widget);
 	if (!GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
 		return NULL;
 	}
-	GtkNative *native = gtk_widget_get_native(widget);
-	if (!native || !GTK_IS_WINDOW(native)) {
+	SitNative *native = sit_widget_get_native(widget);
+	if (!native || !SIT_IS_WINDOW(native)) {
 		return NULL;
 	}
-	GdkSurface *gdk_surface = gtk_native_get_surface(native);
+	GdkSurface *gdk_surface = sit_native_get_surface(native);
 	if (!gdk_surface || !GDK_IS_WAYLAND_SURFACE(gdk_surface)) {
 		return NULL;
 	}
@@ -102,10 +102,10 @@ manager_for_widget(GtkWidget *widget, struct wl_surface **surface_out)
 #endif
 
 gboolean
-singularity_snap_button_available(GtkWidget *widget)
+singularity_snap_button_available(SitWidget *widget)
 {
 #ifdef GDK_WINDOWING_WAYLAND
-	GdkDisplay *gdk_display = gtk_widget_get_display(widget);
+	GdkDisplay *gdk_display = sit_widget_get_display(widget);
 	if (!GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
 		return FALSE;
 	}
@@ -118,7 +118,7 @@ singularity_snap_button_available(GtkWidget *widget)
 }
 
 void
-singularity_snap_button_enter(GtkWidget *widget)
+singularity_snap_button_enter(SitWidget *widget)
 {
 #ifdef GDK_WINDOWING_WAYLAND
 	struct wl_surface *surface = NULL;
@@ -127,14 +127,14 @@ singularity_snap_button_enter(GtkWidget *widget)
 	if (!manager) {
 		return;
 	}
-	GtkNative *native = gtk_widget_get_native(widget);
+	SitNative *native = sit_widget_get_native(widget);
 	graphene_rect_t bounds;
-	if (!gtk_widget_compute_bounds(widget, GTK_WIDGET(native), &bounds)) {
+	if (!sit_widget_compute_bounds(widget, SIT_WIDGET(native), &bounds)) {
 		return;
 	}
 	double sx = 0;
 	double sy = 0;
-	gtk_native_get_surface_transform(native, &sx, &sy);
+	sit_native_get_surface_transform(native, &sx, &sy);
 	int x = (int)(bounds.origin.x + sx);
 	int y = (int)(bounds.origin.y + sy);
 	int width = (int)bounds.size.width;
@@ -152,7 +152,7 @@ singularity_snap_button_enter(GtkWidget *widget)
 }
 
 void
-singularity_snap_button_leave(GtkWidget *widget)
+singularity_snap_button_leave(SitWidget *widget)
 {
 #ifdef GDK_WINDOWING_WAYLAND
 	struct wl_surface *entered = g_object_steal_data(G_OBJECT(widget),

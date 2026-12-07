@@ -1,11 +1,11 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
     /**
      * A frameless icon-only button used throughout the Singularity UI.
      *
-     * Wraps a Gtk.Button with a single Gtk.Image child and applies the standard
+     * Wraps a Sit.Button with a single Sit.Image child and applies the standard
      * `singularity-button` and `singularity-icon-button` CSS classes.
      */
     public class IconButton : Button {

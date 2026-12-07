@@ -38,7 +38,7 @@ namespace Singularity.Widgets {
             return "%d,%d".printf (i, j);
         }
 
-        public static double device_scale (Gtk.Widget widget) {
+        public static double device_scale (Sit.Widget widget) {
             var native = widget.get_native ();
             var surface = native != null ? native.get_surface () : null;
             if (surface != null) return surface.get_scale ();
@@ -49,7 +49,7 @@ namespace Singularity.Widgets {
             return Math.round (value * scale) / scale;
         }
 
-        private Gdk.Texture render (int i, int j, Gtk.Widget widget, DrawTile draw) {
+        private Gdk.Texture render (int i, int j, Sit.Widget widget, DrawTile draw) {
             int t = tile_size;
             int px = (int) Math.ceil (t * scale);
             var surface = new Cairo.ImageSurface (Cairo.Format.ARGB32, px, px);
@@ -78,7 +78,7 @@ namespace Singularity.Widgets {
             for (int k = 0; k < drop; k++) tiles.unset (order[k]);
         }
 
-        public void snapshot (Gtk.Snapshot snapshot, Gtk.Widget widget, Graphene.Rect viewport, double content_x, double content_y, DrawTile draw) {
+        public void snapshot (Sit.Snapshot snapshot, Sit.Widget widget, Graphene.Rect viewport, double content_x, double content_y, DrawTile draw) {
             double s = device_scale (widget);
             if (s != scale) {
                 scale = s;

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -10,8 +10,8 @@ namespace Singularity.Widgets {
 
         public signal void page_changed(uint index);
 
-        private Gtk.Stack _stack;
-        private Gtk.Box?  _dots;
+        private Sit.Stack _stack;
+        private Sit.Box?  _dots;
         private uint      _n   = 0;
         private uint      _pos = 0;
         private bool      _show_indicator     = true;
@@ -48,14 +48,14 @@ namespace Singularity.Widgets {
         public Carousel() {
             Object(orientation: Orientation.VERTICAL, spacing: 4);
 
-            _stack = new Gtk.Stack();
+            _stack = new Sit.Stack();
             _stack.hexpand = true;
             _stack.vexpand = true;
-            _stack.transition_type     = Gtk.StackTransitionType.SLIDE_LEFT_RIGHT;
+            _stack.transition_type     = Sit.StackTransitionType.SLIDE_LEFT_RIGHT;
             _stack.transition_duration = _transition_duration;
             append(_stack);
 
-            _dots = new Gtk.Box(Orientation.HORIZONTAL, 4);
+            _dots = new Sit.Box(Orientation.HORIZONTAL, 4);
             _dots.add_css_class("singularity-carousel-dots");
             _dots.halign        = Align.CENTER;
             _dots.margin_top    = 4;
@@ -68,8 +68,8 @@ namespace Singularity.Widgets {
         private const double SWIPE_MIN_VELOCITY = 250.0;
 
         private void _install_gestures() {
-            var scroll = new Gtk.EventControllerScroll(
-                Gtk.EventControllerScrollFlags.HORIZONTAL);
+            var scroll = new Sit.EventControllerScroll(
+                Sit.EventControllerScrollFlags.HORIZONTAL);
             scroll.scroll_begin.connect(() => { _scroll_dx = 0; });
             scroll.scroll.connect((dx, dy) => {
                 if (!_interactive) return false;
@@ -89,7 +89,7 @@ namespace Singularity.Widgets {
             scroll.scroll_end.connect(() => { _scroll_dx = 0; });
             add_controller(scroll);
 
-            var swipe = new Gtk.GestureSwipe();
+            var swipe = new Sit.GestureSwipe();
             swipe.swipe.connect((vx, vy) => {
                 if (!_interactive) return;
                 if (vx <= -SWIPE_MIN_VELOCITY && _pos + 1 < _n) {
@@ -101,7 +101,7 @@ namespace Singularity.Widgets {
             add_controller(swipe);
         }
 
-        public void append_page(Gtk.Widget page) {
+        public void append_page(Sit.Widget page) {
             _stack.add_named(page, _n.to_string());
             if (_n == 0) {
                 _stack.visible_child_name = "0";
@@ -111,7 +111,7 @@ namespace Singularity.Widgets {
             rebuild_dots();
         }
 
-        public Gtk.Widget? get_nth_page(uint idx) {
+        public Sit.Widget? get_nth_page(uint idx) {
             return _stack.get_child_by_name(idx.to_string());
         }
 
@@ -126,7 +126,7 @@ namespace Singularity.Widgets {
             page_changed(idx);
         }
 
-        public void scroll_to_page(Gtk.Widget page, bool animate) {
+        public void scroll_to_page(Sit.Widget page, bool animate) {
             for (uint i = 0; i < _n; i++) {
                 if (get_nth_page(i) == page) {
                     scroll_to_index(i, animate);
@@ -157,7 +157,7 @@ namespace Singularity.Widgets {
             }
             if (!_show_indicator) return;
             for (uint i = 0; i < _n; i++) {
-                var dot = new Gtk.Box(Orientation.HORIZONTAL, 0);
+                var dot = new Sit.Box(Orientation.HORIZONTAL, 0);
                 dot.add_css_class("singularity-carousel-dot");
                 if (i == _pos) dot.add_css_class("active");
                 dot.set_size_request(8, 8);

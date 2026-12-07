@@ -95,13 +95,13 @@ int main(string[] args) {
     check(async_io == 3, "background async work runs at idle disk priority");
     if (!Singularity.Async.accelerated()) check(async_nice == 19, "background async work runs at nice 19");
 
-    if (Gtk.init_check()) {
-        var window = new Gtk.Window();
+    if (Sit.init_check()) {
+        var window = new Sit.Window();
         window.title = "bwtest";
-        var bar = new Gtk.ProgressBar();
-        var stack = new Gtk.Stack();
+        var bar = new Sit.ProgressBar();
+        var stack = new Sit.Stack();
         stack.add_named(bar, "bar");
-        stack.add_named(new Gtk.Label("other"), "other");
+        stack.add_named(new Sit.Label("other"), "other");
         window.child = stack;
         var loop = MainContext.default();
         int wtid = 0;

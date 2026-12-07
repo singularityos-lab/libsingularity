@@ -1,5 +1,5 @@
-using Gtk;
-using GtkLayerShell;
+using Sit;
+using Sit.LayerShell;
 
 namespace Singularity.Shell {
 
@@ -51,7 +51,7 @@ namespace Singularity.Shell {
          * @param app The owning application, or null.
          */
         public ShellDialog(GLib.Application? app = null) {
-            Object(application: app as Gtk.Application, card: true);
+            Object(application: app as Sit.Application, card: true);
         }
 
         /**
@@ -65,7 +65,7 @@ namespace Singularity.Shell {
          */
         public ShellDialog.anchored(GLib.Application? app, bool top, bool bottom, bool left, bool right) {
             Object(
-                application: app as Gtk.Application,
+                application: app as Sit.Application,
                 anchor_top: top,
                 anchor_bottom: bottom,
                 anchor_left: left,
@@ -81,19 +81,19 @@ namespace Singularity.Shell {
          */
         public ShellDialog.bottom(GLib.Application? app, int margin = 60) {
             Object(
-                application: app as Gtk.Application,
+                application: app as Sit.Application,
                 anchor_bottom: true,
                 margin_bottom_value: margin
             );
         }
-        private Gtk.Widget[] glass_shapes() {
-            if (overlay_full || card) return new Gtk.Widget[] { content_box };
+        private Sit.Widget[] glass_shapes() {
+            if (overlay_full || card) return new Sit.Widget[] { content_box };
             var found = find_card(content_box);
-            if (found != null) return new Gtk.Widget[] { found };
-            return new Gtk.Widget[] {};
+            if (found != null) return new Sit.Widget[] { found };
+            return new Sit.Widget[] {};
         }
 
-        private static Gtk.Widget? find_card(Gtk.Widget widget) {
+        private static Sit.Widget? find_card(Sit.Widget widget) {
             for (var child = widget.get_first_child(); child != null; child = child.get_next_sibling()) {
                 if (child.has_css_class("dialog-card") || child.has_css_class("power-card")) return child;
                 var nested = find_card(child);
@@ -104,20 +104,20 @@ namespace Singularity.Shell {
 
         construct {
             init_for_window(this);
-            set_layer(this, GtkLayerShell.Layer.OVERLAY);
-            set_keyboard_mode(this, GtkLayerShell.KeyboardMode.ON_DEMAND);
-            set_anchor(this, GtkLayerShell.Edge.TOP, anchor_top);
-            set_anchor(this, GtkLayerShell.Edge.BOTTOM, anchor_bottom);
-            set_anchor(this, GtkLayerShell.Edge.LEFT, anchor_left);
-            set_anchor(this, GtkLayerShell.Edge.RIGHT, anchor_right);
+            set_layer(this, Sit.LayerShell.Layer.OVERLAY);
+            set_keyboard_mode(this, Sit.LayerShell.KeyboardMode.ON_DEMAND);
+            set_anchor(this, Sit.LayerShell.Edge.TOP, anchor_top);
+            set_anchor(this, Sit.LayerShell.Edge.BOTTOM, anchor_bottom);
+            set_anchor(this, Sit.LayerShell.Edge.LEFT, anchor_left);
+            set_anchor(this, Sit.LayerShell.Edge.RIGHT, anchor_right);
             if (margin_top_value > 0)
-                set_margin(this, GtkLayerShell.Edge.TOP, margin_top_value);
+                set_margin(this, Sit.LayerShell.Edge.TOP, margin_top_value);
             if (margin_bottom_value > 0)
-                set_margin(this, GtkLayerShell.Edge.BOTTOM, margin_bottom_value);
+                set_margin(this, Sit.LayerShell.Edge.BOTTOM, margin_bottom_value);
             if (margin_left_value > 0)
-                set_margin(this, GtkLayerShell.Edge.LEFT, margin_left_value);
+                set_margin(this, Sit.LayerShell.Edge.LEFT, margin_left_value);
             if (margin_right_value > 0)
-                set_margin(this, GtkLayerShell.Edge.RIGHT, margin_right_value);
+                set_margin(this, Sit.LayerShell.Edge.RIGHT, margin_right_value);
             add_css_class("singularity");
             add_css_class("singularity-shell");
             add_css_class("dialog");
@@ -161,7 +161,7 @@ namespace Singularity.Shell {
                 }
                 return false;
             });
-            ((Gtk.Widget)this).add_controller(key_controller);
+            ((Sit.Widget)this).add_controller(key_controller);
         }
 
         /**

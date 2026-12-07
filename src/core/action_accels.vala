@@ -3,14 +3,14 @@ namespace Singularity {
     /**
      * Publishes the keyboard shortcuts of an application on the session bus.
      *
-     * GTK keeps the accelerators set with Gtk.Application.set_accels_for_action
+     * GTK keeps the accelerators set with Sit.Application.set_accels_for_action
      * inside the process: org.gtk.Actions lists the actions but not their keys,
      * and an app without a menu bar has nothing else to read. This object
      * exports `dev.sinty.ActionAccels1` next to org.gtk.Actions, on the
      * application object path, so the desktop can show those shortcuts, for
      * example in the Hold Super cheatsheet.
      *
-     * Singularity.Application exports it by itself. Any other Gtk.Application
+     * Singularity.Application exports it by itself. Any other Sit.Application
      * can do it from its `dbus_register`:
      *
      * {{{
@@ -22,18 +22,18 @@ namespace Singularity {
         private const string DATA_KEY = "singularity-action-accels";
         private const int MENU_DEPTH = 4;
 
-        private weak Gtk.Application app;
+        private weak Sit.Application app;
         private HashTable<string, string> labels = new HashTable<string, string>(str_hash, str_equal);
         private HashTable<string, string> groups = new HashTable<string, string>(str_hash, str_equal);
         private DBusConnection? connection = null;
         private uint registration = 0;
 
-        private ActionAccels(Gtk.Application app) {
+        private ActionAccels(Sit.Application app) {
             this.app = app;
         }
 
         /** Returns the exporter of `app`, creating it on first use. */
-        public static ActionAccels for_application(Gtk.Application app) {
+        public static ActionAccels for_application(Sit.Application app) {
             unowned ActionAccels? existing = app.get_data<ActionAccels>(DATA_KEY);
             if (existing != null) return existing;
             var accels = new ActionAccels(app);

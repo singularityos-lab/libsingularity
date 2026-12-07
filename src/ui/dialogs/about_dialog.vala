@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -22,7 +22,7 @@ namespace Singularity.Widgets {
          * @param license     Human-readable license name.
          * @param credits     Credits line, e.g. data providers.
          */
-        public AboutDialog(Gtk.Application app,
+        public AboutDialog(Sit.Application app,
                            string icon,
                            string name,
                            string? version = null,

@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 namespace Singularity.Print {
@@ -19,8 +19,8 @@ namespace Singularity.Print {
         private ChoiceButton margins_drop;
         private SpinRow[] margin_rows = {};
 
-        public PageSetupDialog(Gtk.Window? parent, JobOptions initial) {
-            base(parent != null ? parent.application : (Gtk.Application) GLib.Application.get_default(), parent != null, true);
+        public PageSetupDialog(Sit.Window? parent, JobOptions initial) {
+            base(parent != null ? parent.application : (Sit.Application) GLib.Application.get_default(), parent != null, true);
             transient_for = parent;
             options = initial.copy();
             set_title(_("Page Setup"));
@@ -141,7 +141,7 @@ namespace Singularity.Print {
      * used print settings, so the next print dialog starts from it.
      * Returns the chosen page setup, or null when cancelled.
      */
-    public async Gtk.PageSetup? page_setup(Gtk.Window? window) {
+    public async Sit.PageSetup? page_setup(Sit.Window? window) {
         string app_id = app_identifier();
         var store = PresetStore.get_default();
         var initial = store.last_used(app_id) ?? new JobOptions();

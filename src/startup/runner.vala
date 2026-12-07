@@ -34,8 +34,8 @@ namespace Singularity.Startup {
 
         public abstract void handle_request(Request request);
 
-        public virtual void show_startup_error(Gtk.Window? window, Task task, Error error) {
-            var app = this as Gtk.Application;
+        public virtual void show_startup_error(Sit.Window? window, Task task, Error error) {
+            var app = this as Sit.Application;
             if (app == null) return;
             var dialog = new Singularity.Widgets.ConfirmDialog(app,
                 _("Could Not Start"),
@@ -55,7 +55,7 @@ namespace Singularity.Startup {
         public GLib.Application app { get; construct; }
         public Request request { get; construct; }
         public Cancellable cancellable { get; construct; }
-        public Gtk.Window? window { get; set; default = null; }
+        public Sit.Window? window { get; set; default = null; }
 
         internal Runner runner;
         internal Task? current = null;

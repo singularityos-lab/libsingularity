@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity;
 using Singularity.Animation;
 
@@ -60,7 +60,7 @@ void test_capture_follows_manual_clock() {
     var motion = Motion.get_default();
     motion.reduce_motion = false;
     motion.duration_scale = 1.0;
-    var window = new Gtk.Window();
+    var window = new Sit.Window();
     window.set_default_size(240, 120);
     var outer = new Box(Orientation.VERTICAL, 0);
     var bin = new MotionBin();
@@ -133,7 +133,7 @@ void test_disabled_animations() {
         Test.skip("no display");
         return;
     }
-    var settings = Gtk.Settings.get_default();
+    var settings = Sit.Settings.get_default();
     bool enabled = settings.gtk_enable_animations;
     var motion = Motion.get_default();
     motion.reduce_motion = false;
@@ -204,7 +204,7 @@ int main(string[] args) {
     } catch (Error e) {
     }
     output_dir = runtime_dir ?? Environment.get_tmp_dir();
-    gtk_ready = display != null && Gtk.init_check();
+    gtk_ready = display != null && Sit.init_check();
     Test.add_func("/motion-capture/follows-manual-clock", test_capture_follows_manual_clock);
     Test.add_func("/motion-capture/rejects-unmapped", test_capture_rejects_unmapped);
     Test.add_func("/motion-capture/disabled-animations", test_disabled_animations);

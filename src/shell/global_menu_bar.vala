@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using GLib;
 
 namespace Singularity.Shell {
@@ -285,11 +285,11 @@ namespace Singularity.Shell {
             box.append(lbl);
             uint key = 0;
             Gdk.ModifierType mods = 0;
-            if (accel != null && accel != "" && Gtk.accelerator_parse(accel, out key, out mods) && key != 0) {
+            if (accel != null && accel != "" && Sit.accelerator_parse(accel, out key, out mods) && key != 0) {
                 box.halign = Align.FILL;
                 lbl.hexpand = true;
                 lbl.xalign = 0;
-                var keys = new Label(Gtk.accelerator_get_label(key, mods));
+                var keys = new Label(Sit.accelerator_get_label(key, mods));
                 keys.add_css_class("dim-label");
                 keys.add_css_class("menu-accel");
                 keys.valign = Align.CENTER;

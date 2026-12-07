@@ -1,13 +1,13 @@
 namespace Singularity.Widgets.SnapLayouts {
 
     [CCode (cname = "singularity_snap_button_available", cheader_filename = "wayland/snap_button.h")]
-    private extern bool native_snap_button_available(Gtk.Widget widget);
+    private extern bool native_snap_button_available(Sit.Widget widget);
 
     [CCode (cname = "singularity_snap_button_enter", cheader_filename = "wayland/snap_button.h")]
-    private extern void native_snap_button_enter(Gtk.Widget widget);
+    private extern void native_snap_button_enter(Sit.Widget widget);
 
     [CCode (cname = "singularity_snap_button_leave", cheader_filename = "wayland/snap_button.h")]
-    private extern void native_snap_button_leave(Gtk.Widget widget);
+    private extern void native_snap_button_leave(Sit.Widget widget);
 
     private const string ATTACHED_KEY = "singularity-snap-layouts";
 
@@ -15,7 +15,7 @@ namespace Singularity.Widgets.SnapLayouts {
      * Returns `true` when the compositor accepts maximize button hovers
      * from the display of `widget`.
      */
-    public bool is_available(Gtk.Widget widget) {
+    public bool is_available(Sit.Widget widget) {
         return native_snap_button_available(widget);
     }
 
@@ -32,18 +32,18 @@ namespace Singularity.Widgets.SnapLayouts {
      * dropped, since the picker takes its place. Repeated calls on the
      * same button are ignored.
      */
-    public void attach_maximize_button(Gtk.Widget button) {
+    public void attach_maximize_button(Sit.Widget button) {
         if (button.get_data<bool>(ATTACHED_KEY)) return;
         button.set_data<bool>(ATTACHED_KEY, true);
 
-        var motion = new Gtk.EventControllerMotion();
+        var motion = new Sit.EventControllerMotion();
         motion.enter.connect(() => native_snap_button_enter(button));
         motion.leave.connect(() => native_snap_button_leave(button));
         button.add_controller(motion);
 
-        var press = new Gtk.GestureClick();
+        var press = new Sit.GestureClick();
         press.button = 0;
-        press.propagation_phase = Gtk.PropagationPhase.CAPTURE;
+        press.propagation_phase = Sit.PropagationPhase.CAPTURE;
         press.pressed.connect(() => native_snap_button_leave(button));
         button.add_controller(press);
 

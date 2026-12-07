@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Peas;
 
 namespace Singularity {
@@ -65,7 +65,7 @@ namespace Singularity {
          * `null` for no widget. The dock reveals this widget on hover, and
          * keeps it open if the user toggled "Keep expanded" on the item.
          */
-        public abstract Gtk.Widget? create_suffix_widget(string app_id);
+        public abstract Sit.Widget? create_suffix_widget(string app_id);
 
         /**
          * Optional widget overlaid ON TOP of the dock icon - usually a
@@ -79,7 +79,7 @@ namespace Singularity {
          * valign + the `.dock-icon-badge` CSS class. Plugins should keep it
          * small (under ~24px wide) - anything bigger belongs in the suffix.
          */
-        public virtual Gtk.Widget? create_icon_overlay(string app_id) { return null; }
+        public virtual Sit.Widget? create_icon_overlay(string app_id) { return null; }
     }
 
     /**
@@ -109,7 +109,7 @@ namespace Singularity {
      *      falling back to a cached / informative state when it isn't.
      *
      * Widgets choose their own size from `supported_sizes` (e.g. 2×1 row,
-     * 2×2 card). The overview wraps the returned Gtk.Widget in chrome
+     * 2×2 card). The overview wraps the returned Sit.Widget in chrome
      * (drag handle, "remove", "configure") - providers focus on content.
      */
     public interface OverviewWidgetProvider : Object {
@@ -128,7 +128,7 @@ namespace Singularity {
          * `config` is the per-instance Variant previously stored, or null
          * for a fresh instance.
          */
-        public abstract Gtk.Widget create_instance(string instance_id,
+        public abstract Sit.Widget create_instance(string instance_id,
                                                    WidgetSize size,
                                                    Variant? config);
         /** Open a configuration dialog for this instance. Optional. */
@@ -163,7 +163,7 @@ namespace Singularity {
          * The returned widget is displayed in the Singularity Settings app under
          * the plugin's entry.
          */
-        public abstract Gtk.Widget? get_settings_widget();
+        public abstract Sit.Widget? get_settings_widget();
     }
 
     /**
@@ -184,26 +184,26 @@ namespace Singularity {
      */
     public class PluginContext : Object {
         /** Emitted when a plugin adds a widget to the top panel. */
-        public signal void panel_widget_added(Gtk.Widget widget, Gtk.Align alignment);
+        public signal void panel_widget_added(Sit.Widget widget, Sit.Align alignment);
         /** Emitted when a plugin removes a widget from the top panel. */
-        public signal void panel_widget_removed(Gtk.Widget widget);
+        public signal void panel_widget_removed(Sit.Widget widget);
 
         /** Emitted when a plugin adds a widget to the sidebar (SystemView). */
-        public signal void sidebar_widget_added(Gtk.Widget widget);
+        public signal void sidebar_widget_added(Sit.Widget widget);
         /** Emitted when a plugin removes a widget from the sidebar. */
-        public signal void sidebar_widget_removed(Gtk.Widget widget);
+        public signal void sidebar_widget_removed(Sit.Widget widget);
 
         /** Emitted when a plugin adds a widget to the right of the clock button. */
-        public signal void clock_suffix_widget_added(Gtk.Widget widget);
+        public signal void clock_suffix_widget_added(Sit.Widget widget);
         /** Emitted when a plugin removes a widget from the right of the clock button. */
-        public signal void clock_suffix_widget_removed(Gtk.Widget widget);
+        public signal void clock_suffix_widget_removed(Sit.Widget widget);
 
         /** Emitted when a plugin registers a dock context menu provider. */
         public signal void dock_context_menu_provider_added(DockContextMenuProvider provider);
         /** Emitted when a plugin unregisters a dock context menu provider. */
         public signal void dock_context_menu_provider_removed(DockContextMenuProvider provider);
 
-        private Gee.ArrayList<Gtk.Widget> sidebar_widgets = new Gee.ArrayList<Gtk.Widget>();
+        private Gee.ArrayList<Sit.Widget> sidebar_widgets = new Gee.ArrayList<Sit.Widget>();
 
         public PluginContext() {
         }
@@ -212,15 +212,15 @@ namespace Singularity {
          * Adds a widget to the top panel.
          *
          * @param widget    The widget to add.
-         * @param alignment Gtk.Align.START (left), Gtk.Align.CENTER (centre),
-         *                  or Gtk.Align.END (right).
+         * @param alignment Sit.Align.START (left), Sit.Align.CENTER (centre),
+         *                  or Sit.Align.END (right).
          */
-        public void add_panel_widget(Gtk.Widget widget, Gtk.Align alignment) {
+        public void add_panel_widget(Sit.Widget widget, Sit.Align alignment) {
             panel_widget_added(widget, alignment);
         }
 
         /** Removes a previously added widget from the panel. */
-        public void remove_panel_widget(Gtk.Widget widget) {
+        public void remove_panel_widget(Sit.Widget widget) {
             panel_widget_removed(widget);
         }
 
@@ -229,28 +229,28 @@ namespace Singularity {
          *
          * @param widget The widget to add.
          */
-        public void add_sidebar_widget(Gtk.Widget widget) {
+        public void add_sidebar_widget(Sit.Widget widget) {
             if (!sidebar_widgets.contains(widget)) sidebar_widgets.add(widget);
             sidebar_widget_added(widget);
         }
 
         /** Removes a previously added widget from the sidebar. */
-        public void remove_sidebar_widget(Gtk.Widget widget) {
+        public void remove_sidebar_widget(Sit.Widget widget) {
             sidebar_widgets.remove(widget);
             sidebar_widget_removed(widget);
         }
 
-        public Gtk.Widget[] get_sidebar_widgets() {
+        public Sit.Widget[] get_sidebar_widgets() {
             return sidebar_widgets.to_array();
         }
 
         /** Adds a widget to the right of the clock button in the panel. */
-        public void add_clock_suffix_widget(Gtk.Widget widget) {
+        public void add_clock_suffix_widget(Sit.Widget widget) {
             clock_suffix_widget_added(widget);
         }
 
         /** Removes a previously added clock-suffix widget. */
-        public void remove_clock_suffix_widget(Gtk.Widget widget) {
+        public void remove_clock_suffix_widget(Sit.Widget widget) {
             clock_suffix_widget_removed(widget);
         }
 

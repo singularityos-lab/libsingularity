@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 bool gtk_ready = false;
@@ -108,7 +108,7 @@ void test_narrow_width_stacks() {
     buttons[0].measure(Orientation.VERTICAL, -1, out button_min, out button_nat, null, null);
     assert(narrow_min >= wide_min + button_min);
 
-    var window = new Gtk.Window();
+    var window = new Sit.Window();
     window.child = banner;
     window.present();
     banner.allocate(wide, wide_nat, -1, null);
@@ -150,7 +150,7 @@ T? find_child<T>(Widget root) {
 }
 
 void check_selection_list(SelectionRow row, int width) {
-    var window = new Gtk.Window();
+    var window = new Sit.Window();
     window.default_width = width;
     window.default_height = 900;
     var list_parent = new ListBox();
@@ -203,7 +203,7 @@ void test_selection_row_scrolls_long_lists() {
     string[] items = {};
     for (int i = 0; i < 30; i++) items += "Choice %d".printf(i);
     var row = new SelectionRow("Many", items, items[0]);
-    var window = new Gtk.Window();
+    var window = new Sit.Window();
     window.default_width = 360;
     window.default_height = 900;
     var list_parent = new ListBox();
@@ -341,7 +341,7 @@ void test_detail_pane_overlays_on_narrow_widths() {
     var pane = new DetailPane(main);
     pane.panel_width = 400;
     pane.set_panel(panel);
-    var window = new Gtk.Window();
+    var window = new Sit.Window();
     window.child = pane;
     window.present();
     var motion = Singularity.Motion.get_default();
@@ -384,8 +384,8 @@ int main(string[] args) {
         display = start_private_display(runtime_dir);
     } catch (Error e) {
     }
-    gtk_ready = display != null && Gtk.init_check();
-    if (gtk_ready) Gtk.Settings.get_default().gtk_enable_animations = false;
+    gtk_ready = display != null && Sit.init_check();
+    if (gtk_ready) Sit.Settings.get_default().gtk_enable_animations = false;
     Test.add_func("/banner/minimum-is-one-button", test_minimum_is_one_button);
     Test.add_func("/banner/narrow-width-stacks", test_narrow_width_stacks);
     Test.add_func("/selection-row/fits-long-subtitles", test_selection_row_fits_long_subtitles);

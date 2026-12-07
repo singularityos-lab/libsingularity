@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
@@ -147,9 +147,9 @@ namespace Singularity.Widgets {
         public delegate void ClickedCallback();
 
         public static void attach_editable(Widget host, bool with_undo = false) {
-            var click = new Gtk.GestureClick();
+            var click = new Sit.GestureClick();
             click.button = Gdk.BUTTON_SECONDARY;
-            click.set_propagation_phase(Gtk.PropagationPhase.CAPTURE);
+            click.set_propagation_phase(Sit.PropagationPhase.CAPTURE);
             click.pressed.connect((n, x, y) => {
                 var menu = new ContextMenu(host);
                 Gdk.Rectangle rect = { (int) x, (int) y, 1, 1 };
@@ -173,7 +173,7 @@ namespace Singularity.Widgets {
                     () => host.activate_action("selection.select-all", null));
 
                 menu.popup();
-                click.set_state(Gtk.EventSequenceState.CLAIMED);
+                click.set_state(Sit.EventSequenceState.CLAIMED);
             });
             host.add_controller(click);
         }

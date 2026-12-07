@@ -190,45 +190,45 @@ namespace Singularity {
     public delegate ShareContent? ShareSource();
 
     public class Share : Object {
-        public static Widgets.ShareSheet present(Gtk.Window? parent, ShareContent content, Gtk.Application? app = null) {
+        public static Widgets.ShareSheet present(Sit.Window? parent, ShareContent content, Sit.Application? app = null) {
             var sheet = new Widgets.ShareSheet(parent, content, app);
             sheet.open_dialog();
             return sheet;
         }
 
-        public static Widgets.ShareSheet files(Gtk.Window parent, File[] files) {
+        public static Widgets.ShareSheet files(Sit.Window parent, File[] files) {
             return present(parent, new ShareContent.for_files(files));
         }
 
-        public static Widgets.ShareSheet uris(Gtk.Window parent, string[] uris, string title = "") {
+        public static Widgets.ShareSheet uris(Sit.Window parent, string[] uris, string title = "") {
             return present(parent, new ShareContent.for_uris(uris, title));
         }
 
-        public static Widgets.ShareSheet text(Gtk.Window parent, string text, string title = "") {
+        public static Widgets.ShareSheet text(Sit.Window parent, string text, string title = "") {
             return present(parent, new ShareContent.for_text(text, title));
         }
 
-        public static Widgets.ShareSheet copy_link(Gtk.Window parent, File[] files) {
+        public static Widgets.ShareSheet copy_link(Sit.Window parent, File[] files) {
             var sheet = new Widgets.ShareSheet(parent, new ShareContent.for_files(files));
             sheet.open_dialog();
             sheet.run_target("copy-link");
             return sheet;
         }
 
-        public static Widgets.ShareSheet copy_link_for_entry(Gtk.Window parent, string account_id, string entry_id, string name, bool is_folder = false) {
+        public static Widgets.ShareSheet copy_link_for_entry(Sit.Window parent, string account_id, string entry_id, string name, bool is_folder = false) {
             var sheet = new Widgets.ShareSheet(parent, new ShareContent.for_location(new Accounts.CloudLocation(account_id, entry_id, name, is_folder)));
             sheet.open_dialog();
             sheet.run_target("copy-link");
             return sheet;
         }
 
-        public static Widgets.ShareSheet present_entry(Gtk.Window parent, string account_id, string entry_id, string name, bool is_folder = false) {
+        public static Widgets.ShareSheet present_entry(Sit.Window parent, string account_id, string entry_id, string name, bool is_folder = false) {
             var sheet = new Widgets.ShareSheet(parent, new ShareContent.for_location(new Accounts.CloudLocation(account_id, entry_id, name, is_folder)));
             sheet.open_dialog();
             return sheet;
         }
 
-        public static SimpleAction add_action(ActionMap map, Gtk.Window window, owned ShareSource source, string name = "share") {
+        public static SimpleAction add_action(ActionMap map, Sit.Window window, owned ShareSource source, string name = "share") {
             var action = new SimpleAction(name, null);
             action.activate.connect(() => {
                 var content = source();
@@ -238,7 +238,7 @@ namespace Singularity {
             return action;
         }
 
-        public static SimpleAction add_link_action(ActionMap map, Gtk.Window window, owned ShareSource source, string name = "copy-link") {
+        public static SimpleAction add_link_action(ActionMap map, Sit.Window window, owned ShareSource source, string name = "copy-link") {
             var action = new SimpleAction(name, null);
             action.activate.connect(() => {
                 var content = source();

@@ -1,9 +1,9 @@
-using Gtk;
+using Sit;
 
 namespace Singularity.Widgets {
 
     /**
-     * A horizontal tab bar that mirrors the pages of a Gtk.Notebook.
+     * A horizontal tab bar that mirrors the pages of a Sit.Notebook.
      *
      * Automatically synchronizes tabs with notebook pages: adds/removes tabs,
      * tracks the active page, and reflects label changes in real time.
@@ -17,7 +17,7 @@ namespace Singularity.Widgets {
         /**
          * Creates a tab bar bound to the given notebook.
          *
-         * @param notebook The Gtk.Notebook whose pages to mirror
+         * @param notebook The Sit.Notebook whose pages to mirror
          */
         public TabBar(Notebook notebook) {
             Object(orientation: Orientation.HORIZONTAL, spacing: 6);

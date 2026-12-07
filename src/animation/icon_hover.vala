@@ -13,23 +13,23 @@ namespace Singularity.Animation {
             this.limit_ms = limit_ms;
         }
 
-        public static void attach(Gtk.Widget target, Gtk.Image image) {
+        public static void attach(Sit.Widget target, Sit.Image image) {
             var hover = new IconHover();
-            var motion = new Gtk.EventControllerMotion();
-            unowned Gtk.Image icon = image;
+            var motion = new Sit.EventControllerMotion();
+            unowned Sit.Image icon = image;
             motion.enter.connect((x, y) => hover.entered(icon));
             motion.leave.connect(() => hover.left());
             target.add_controller(motion);
         }
 
-        public void entered(Gtk.Image? image, double detail = 1.0) {
+        public void entered(Sit.Image? image, double detail = 1.0) {
             if (hovered) return;
             hovered = true;
             this.detail = detail;
             var icon = WeakRef(image);
             pending = Timeout.add(DWELL, () => {
                 pending = 0;
-                played = animate(icon.get() as Gtk.Image);
+                played = animate(icon.get() as Sit.Image);
                 return Source.REMOVE;
             });
         }
@@ -41,14 +41,14 @@ namespace Singularity.Animation {
             detail = 1.0;
         }
 
-        public void activated(Gtk.Image? image) {
+        public void activated(Sit.Image? image) {
             if (played) return;
             cancel();
             bool running = animate(image);
             if (hovered) played = running;
         }
 
-        private bool animate(Gtk.Image? image) {
+        private bool animate(Sit.Image? image) {
             return image != null && IconMotion.play(image, limit_ms, detail);
         }
 

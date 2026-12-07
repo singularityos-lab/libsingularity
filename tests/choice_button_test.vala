@@ -1,4 +1,4 @@
-using Gtk;
+using Sit;
 using Singularity.Widgets;
 
 int failures = 0;
@@ -49,7 +49,7 @@ int main(string[] args) {
         print("1..0 # SKIP no display\n");
         return 0;
     }
-    Gtk.init();
+    Sit.init();
 
     var button = new ChoiceButton.from_strings({ "Sans", "Serif", "Mono" });
     int notified = 0;
@@ -83,7 +83,7 @@ int main(string[] args) {
     named.selected = 1;
     check(shown(named) == "Beta", "an expression names object entries");
 
-    var win = new Gtk.Window();
+    var win = new Sit.Window();
     win.child = named;
     win.present();
     named.clicked();
