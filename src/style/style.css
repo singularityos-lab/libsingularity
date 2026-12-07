@@ -548,6 +548,24 @@ notebook > header > tabs > tab { padding: 6px 16px; border-radius: 4px 4px 0 0; 
 notebook > header > tabs > tab:checked { background-color: @window_bg; }
 notebook > header > tabs > tab:hover:not(:checked) { background-color: @card_hover_bg; }
 
+dropdown arrow,
+combobox arrow,
+menubutton arrow {
+    min-width: 16px;
+    min-height: 16px;
+    -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
+}
+menubutton arrow.up { -gtk-icon-source: -gtk-icontheme("pan-up-symbolic"); }
+menubutton arrow.left { -gtk-icon-source: -gtk-icontheme("pan-start-symbolic"); }
+menubutton arrow.right { -gtk-icon-source: -gtk-icontheme("pan-end-symbolic"); }
+expander {
+    min-width: 16px;
+    min-height: 16px;
+    -gtk-icon-source: -gtk-icontheme("pan-end-symbolic");
+}
+expander:dir(rtl) { -gtk-icon-source: -gtk-icontheme("pan-start-symbolic"); }
+expander:checked { -gtk-icon-source: -gtk-icontheme("pan-down-symbolic"); }
+
 /* End base GTK4 widget reset */
 .panel-window {
     background-color: transparent;
