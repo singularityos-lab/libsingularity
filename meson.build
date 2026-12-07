@@ -1885,3 +1885,11 @@ pdf_engine_test = executable('pdf-engine-test',
   vala_args: ['--pkg', 'cairo'],
 )
 test('pdf-engine', pdf_engine_test, env: ['TMPDIR=' + meson.current_build_dir()], timeout: 120)
+
+if get_option('xdg-open')
+  executable('xdg-open',
+    files('tools/xdg-open/xdg_open.vala'),
+    dependencies: [dependency('glib-2.0'), dependency('gio-2.0'), meson.get_compiler('vala').find_library('posix')],
+    install: true,
+  )
+endif

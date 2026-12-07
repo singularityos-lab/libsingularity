@@ -12,3 +12,4 @@ option('iride', type: 'feature', value: 'auto', description: 'Play the motion of
 option('zig', type: 'string', value: 'zig', description: 'Zig compiler used to build the libsingularity-system core')
 option('zig-target', type: 'string', value: '', description: 'Zig target triple for the libsingularity-system core, for example aarch64-linux-gnu. Empty builds for the host.')
 option('zig-cpu', type: 'string', value: 'baseline', description: 'Zig CPU model for the libsingularity-system core, for example x86_64_v2 or baseline. Set it empty to build for the host CPU, which is not portable.')
+option('xdg-open', type: 'boolean', value: false, description: 'Install xdg-open, which opens files and links in their default app, or through ush inside a ush session')
