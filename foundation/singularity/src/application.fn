@@ -160,7 +160,7 @@ struct Application {
     fn Register(self, arguments texts.List) Option<i32> {
         const base = self.Base()
         const registered = base.Register(
-            gio.CancellableFrom(nullPointer(), false)
+            gio.CancellableFromNullable(nullPointer())
         ) else {
             return .None
         }

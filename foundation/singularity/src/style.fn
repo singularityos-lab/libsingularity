@@ -794,6 +794,11 @@ fn LoadCss(css String) void {
     addProvider(css, 802)
 }
 
+// Loads application style rules beneath the shared theme, so theme rules win.
+fn LoadCssUnderTheme(css String) void {
+    addProvider(css, 600)
+}
+
 fn addProvider(css String, priority u32) void {
     if css == "" return
     loadInto(newProvider(priority), css)
