@@ -1,0 +1,33 @@
+format foundation.lock/v1
+root singularity 0.1.0
+target linux
+package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
+package sit.gdk 0.1.0 sha256:8d7444c02c8495bfea1460dfae6267c7d2dfa1a17a8707ed0f9548ffecb2157f path ../../../sit/foundation/gdk
+package sit.gio 0.1.0 sha256:442db9865329b2a86294b43a11d016dde587c628236ad7d7a335c9eacaf28f8e path ../../../sit/foundation/gio
+package sit.glib 0.1.0 sha256:f7cc0fee21ec2fdec79c0ac04fe4b0cf90946c73d3f78442e6cbf23c2d10f322 path ../../../sit/foundation/glib
+package sit.gobject 0.1.0 sha256:76597fa7936a93fe69480308d61e444ffdc2e66528f111e112f81098f7de9a2c path ../../../sit/foundation/gobject
+package sit.gtk 0.1.0 sha256:eae8fee1b6b6d5f026d0a5527ab309d5934ced676ad6acb27605cbc47e1040ff path ../../../sit/foundation/gtk
+package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../../sit/foundation/pango
+package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+edge singularity reals
+edge singularity sit.gdk
+edge singularity sit.gio
+edge singularity sit.glib
+edge singularity sit.gobject
+edge singularity sit.gtk
+edge singularity sit.pango
+edge singularity texts
+edge sit.gdk sit.gio
+edge sit.gdk sit.glib
+edge sit.gdk sit.gobject
+edge sit.gdk sit.pango
+edge sit.gio sit.glib
+edge sit.gio sit.gobject
+edge sit.gobject sit.glib
+edge sit.gtk sit.gdk
+edge sit.gtk sit.gio
+edge sit.gtk sit.glib
+edge sit.gtk sit.gobject
+edge sit.gtk sit.pango
+edge sit.pango sit.glib
+edge sit.pango sit.gobject

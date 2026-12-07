@@ -1,0 +1,271 @@
+package singularity
+
+import reals
+import std.env
+import std.fs
+import std.text
+import sit.gdk
+import sit.gtk
+import texts
+
+struct rgb {
+    red f64
+    green f64
+    blue f64
+}
+
+fn defaultAccent() String {
+    "#3584e4"
+}
+
+fn hexDigit(code u64) u64 {
+    if code >= 48 && code <= 57 return code - 48
+    if code >= 97 && code <= 102 return code - 87
+    if code >= 65 && code <= 70 return code - 55
+    0
+}
+
+fn hexChannel(hex String, offset u64) f64 {
+    const high = hexDigit(texts.ByteAt(hex, offset))
+    const low = hexDigit(texts.ByteAt(hex, offset + 1))
+    reals.OfUnsigned(high * 16 + low)
+}
+
+fn parseHex(hex String) rgb {
+    rgb {
+        red = hexChannel(hex, 1)
+        green = hexChannel(hex, 3)
+        blue = hexChannel(hex, 5)
+    }
+}
+
+fn byteText(value f64) String {
+    const whole = reals.Whole(reals.Clamped(value + 0.5, 0.0, 255.0))
+    const unsigned = u64.From(whole) else {
+        return "00"
+    }
+    texts.PadLeft(texts.FormatUnsigned(unsigned, 16), 2)
+}
+
+fn hexOf(color rgb) String {
+    const value = "#" + byteText(color.red) + byteText(color.green) +
+        byteText(color.blue)
+    texts.Replace(value, " ", "0")
+}
+
+fn linear(value f64) f64 {
+    const scaled = value / 255.0
+    if scaled <= 0.04045 return scaled / 12.92
+    reals.Exp(2.4 * reals.Log((scaled + 0.055) / 1.055))
+}
+
+fn luminance(color rgb) f64 {
+    0.2126 * linear(color.red) + 0.7152 * linear(color.green) +
+        0.0722 * linear(color.blue)
+}
+
+fn contrast(left rgb, right rgb) f64 {
+    const a = luminance(left)
+    const b = luminance(right)
+    (reals.Larger(a, b) + 0.05) / (reals.Smaller(a, b) + 0.05)
+}
+
+fn mixed(left rgb, right rgb, factor f64) rgb {
+    rgb {
+        red = (1.0 - factor) * left.red + factor * right.red
+        green = (1.0 - factor) * left.green + factor * right.green
+        blue = (1.0 - factor) * left.blue + factor * right.blue
+    }
+}
+
+fn readableAccent(hex String) String {
+    const color = parseHex(hex)
+    const surface = parseHex("#f6f5f4")
+    const black = parseHex("#000000")
+    var step = 0
+    while step <= 20 {
+        const shade = mixed(color, black, reals.Of(i64.From(step)) / 20.0)
+        if contrast(shade, surface) >= 3.0 {
+            if step == 0 return text.Copy(hex)
+            return hexOf(shade)
+        }
+        step += 1
+    }
+    "#000000"
+}
+
+fn foregroundFor(hex String) String {
+    const background = parseHex(hex)
+    const onWhite = contrast(background, parseHex("#ffffff"))
+    if onWhite >= 3.0 return "#ffffff"
+    if contrast(background, parseHex("#1c1c1c")) > onWhite return "#1c1c1c"
+    "#ffffff"
+}
+
+fn alphaOf(hex String, alpha String) String {
+    const color = parseHex(hex)
+    "rgba(" + byteDecimal(color.red) + ", " + byteDecimal(color.green) +
+        ", " + byteDecimal(color.blue) + ", " + alpha + ")"
+}
+
+fn byteDecimal(value f64) String {
+    const whole = u64.From(reals.Whole(value)) else {
+        return "0"
+    }
+    texts.FormatUnsigned(whole, 10)
+}
+
+fn accentCss(hex String) String {
+    const foreground = foregroundFor(hex)
+    const base = parseHex("#f6f5f4")
+    const tint = hexOf(mixed(base, parseHex(hex), 0.08))
+    const tinted = mixed(parseHex("#e8e8e8"), parseHex(hex), 0.05)
+    const toolbar = hexOf(mixed(base, tinted, 0.85))
+    "@define-color accent_color " + hex + ";\n" +
+        "@define-color accent_bg @accent_color;\n" +
+        "@define-color accent_bg_color @accent_color;\n" +
+        "@define-color accent_fg " + foreground + ";\n" +
+        "@define-color accent_fg_color " + foreground + ";\n" +
+        "@define-color window_tint " + tint + ";\n" +
+        "@define-color overview_bg @window_tint;\n" +
+        "@define-color toolbar_bg " + toolbar + ";\n" +
+        "@define-color headerbar_bg_color @toolbar_bg;\n" +
+        "@define-color theme_selected_bg_color @accent_color;\n" +
+        "@define-color theme_selected_fg_color @accent_fg;\n" +
+        "@define-color selected_bg_color @accent_color;\n" +
+        "@define-color selected_fg_color @accent_fg;\n" +
+        "@define-color theme_fg_color @text_color;\n" +
+        "@define-color theme_text_color @text_color;\n" +
+        "@define-color theme_bg_color @window_bg;\n" +
+        "@define-color theme_base_color @window_bg;\n" +
+        "selection { background-color: @accent_color; color: @accent_fg; }\n" +
+        ":selected { background-color: @accent_color; color: @accent_fg; }\n" +
+        ":focus { border-color: @accent_color; }\n" +
+        ".boxed-list > row:selected { background-color: " +
+        alphaOf(hex, "0.20") + "; }\n"
+}
+
+fn switchCss(hex String) String {
+    "switch:checked { background-color: " + hex + "; border-color: " + hex +
+        "; }\n" + ".singularity listbox row:selected, " +
+        ".singularity .boxed-list > row:selected { background-color: " +
+        alphaOf(hex, "0.20") + "; }\n"
+}
+
+fn dataDirectories() texts.List {
+    var directories = texts.NewList()
+    const home = env.Get("XDG_DATA_HOME") else {
+        return directories
+    }
+    match home {
+        Some(value): directories.Append($value)
+        None: {}
+    }
+    const system = env.Get("XDG_DATA_DIRS") else {
+        return directories
+    }
+    var listed = "/usr/local/share:/usr/share"
+    match system {
+        Some(value): {
+            if value != "" {
+                listed = value
+            }
+        }
+        None: {}
+    }
+    const parts = texts.Split(listed, 58)
+    var index = 0
+    while index < parts.Len() {
+        directories.Append(parts.At(index))
+        index += 1
+    }
+    directories
+}
+
+// Finds a data file below the XDG data directories.
+//
+// Returns an empty String when no directory has it.
+fn FindData(relative String) String {
+    const directories = dataDirectories()
+    var index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/" + relative
+        index += 1
+        const present = fs.Exists(path) else {
+            continue
+        }
+        if present return path
+    }
+    ""
+}
+
+fn readStyle(name String) String {
+    const path = FindData("singularity/style/" + name)
+    if path == "" return ""
+    const body = fs.ReadTextSync(path, 16777216) else {
+        return ""
+    }
+    body
+}
+
+fn addProvider(css String, priority u32) void {
+    if css == "" return
+    const provider = gtk.NewCssProvider()
+    provider.LoadFromString(css)
+    const display = gdk.DisplayGetDefault()
+    match display {
+        Some(screen): gtk.StyleContextAddProviderForDisplay(
+            screen,
+            provider,
+            priority
+        )
+        None: {}
+    }
+}
+
+// Loads the shared Singularity look: colours, structure and accent.
+fn LoadTheme() void {
+    const accent = readableAccent(defaultAccent())
+    const colors = readStyle("style.light.css")
+    const structure = texts.Replace(
+        texts.Replace(readStyle("style.css"), "/* @button-defaults */", ""),
+        "/* @singularity-button */",
+        ""
+    )
+    const accented = accentCss(accent)
+    const base = colors + "\n" + accented + "\n" +
+        readStyle("button-defaults.css") + "\n" +
+        readStyle("singularity-button.css")
+    addProvider(base, 599)
+    addProvider(colors + "\n" + structure + "\n" + accented, 800)
+    addProvider(switchCss(accent) + avatarCss(), 801)
+}
+
+// Loads an application style sheet above the shared theme.
+fn LoadStyle(path String) void {
+    const body = fs.ReadTextSync(path, 16777216) else {
+        return
+    }
+    addProvider(body, 801)
+}
+
+fn avatarCss() String {
+    ".singularity-avatar { border-radius: 9999px; color: #ffffff;" +
+        " font-weight: 800; font-size: 13px; }\n" +
+        ".singularity-avatar-large { font-size: 42px; }\n" +
+        ".singularity-avatar-0 { background-color: #3584e4; }\n" +
+        ".singularity-avatar-1 { background-color: #2190a4; }\n" +
+        ".singularity-avatar-2 { background-color: #3a944a; }\n" +
+        ".singularity-avatar-3 { background-color: #c88800; }\n" +
+        ".singularity-avatar-4 { background-color: #ed5b00; }\n" +
+        ".singularity-avatar-5 { background-color: #e62d42; }\n" +
+        ".singularity-avatar-6 { background-color: #d56199; }\n" +
+        ".singularity-avatar-7 { background-color: #9141ac; }\n" +
+        ".singularity-avatar-8 { background-color: #6f8396; }\n" +
+        ".singularity-avatar-9 { background-color: #986a44; }\n"
+}
+
+// Loads application style rules above the shared theme.
+fn LoadCss(css String) void {
+    addProvider(css, 802)
+}

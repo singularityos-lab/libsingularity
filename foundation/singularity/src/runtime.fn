@@ -1,0 +1,113 @@
+package singularity
+
+import sit.glib
+import sit.gobject
+import sit.gtk
+
+// Carries one application message and an optional instance with it.
+struct Event {
+    // Identifies the message.
+    Code u64
+    // Holds an instance that came with the message, such as a chosen file.
+    Item Option<gobject.Object>
+}
+
+// Posts application messages from widget callbacks.
+//
+// An Emitter is a plain value: callbacks capture it and post a numeric
+// message, and the application loop handles the message with its state.
+struct Emitter {
+    queue glib.QueueRef
+
+    // Posts a message.
+    fn Emit(self, code u64) void {
+        // SAFETY: a null item carries no instance.
+        unsafe {
+            self.queue.Push(code, null<*void>())
+        }
+    }
+
+    // Posts a message together with an instance the receiver gets.
+    fn EmitWith(self, code u64, item gobject.IsObject) void {
+        const reference = gobject.Own(item.Pointer(), false)
+        // SAFETY: the extra reference is adopted when the event is taken.
+        unsafe {
+            self.queue.Push(code, reference)
+        }
+    }
+
+    // Returns a callback that posts a message.
+    fn Handler(self, code u64) fn() void {
+        const queue = self.queue
+        fn() void capture(queue, code) {
+            // SAFETY: a null item carries no instance.
+            unsafe {
+                queue.Push(code, null<*void>())
+            }
+        }
+    }
+}
+
+// Owns the toolkit loop and the message queue of an application.
+struct Runtime {
+    queue glib.Queue
+    running bool
+
+    // Returns the emitter widgets use to post messages.
+    fn Emitter(self) Emitter {
+        Emitter { queue = self.queue.Ref() }
+    }
+
+    // Waits for the next message, running the toolkit meanwhile.
+    //
+    // Returns nothing once Quit was called and no message is waiting.
+    fn Next(&self) Option<Event> {
+        while true {
+            const waiting = self.queue.Pop()
+            match waiting {
+                Some(message): {
+                    return .Some(eventOf(message))
+                }
+                None: {}
+            }
+            if !self.running return .None
+            discard glib.Iterate(true)
+        }
+        .None
+    }
+
+    // Ends the loop after the waiting messages.
+    fn Quit(&self) void {
+        self.running = false
+    }
+
+    // Posts a message after a delay in milliseconds.
+    fn After(self, milliseconds u32, code u64) u32 {
+        const emitter = self.Emitter()
+        glib.TimeoutAddFull(
+            0,
+            milliseconds,
+            fn() bool capture(emitter, code) {
+                emitter.Emit(code)
+                false
+            }
+        )
+    }
+}
+
+fn eventOf(message glib.Message) Event {
+    Event {
+        Code = message.Code
+        Item = gobject.ObjectFromOptional(message.Item, true)
+    }
+}
+
+// Starts the toolkit for an application and loads the Singularity theme.
+fn Start(identifier String, name String) Runtime {
+    glib.SetPrgname(identifier)
+    glib.SetApplicationName(name)
+    gtk.Init()
+    gtk.WindowSetDefaultIconName(identifier)
+    LoadTheme()
+    Runtime { queue = glib.NewQueue() running = true }
+}

@@ -1,0 +1,224 @@
+package singularity
+
+import sit.gtk
+
+// Holds a Singularity application window: sidebar, content and the
+// floating bubble bar over the content.
+struct AppWindow {
+    // Holds the native window.
+    Window gtk.Window
+    sidebar gtk.Box
+    scroller gtk.ScrolledWindow
+    revealer gtk.Revealer
+    content gtk.Box
+    bubbles gtk.Box
+
+    // Places a widget in the sidebar, replacing the previous one.
+    fn SetSidebar(self, widget gtk.IsWidget) void {
+        clearChildren(self.sidebar)
+        widget.SetVexpand(true)
+        self.sidebar.Append(gtk.WidgetFrom(widget.Pointer(), false))
+    }
+
+    // Sets the sidebar width in pixels.
+    fn SetSidebarWidth(self, width i32) void {
+        self.scroller.SetSizeRequest(width, -1)
+    }
+
+    // Shows or hides the sidebar.
+    fn SetSidebarVisible(self, visible bool) void {
+        self.revealer.SetRevealChild(visible)
+    }
+
+    // Tells whether the sidebar is shown.
+    fn SidebarVisible(self) bool {
+        self.revealer.GetRevealChild()
+    }
+
+    // Places the main content, replacing the previous one.
+    fn SetContent(self, widget gtk.IsWidget) void {
+        clearChildren(self.content)
+        widget.SetHexpand(true)
+        widget.SetVexpand(true)
+        self.content.Append(gtk.WidgetFrom(widget.Pointer(), false))
+    }
+
+    // Adds a bubble to the floating bar, before the window controls.
+    fn AddBubble(self, widget gtk.IsWidget) void {
+        widget.AddCssClass("singularity-hover-btn")
+        widget.SetValign(.Center)
+        self.bubbles.Append(gtk.WidgetFrom(widget.Pointer(), false))
+    }
+
+    // Shows the window.
+    fn Present(self) void {
+        self.Window.Present()
+    }
+
+    // Destroys the window.
+    fn Destroy(self) void {
+        self.Window.Destroy()
+    }
+
+    // Posts a message for the keys a mapping recognises.
+    //
+    // The mapping gets the key value and the modifier state and returns a
+    // message, or 0 to let the key through.
+    fn OnKey(self, emitter Emitter, $mapping fn(u32, u32) u64) void {
+        const keys = gtk.NewEventControllerKey()
+        keys.SetPropagationPhase(.Capture)
+        discard keys.ConnectKeyPressed(
+            fn(value u32, code u32, state u32) bool capture(
+                emitter,
+                $mapping
+            ) {
+                discard code
+                const message = mapping(value, state)
+                if message == 0 return false
+                emitter.Emit(message)
+                true
+            }
+        )
+        self.Window.AddController(keys)
+    }
+}
+
+fn clearChildren(box gtk.Box) void {
+    while true {
+        const child = box.GetFirstChild()
+        match child {
+            Some(widget): box.Remove(widget)
+            None: {
+                return
+            }
+        }
+    }
+}
+
+// Removes every child of a box.
+fn ClearBox(box gtk.Box) void {
+    clearChildren(box)
+}
+
+fn windowControl(icon String, tooltip String) gtk.Button {
+    const button = gtk.NewButtonFromIconName(icon)
+    button.AddCssClass("flat")
+    button.AddCssClass("singularity-hover-btn")
+    button.AddCssClass("singularity-window-control")
+    button.SetSizeRequest(20, 20)
+    button.SetValign(.Center)
+    button.SetTooltipText(tooltip)
+    button
+}
+
+fn dragBubble() gtk.WindowHandle {
+    const grip = gtk.NewImageFromIconName("list-drag-handle-symbolic")
+    const holder = gtk.NewBox(.Horizontal, 0)
+    holder.AddCssClass("singularity-hover-btn")
+    holder.AddCssClass("image-button")
+    holder.AddCssClass("singularity-window-control")
+    holder.SetSizeRequest(20, 20)
+    holder.SetValign(.Center)
+    holder.SetTooltipText("Drag Window")
+    holder.Append(grip)
+    const handle = gtk.NewWindowHandle()
+    handle.SetValign(.Center)
+    handle.SetChild(holder)
+    handle
+}
+
+fn bubbleRow(bubbles gtk.Box, emitter Emitter, closeCode u64) gtk.Box {
+    const row = gtk.NewBox(.Horizontal, 4)
+    row.SetHalign(.Fill)
+    row.SetValign(.Start)
+    row.SetHexpand(true)
+    row.SetMarginTop(10)
+    row.SetMarginStart(10)
+    row.SetMarginEnd(10)
+    row.AddCssClass("singularity-hover-row")
+    row.AddCssClass("singularity-hover-controls")
+    const spacer = gtk.NewBox(.Horizontal, 0)
+    spacer.SetHexpand(true)
+    spacer.SetCanTarget(false)
+    row.Append(spacer)
+    const right = gtk.NewBox(.Horizontal, 4)
+    right.Append(bubbles)
+    right.Append(dragBubble())
+    const close = windowControl("window-close-symbolic", "Close Window")
+    discard close.ConnectClicked(emitter.Handler(closeCode))
+    right.Append(close)
+    row.Append(right)
+    row
+}
+
+// Creates an application window.
+//
+// Closing it, by the close bubble or by the system, posts closeCode; the
+// application destroys the window when it is ready.
+fn NewAppWindow(
+    title String,
+    width i32,
+    height i32,
+    emitter Emitter,
+    closeCode u64
+) AppWindow {
+    const window = gtk.NewWindow()
+    window.SetTitle(title)
+    window.SetDefaultSize(width, height)
+    window.AddCssClass("singularity")
+    window.AddCssClass("singularity-app")
+    window.AddCssClass("floating-bubbles")
+    const hidden = gtk.NewBox(.Vertical, 0)
+    hidden.SetVisible(false)
+    window.SetTitlebar(hidden)
+    discard window.ConnectCloseRequest(
+        fn() bool capture(emitter, closeCode) {
+            emitter.Emit(closeCode)
+            true
+        }
+    )
+    const frame = gtk.NewBox(.Vertical, 0)
+    frame.AddCssClass("singularity-app-frame")
+    frame.SetHexpand(true)
+    frame.SetVexpand(true)
+    frame.SetOverflow(.Hidden)
+    window.SetChild(frame)
+    const main = gtk.NewBox(.Horizontal, 0)
+    main.AddCssClass("singularity")
+    main.SetVexpand(true)
+    frame.Append(main)
+    const sidebar = gtk.NewBox(.Vertical, 0)
+    sidebar.AddCssClass("window-sidebar")
+    const scroller = gtk.NewScrolledWindow()
+    scroller.SetSizeRequest(180, -1)
+    scroller.SetHexpand(false)
+    scroller.SetPolicy(.Never, .Automatic)
+    scroller.SetChild(sidebar)
+    const revealer = gtk.NewRevealer()
+    revealer.SetTransitionType(.SlideRight)
+    revealer.SetTransitionDuration(200)
+    revealer.SetRevealChild(false)
+    revealer.SetHexpand(false)
+    revealer.SetChild(scroller)
+    main.Append(revealer)
+    const overlay = gtk.NewOverlay()
+    overlay.AddCssClass("singularity-hover-overlay")
+    overlay.SetHexpand(true)
+    overlay.SetVexpand(true)
+    main.Append(overlay)
+    const content = gtk.NewBox(.Vertical, 0)
+    content.AddCssClass("singularity-content")
+    content.SetHexpand(true)
+    content.SetVexpand(true)
+    overlay.SetChild(content)
+    const bubbles = gtk.NewBox(.Horizontal, 4)
+    overlay.AddOverlay(bubbleRow(bubbles, emitter, closeCode))
+    AppWindow {
+        Window = window
+        sidebar = sidebar
+        scroller = scroller
+        revealer = revealer
+        content = content
+        bubbles = bubbles
+    }
+}

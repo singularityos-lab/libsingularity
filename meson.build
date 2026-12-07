@@ -1369,6 +1369,14 @@ endforeach
 install_data('data/gtk-theme/index.theme', install_dir: sing_theme_dir)
 
 install_subdir('data/avatars', install_dir: get_option('datadir') / 'singularity')
+install_data(
+  'src/style/style.css',
+  'src/style/style.light.css',
+  'src/style/style.dark.css',
+  'src/style/button-defaults.css',
+  'src/style/singularity-button.css',
+  install_dir: get_option('datadir') / 'singularity' / 'style',
+)
 
 calendar_test = executable(
   'calendar-test',

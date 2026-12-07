@@ -1,0 +1,14 @@
+format foundation.package/v1
+name singularity
+version 0.1.0
+language 1
+fcs strict
+source src
+dependency sit.glib 0.1.0 path ../../../sit/foundation/glib
+dependency sit.gobject 0.1.0 path ../../../sit/foundation/gobject
+dependency sit.gio 0.1.0 path ../../../sit/foundation/gio
+dependency sit.gdk 0.1.0 path ../../../sit/foundation/gdk
+dependency sit.pango 0.1.0 path ../../../sit/foundation/pango
+dependency sit.gtk 0.1.0 path ../../../sit/foundation/gtk
+dependency reals ^0.1.4 registry foundation
+dependency texts ^0.1.13 registry foundation
