@@ -9,11 +9,9 @@ import sit.gobject
 import sit.gio
 import sit.gdk
 import sit.gtk
+import singularity.style
 import texts
 
-extern c fn nativeEmbeddedStyle(
-    which i32
-) *const u8 as singularity_embedded_style
 
 struct providers {
     base *void
@@ -56,10 +54,7 @@ fn brandIcons() String {
 }
 
 fn embedded(which i32) String {
-    // SAFETY: the embedded style sheets are static NUL-terminated strings.
-    unsafe {
-        return glib.TextFromPointer(nativeEmbeddedStyle(which))
-    }
+    style.Sheet(which)
 }
 
 fn styleSheet(name String, which i32) String {

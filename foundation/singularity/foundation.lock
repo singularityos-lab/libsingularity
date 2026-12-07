@@ -1,8 +1,8 @@
 format foundation.lock/v1
 root singularity 0.1.0
 target linux
-foreign c singularity-style 0.1.0 path native abi c/v1 sha256:572ed531d55219b484986d78c0763391c8c4c2a3df7d8629838d64182ec4f056
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
+package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022d3e924a61ce1508f84edf24 path ../../src
 package sit.gdk 0.1.0 sha256:29e320e606ade9f0230f1d50ee210ecf67a0e0f17f6ca456dd487a80f46a8a4f path ../../../sit/foundation/gdk
 package sit.gio 0.1.0 sha256:6045a3a1b938a8680d942c98297e8d41e489c1286fcd14b3da1df031b8505dfe path ../../../sit/foundation/gio
 package sit.glib 0.1.0 sha256:9b5c0315fb84f1ba91c6e7fcd6f156fd688921aadbf953853ae9ccf0041816ad path ../../../sit/foundation/glib
@@ -11,6 +11,7 @@ package sit.gtk 0.1.0 sha256:edfec63346af2789190b38c0bfaca7c2989bc7ae9b69219eb97
 package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../../sit/foundation/pango
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
 edge singularity reals
+edge singularity singularity.style
 edge singularity sit.gdk
 edge singularity sit.gio
 edge singularity sit.glib

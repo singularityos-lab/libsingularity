@@ -10,7 +10,6 @@ dependency sit.gio 0.1.0 path ../../../sit/foundation/gio
 dependency sit.gdk 0.1.0 path ../../../sit/foundation/gdk
 dependency sit.pango 0.1.0 path ../../../sit/foundation/pango
 dependency sit.gtk 0.1.0 path ../../../sit/foundation/gtk
+dependency singularity.style 0.1.0 path ../../src
 dependency reals ^0.1.4 registry foundation
 dependency texts ^0.1.13 registry foundation
-native_source native/style.c
-foreign c singularity-style 0.1.0 path native abi c/v1

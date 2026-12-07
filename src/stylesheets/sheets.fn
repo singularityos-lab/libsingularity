@@ -1,0 +1,29 @@
+package singularity.style
+
+import std.bytes
+import std.text
+
+extern c fn nativeEmbeddedStyle(
+    which i32
+) *const u8 as singularity_embedded_style
+
+extern c fn nativeLength(value *const u8) usize as strlen
+
+// Returns a built-in style sheet.
+//
+// 0 is the structure, 1 the light colours, 2 the dark colours, 3 the button
+// defaults, 4 the Singularity button and 5 the high contrast overlay.
+fn Sheet(which i32) String {
+    // SAFETY: the style sheets are static NUL-terminated strings.
+    unsafe {
+        const raw = nativeEmbeddedStyle(which)
+        const length = u64.From(nativeLength(raw))
+        const copied = bytes.CopyFromRaw(raw, length) else {
+            return ""
+        }
+        const decoded = copied.Text() else {
+            return ""
+        }
+        return text.Copy(decoded)
+    }
+}

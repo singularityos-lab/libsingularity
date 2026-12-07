@@ -1,0 +1,4 @@
+format foundation.lock/v1
+root singularity.style 0.1.0
+target linux
+foreign c singularity-style 0.1.0 path style abi c/v1 sha256:58b207310ee3640ef21515c731491efb5095d0dd6b65108667f9c4bcb1261b64

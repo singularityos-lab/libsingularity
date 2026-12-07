@@ -1,0 +1,8 @@
+format foundation.package/v1
+name singularity.style
+version 0.1.0
+language 1
+fcs strict
+source stylesheets
+native_source style/embed.c
+foreign c singularity-style 0.1.0 path style abi c/v1
