@@ -1,0 +1,15 @@
+package singularity.system
+
+fn unsignedOf(value i64) u64 {
+    const converted = u64.From(value) else {
+        return 0
+    }
+    converted
+}
+
+fn intOf(value i64) i32 {
+    const converted = i32.From(value) else {
+        return 0 if value < 0 else 2147483647
+    }
+    converted
+}

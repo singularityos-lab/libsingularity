@@ -1,0 +1,18 @@
+package singularity.system
+
+test "hue, saturation and value round trip through red, green and blue" {
+    const red = RgbToHsv(1.0, 0.0, 0.0)
+    expect(red.Hue == 0.0 && red.Saturation == 1.0 && red.Value == 1.0)
+    const green = RgbToHsv(0.0, 1.0, 0.0)
+    expect(green.Hue == 120.0)
+    const blue = RgbToHsv(0.0, 0.0, 1.0)
+    expect(blue.Hue == 240.0)
+    const magenta = RgbToHsv(1.0, 0.0, 1.0)
+    expect(magenta.Hue == 300.0)
+    expect(HsvToHex(0.0, 1.0, 1.0) == "#ff0000")
+    expect(HsvToHex(120.0, 1.0, 1.0) == "#00ff00")
+    expect(HsvToHex(240.0, 1.0, 0.5) == "#000080")
+    expect(HsvToHex(-60.0, 1.0, 1.0) == "#ff00ff")
+    expect(HsvToHex(0.0, 0.0, 0.0) == "#000000")
+    expect(SrgbLuminance(1.0, 1.0, 1.0) > 0.999)
+}

@@ -1,0 +1,7 @@
+format foundation.lock/v1
+root singularity.system 0.1.0
+target linux
+package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
+package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+edge singularity.system reals
+edge singularity.system texts

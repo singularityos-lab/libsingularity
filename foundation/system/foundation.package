@@ -1,0 +1,9 @@
+format foundation.package/v1
+name singularity.system
+version 0.1.0
+language 1
+fcs strict
+source src
+test_source tests
+dependency reals ^0.1.4 registry foundation
+dependency texts ^0.1.13 registry foundation

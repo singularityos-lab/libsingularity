@@ -1,0 +1,826 @@
+package singularity.system
+
+import std.json
+import std.parse
+import std.text
+import reals
+import texts
+
+// Names the part of a tile a drop lands on.
+enum TileZone {
+    // Places the new tile on the left.
+    Left
+    // Places the new tile on the right.
+    Right
+    // Places the new tile above.
+    Top
+    // Places the new tile below.
+    Bottom
+    // Replaces the tile.
+    Center
+}
+
+methods TileZone {
+    // Tells whether the new tile goes before the old one.
+    fn IsBefore(self) bool {
+        match self {
+            Left: true
+            Top: true
+            _: false
+        }
+    }
+
+    // Tells whether the zone splits side by side.
+    fn IsHorizontal(self) bool {
+        match self {
+            Left: true
+            Right: true
+            _: false
+        }
+    }
+}
+
+// Returns the zone of a tile under a point, from the tile size.
+fn TileZoneAt(x f64, y f64, width f64, height f64) TileZone {
+    const across = x / reals.Larger(1.0, width)
+    const down = y / reals.Larger(1.0, height)
+    const middleAcross = across >= 0.25 && across <= 0.75
+    if middleAcross && down >= 0.25 && down <= 0.75 return .Center
+    var edge = across
+    var zone = TileZone.Left
+    if 1.0 - across < edge {
+        edge = 1.0 - across
+        zone = .Right
+    }
+    if down < edge {
+        edge = down
+        zone = .Top
+    }
+    if 1.0 - down < edge return .Bottom
+    zone
+}
+
+// Names a direction to move between tiles.
+enum TileDirection {
+    // Moves to the tile on the left.
+    Left
+    // Moves to the tile on the right.
+    Right
+    // Moves to the tile above.
+    Up
+    // Moves to the tile below.
+    Down
+}
+
+// Holds one node of a tile layout: a tile, or a split of two nodes.
+struct TileNode {
+    // Names the tile of a leaf; empty for a split.
+    Tile String
+    // Tells whether a split places its children side by side.
+    Horizontal bool
+    // Holds the share of the first child, from 0.05 to 0.95.
+    Ratio f64
+    // Holds the first child of a split.
+    Start Option<own TileNode>
+    // Holds the second child of a split.
+    End Option<own TileNode>
+
+    // Tells whether the node is a tile.
+    fn IsLeaf(self) bool {
+        self.Tile != ""
+    }
+
+    // Counts the tiles under the node.
+    fn Count(&self) i32 {
+        if self.Tile != "" return 1
+        var ids = texts.NewList()
+        collectTiles(&self, &ids)
+        ids.Len()
+    }
+
+    // Returns a deep copy of the node.
+    fn Copy(&self) own TileNode {
+        const start = replace self.Start with .None
+        const end = replace self.End with .None
+        var first = copyChild($start)
+        var second = copyChild($end)
+        self.Start = replace first.Kept with .None
+        self.End = replace second.Kept with .None
+        own TileNode {
+            Tile = text.Copy(self.Tile)
+            Horizontal = self.Horizontal
+            Ratio = self.Ratio
+            Start = replace first.Copied with .None
+            End = replace second.Copied with .None
+        }
+    }
+}
+
+struct copiedChild {
+    Kept Option<own TileNode>
+    Copied Option<own TileNode>
+}
+
+fn copyChild($child Option<own TileNode>) copiedChild {
+    match child {
+        Some(node): {
+            var kept = node
+            const copied = kept.Copy()
+            copiedChild { Kept = .Some($kept) Copied = .Some($copied) }
+        }
+        None: copiedChild { Kept = .None Copied = .None }
+    }
+}
+
+// Returns a tile leaf.
+fn TileLeaf(id String) own TileNode {
+    own TileNode {
+        Tile = text.Copy(id)
+        Horizontal = false
+        Ratio = 0.5
+        Start = .None
+        End = .None
+    }
+}
+
+// Returns a split of two nodes; the ratio is kept between 0.05 and 0.95.
+fn TileSplit(
+    horizontal bool,
+    $start own TileNode,
+    $end own TileNode,
+    ratio f64
+) own TileNode {
+    own TileNode {
+        Tile = ""
+        Horizontal = horizontal
+        Ratio = reals.Clamped(ratio, 0.05, 0.95)
+        Start = .Some($start)
+        End = .Some($end)
+    }
+}
+
+// Holds a tile area as fractions of the whole layout.
+struct TileRect {
+    // Holds the left edge.
+    X f64
+    // Holds the top edge.
+    Y f64
+    // Holds the width.
+    Width f64
+    // Holds the height.
+    Height f64
+}
+
+fn tileRect(x f64, y f64, width f64, height f64) TileRect {
+    TileRect { X = x Y = y Width = width Height = height }
+}
+
+fn collectTiles(&node TileNode, &ids texts.List) void {
+    if node.Tile != "" {
+        ids.Append(text.Copy(node.Tile))
+        return
+    }
+    const start = replace node.Start with .None
+    match start {
+        Some(child): {
+            var held = child
+            collectTiles(&held, &ids)
+            node.Start = .Some($held)
+        }
+        None: {}
+    }
+    const end = replace node.End with .None
+    match end {
+        Some(child): {
+            var held = child
+            collectTiles(&held, &ids)
+            node.End = .Some($held)
+        }
+        None: {}
+    }
+}
+
+fn holdsTile(&node TileNode, id String) bool {
+    var ids = texts.NewList()
+    collectTiles(&node, &ids)
+    ids.Contains(id)
+}
+
+fn splitLeaf(
+    &node TileNode,
+    target String,
+    id String,
+    horizontal bool,
+    before bool
+) bool {
+    if node.Tile != "" {
+        if node.Tile != target return false
+        const moved = TileLeaf(node.Tile)
+        const inserted = TileLeaf(id)
+        node.Tile = ""
+        node.Horizontal = horizontal
+        node.Ratio = 0.5
+        if before {
+            node.Start = .Some($inserted)
+            node.End = .Some($moved)
+            return true
+        }
+        node.Start = .Some($moved)
+        node.End = .Some($inserted)
+        return true
+    }
+    var done = false
+    const start = replace node.Start with .None
+    match start {
+        Some(child): {
+            var held = child
+            done = splitLeaf(&held, target, id, horizontal, before)
+            node.Start = .Some($held)
+        }
+        None: {}
+    }
+    if done return true
+    const end = replace node.End with .None
+    match end {
+        Some(child): {
+            var held = child
+            done = splitLeaf(&held, target, id, horizontal, before)
+            node.End = .Some($held)
+        }
+        None: {}
+    }
+    done
+}
+
+fn renameTile(&node TileNode, from String, to String) bool {
+    if node.Tile != "" {
+        if node.Tile != from return false
+        node.Tile = text.Copy(to)
+        return true
+    }
+    var done = false
+    const start = replace node.Start with .None
+    match start {
+        Some(child): {
+            var held = child
+            done = renameTile(&held, from, to)
+            node.Start = .Some($held)
+        }
+        None: {}
+    }
+    if done return true
+    const end = replace node.End with .None
+    match end {
+        Some(child): {
+            var held = child
+            done = renameTile(&held, from, to)
+            node.End = .Some($held)
+        }
+        None: {}
+    }
+    done
+}
+
+fn removeTile(
+    $node own TileNode,
+    id String,
+    &removed bool
+) Option<own TileNode> {
+    var current = node
+    if current.Tile != "" {
+        const matched = current.Tile == id
+        removed = matched
+        if matched return .None
+        return .Some($current)
+    }
+    const start = replace current.Start with .None
+    match start {
+        Some(child): {
+            var childRemoved = false
+            const kept = removeTile($child, id, &childRemoved)
+            if childRemoved {
+                removed = true
+                match kept {
+                    Some(left): {
+                        current.Start = .Some($left)
+                        return .Some($current)
+                    }
+                    None: {
+                        return replace current.End with .None
+                    }
+                }
+            }
+            current.Start = kept
+        }
+        None: {}
+    }
+    const end = replace current.End with .None
+    match end {
+        Some(child): {
+            var childRemoved = false
+            const kept = removeTile($child, id, &childRemoved)
+            if childRemoved {
+                removed = true
+                match kept {
+                    Some(left): {
+                        current.End = .Some($left)
+                        return .Some($current)
+                    }
+                    None: {
+                        return replace current.Start with .None
+                    }
+                }
+            }
+            current.End = kept
+        }
+        None: {}
+    }
+    removed = false
+    .Some($current)
+}
+
+fn locateTile(
+    &node TileNode,
+    id String,
+    area TileRect,
+    &found TileRect
+) bool {
+    if node.Tile != "" {
+        if node.Tile != id return false
+        found = area
+        return true
+    }
+    var first = tileRect(area.X, area.Y, area.Width, area.Height * node.Ratio)
+    var second = tileRect(
+        area.X,
+        area.Y + first.Height,
+        area.Width,
+        area.Height - first.Height
+    )
+    if node.Horizontal {
+        first = tileRect(area.X, area.Y, area.Width * node.Ratio, area.Height)
+        second = tileRect(
+            area.X + first.Width,
+            area.Y,
+            area.Width - first.Width,
+            area.Height
+        )
+    }
+    var done = false
+    const start = replace node.Start with .None
+    match start {
+        Some(child): {
+            var held = child
+            done = locateTile(&held, id, first, &found)
+            node.Start = .Some($held)
+        }
+        None: {}
+    }
+    if done return true
+    const end = replace node.End with .None
+    match end {
+        Some(child): {
+            var held = child
+            done = locateTile(&held, id, second, &found)
+            node.End = .Some($held)
+        }
+        None: {}
+    }
+    done
+}
+
+fn spanOverlap(start f64, size f64, otherStart f64, otherSize f64) f64 {
+    const end = reals.Smaller(start + size, otherStart + otherSize)
+    end - reals.Larger(start, otherStart)
+}
+
+fn wrapRoot(
+    $node own TileNode,
+    id String,
+    horizontal bool,
+    before bool
+) own TileNode {
+    var whole = node
+    const count = reals.Of(i64.From(whole.Count()))
+    const share = count / (count + 1.0)
+    if before return TileSplit(horizontal, TileLeaf(id), $whole, 1.0 - share)
+    TileSplit(horizontal, $whole, TileLeaf(id), share)
+}
+
+// Holds a tiling layout as a binary tree of splits.
+//
+// Every change reports whether it happened, so the owner can redraw.
+struct TileTree {
+    root Option<own TileNode>
+
+    // Returns a copy of the root node, if any.
+    fn Root(&self) Option<own TileNode> {
+        const taken = replace self.root with .None
+        var copied = copyChild($taken)
+        self.root = replace copied.Kept with .None
+        replace copied.Copied with .None
+    }
+
+    // Counts the tiles.
+    fn Size(&self) i32 {
+        self.Tiles().Len()
+    }
+
+    // Tells whether the layout holds no tile.
+    fn IsEmpty(&self) bool {
+        self.Tiles().Len() == 0
+    }
+
+    // Returns the tile ids in layout order.
+    fn Tiles(&self) texts.List {
+        var ids = texts.NewList()
+        const taken = replace self.root with .None
+        match taken {
+            Some(node): {
+                var held = node
+                collectTiles(&held, &ids)
+                self.root = .Some($held)
+            }
+            None: {}
+        }
+        ids
+    }
+
+    // Tells whether the layout holds a tile.
+    fn Contains(&self, id String) bool {
+        self.Tiles().Contains(id)
+    }
+
+    // Adds a tile next to the last one, alternating the split direction.
+    fn Add(&self, id String) bool {
+        if self.Contains(id) return false
+        const ids = self.Tiles()
+        if ids.Len() == 0 {
+            self.root = .Some(TileLeaf(id))
+            return true
+        }
+        const odd = ids.Len() % 2 == 1
+        const zone = TileZone.Right if odd else TileZone.Bottom
+        self.Split(ids.At(ids.Len() - 1), id, zone)
+    }
+
+    // Splits a tile to place a new one in a zone of it.
+    //
+    // An empty or unknown target splits the whole layout.
+    fn Split(&self, target String, id String, zone TileZone) bool {
+        match zone {
+            Center: {
+                return false
+            }
+            _: {}
+        }
+        if self.Contains(id) return false
+        const horizontal = zone.IsHorizontal()
+        const before = zone.IsBefore()
+        const known = target != "" && self.Contains(target)
+        const old = replace self.root with .None
+        match old {
+            Some(node): {
+                var held = node
+                if known {
+                    discard splitLeaf(&held, target, id, horizontal, before)
+                    self.root = .Some($held)
+                    return true
+                }
+                self.root = .Some(wrapRoot($held, id, horizontal, before))
+            }
+            None: {
+                self.root = .Some(TileLeaf(id))
+            }
+        }
+        true
+    }
+
+    // Removes a tile; its sibling takes the freed space.
+    fn Remove(&self, id String) bool {
+        if !self.Contains(id) return false
+        const old = replace self.root with .None
+        match old {
+            Some(node): {
+                var removed = false
+                self.root = removeTile($node, id, &removed)
+            }
+            None: {}
+        }
+        true
+    }
+
+    // Moves a tile into a zone of another tile.
+    fn Move(&self, id String, target String, zone TileZone) bool {
+        if id == target return false
+        match zone {
+            Center: {
+                return false
+            }
+            _: {}
+        }
+        if !self.Contains(id) || !self.Contains(target) return false
+        discard self.Remove(id)
+        self.Split(target, id, zone)
+    }
+
+    // Exchanges the places of two tiles.
+    fn Swap(&self, first String, second String) bool {
+        if first == second return false
+        if !self.Contains(first) || !self.Contains(second) return false
+        const marker = "\t\tswap"
+        const old = replace self.root with .None
+        match old {
+            Some(node): {
+                var held = node
+                discard renameTile(&held, first, marker)
+                discard renameTile(&held, second, first)
+                discard renameTile(&held, marker, second)
+                self.root = .Some($held)
+            }
+            None: {}
+        }
+        true
+    }
+
+    // Replaces the whole layout.
+    fn ReplaceRoot(&self, $node Option<own TileNode>) void {
+        self.root = node
+    }
+
+    // Returns the area of a tile as fractions of the layout.
+    fn Geometry(&self, id String) Option<TileRect> {
+        var found = tileRect(0.0, 0.0, 1.0, 1.0)
+        var located = false
+        const old = replace self.root with .None
+        match old {
+            Some(node): {
+                var held = node
+                const whole = tileRect(0.0, 0.0, 1.0, 1.0)
+                located = locateTile(&held, id, whole, &found)
+                self.root = .Some($held)
+            }
+            None: {}
+        }
+        if !located return .None
+        .Some(found)
+    }
+
+    // Returns the closest tile in a direction, or an empty text.
+    fn Neighbor(&self, id String, direction TileDirection) String {
+        const located = self.Geometry(id)
+        var from = tileRect(0.0, 0.0, 1.0, 1.0)
+        match located {
+            Some(area): {
+                from = area
+            }
+            None: {
+                return ""
+            }
+        }
+        const centerX = from.X + from.Width / 2.0
+        const centerY = from.Y + from.Height / 2.0
+        var best = ""
+        var bestScore = 1.0e300
+        const ids = self.Tiles()
+        var index = 0
+        while index < ids.Len() {
+            const other = ids.At(index)
+            index += 1
+            if other == id continue
+            const area = self.Geometry(other)
+            var rect = tileRect(0.0, 0.0, 0.0, 0.0)
+            match area {
+                Some(found): {
+                    rect = found
+                }
+                None: {}
+            }
+            const score = neighborScore(from, rect, direction, centerX, centerY)
+            if score < bestScore {
+                bestScore = score
+                best = text.Copy(other)
+            }
+        }
+        best
+    }
+
+    // Writes the layout as JSON; an empty layout is null.
+    fn ToJson(&self) String {
+        const old = replace self.root with .None
+        var value = json.Value.Null
+        match old {
+            Some(node): {
+                var held = node
+                value = nodeJson(&held)
+                self.root = .Some($held)
+            }
+            None: {}
+        }
+        const written = json.Stringify($value) else {
+            return "null"
+        }
+        written
+    }
+}
+
+fn neighborScore(
+    from TileRect,
+    rect TileRect,
+    direction TileDirection,
+    centerX f64,
+    centerY f64
+) f64 {
+    const none = 1.0e300
+    const across = spanOverlap(from.Y, from.Height, rect.Y, rect.Height)
+    const along = spanOverlap(from.X, from.Width, rect.X, rect.Width)
+    const offsetY = reals.Abs(rect.Y + rect.Height / 2.0 - centerY)
+    const offsetX = reals.Abs(rect.X + rect.Width / 2.0 - centerX)
+    var gap = rect.Y - (from.Y + from.Height)
+    var overlap = along
+    var offset = offsetX
+    match direction {
+        Left: {
+            gap = from.X - (rect.X + rect.Width)
+            overlap = across
+            offset = offsetY
+        }
+        Right: {
+            gap = rect.X - (from.X + from.Width)
+            overlap = across
+            offset = offsetY
+        }
+        Up: {
+            gap = from.Y - (rect.Y + rect.Height)
+        }
+        Down: {}
+    }
+    if gap < -0.000001 || overlap <= 0.000001 return none
+    gap * 10.0 + offset
+}
+
+fn nodeJson(&node TileNode) json.Value {
+    var object = json.NewObject()
+    if node.Tile != "" {
+        setMember(&object, "tile", .Text(text.Copy(node.Tile)))
+        return .Object($object)
+    }
+    const orientation = "horizontal" if node.Horizontal else "vertical"
+    setMember(&object, "orientation", .Text(orientation))
+    setMember(&object, "ratio", .Number(reals.Shortest(node.Ratio)))
+    const start = replace node.Start with .None
+    match start {
+        Some(child): {
+            var held = child
+            setMember(&object, "start", nodeJson(&held))
+            node.Start = .Some($held)
+        }
+        None: {}
+    }
+    const end = replace node.End with .None
+    match end {
+        Some(child): {
+            var held = child
+            setMember(&object, "end", nodeJson(&held))
+            node.End = .Some($held)
+        }
+        None: {}
+    }
+    .Object($object)
+}
+
+fn textMember(&object json.Object, key String) String {
+    const taken = object.Take(key)
+    match taken {
+        Some(value): {
+            match value {
+                Text(found): text.Copy(found)
+                _: ""
+            }
+        }
+        None: ""
+    }
+}
+
+fn readNode($value json.Value) Option<own TileNode> {
+    match value {
+        Object(found): {
+            var object = found
+            const tile = textMember(&object, "tile")
+            if tile != "" return .Some(TileLeaf(tile))
+            const orientation = textMember(&object, "orientation")
+            if orientation != "horizontal" && orientation != "vertical" {
+                return .None
+            }
+            var ratio = 0.5
+            const number = object.Take("ratio")
+            match number {
+                Some(entry): {
+                    match entry {
+                        Number(digits): {
+                            const parsed = parse.F64(digits) else {
+                                return .None
+                            }
+                            ratio = parsed
+                        }
+                        _: {}
+                    }
+                }
+                None: {}
+            }
+            const start = readChild(&object, "start")
+            const end = readChild(&object, "end")
+            match start {
+                Some(first): {
+                    match end {
+                        Some(second): {
+                            const horizontal = orientation == "horizontal"
+                            .Some(TileSplit(horizontal, $first, $second, ratio))
+                        }
+                        None: .None
+                    }
+                }
+                None: .None
+            }
+        }
+        _: .None
+    }
+}
+
+fn readChild(&object json.Object, key String) Option<own TileNode> {
+    const taken = object.Take(key)
+    match taken {
+        Some(value): readNode($value)
+        None: .None
+    }
+}
+
+// Reads a layout written by ToJson.
+//
+// Returns nothing unless the layout holds exactly the expected tiles, each
+// once.
+fn TileTreeFromJson(source String, expected texts.List) Option<TileTree> {
+    const value = json.Parse(source) else {
+        return .None
+    }
+    const node = readNode($value)
+    var tree = NewTileTree()
+    match node {
+        Some(root): {
+            tree.ReplaceRoot(.Some($root))
+        }
+        None: {
+            return .None
+        }
+    }
+    const found = tree.Tiles()
+    if found.Len() != expected.Len() return .None
+    var index = 0
+    while index < found.Len() {
+        const id = found.At(index)
+        if found.FindFrom(id, index + 1) != -1 return .None
+        if !expected.Contains(id) return .None
+        index += 1
+    }
+    .Some($tree)
+}
+
+// Builds a layout that splits the tiles in halves, alternating direction.
+fn BalancedTileTree(ids texts.List, horizontalFirst bool) TileTree {
+    var tree = NewTileTree()
+    if ids.Len() > 0 {
+        tree.ReplaceRoot(
+            .Some(buildBalanced(ids, 0, ids.Len(), horizontalFirst))
+        )
+    }
+    tree
+}
+
+fn buildBalanced(
+    ids texts.List,
+    first i32,
+    count i32,
+    horizontal bool
+) own TileNode {
+    if count == 1 return TileLeaf(ids.At(first))
+    const firstCount = count / 2
+    const start = buildBalanced(ids, first, firstCount, !horizontal)
+    const end = buildBalanced(
+        ids,
+        first + firstCount,
+        count - firstCount,
+        !horizontal
+    )
+    const share = reals.Of(i64.From(firstCount)) / reals.Of(i64.From(count))
+    TileSplit(horizontal, $start, $end, share)
+}
+
+// Returns an empty layout.
+fn NewTileTree() TileTree {
+    TileTree { root = .None }
+}
+
+fn setMember(&object json.Object, key String, $value json.Value) void {
+    // Keys written here are distinct, so a duplicate key cannot occur.
+    discard object.Set(text.Copy(key), $value)
+}
