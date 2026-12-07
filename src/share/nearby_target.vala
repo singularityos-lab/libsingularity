@@ -28,24 +28,28 @@ namespace Singularity.Widgets {
             var client = NearbyClient.get_default();
             client.start();
             sheet.begin_work(_("Looking for Devices…"));
-            client.refresh.begin((o, r) => {
-                client.refresh.end(r);
-                if (!content.has_files) {
-                    sheet.end_work();
-                    show_devices(sheet, content, new Variant[0]);
-                    return;
-                }
-                client.list.begin("ListBluetoothDevices", null, (o2, r2) => {
-                    var bluetooth = client.list.end(r2);
-                    sheet.end_work();
-                    show_devices(sheet, content, client.bluetooth_available ? bluetooth : new Variant[0]);
+            client.scan.begin();
+            Timeout.add(1500, () => {
+                client.refresh.begin((o, r) => {
+                    client.refresh.end(r);
+                    if (!content.has_files) {
+                        sheet.end_work();
+                        show_devices(sheet, content, new Variant[0]);
+                        return;
+                    }
+                    client.list.begin("ListBluetoothDevices", null, (o2, r2) => {
+                        var bluetooth = client.list.end(r2);
+                        sheet.end_work();
+                        show_devices(sheet, content, client.bluetooth_available ? bluetooth : new Variant[0]);
+                    });
                 });
+                return Source.REMOVE;
             });
         }
 
         private void show_devices(ShareSheet sheet, ShareContent content, Variant[] bluetooth) {
             var client = NearbyClient.get_default();
-            var nearby = client.usable_devices();
+            var nearby = client.receivers();
             if (nearby.size == 0 && bluetooth.length == 0) {
                 var box = new Box(Orientation.VERTICAL, 12);
                 var status = new StatusPage();
@@ -71,7 +75,7 @@ namespace Singularity.Widgets {
                 var group = new PreferencesGroup(_("Devices"), hint);
                 var rows = new Widget[0];
                 foreach (var d in nearby) {
-                    if (!d.has_plugin("share")) continue;
+                    if (!d.can_send_to) continue;
                     var row = new ActionRow(d.name, d.status_text());
                     var icon = new Image.from_icon_name(d.full_icon_name);
                     icon.pixel_size = 32;

@@ -472,6 +472,7 @@ libsingularity_sources = files(
   'src/share/continue_menu.vala',
   'src/share/screen_targets.vala',
   'src/share/nearby_target.vala',
+  'src/share/nearby_visibility_row.vala',
   'src/share/presence_colors.vala',
   'src/share/live_session.vala',
   'src/text_recognition/recognized_text.vala',

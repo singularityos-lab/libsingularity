@@ -37,6 +37,9 @@ namespace Singularity {
             get { return input_output != "" && input_end > input_start; }
         }
         public int notification_count { get; set; default = 0; }
+        public bool relayed { get; set; default = false; }
+        public bool can_receive { get; set; default = false; }
+        public string protocol { get; set; default = ""; }
 
         public NearbyDevice(string id) {
             Object(id: id);
@@ -60,6 +63,25 @@ namespace Singularity {
 
         public bool takes_apps {
             get { return usable && (can_move_apps || can_show_apps); }
+        }
+
+        public bool pairable {
+            get { return protocol == "" || protocol == "sinty" || protocol == "kdeconnect"; }
+        }
+
+        public bool can_send_to {
+            get { return paired ? usable && has_plugin("share") : reachable && can_receive; }
+        }
+
+        public string protocol_name {
+            owned get {
+                switch (protocol) {
+                    case "localsend": return "LocalSend";
+                    case "quickshare": return "Quick Share";
+                    case "kdeconnect": return "KDE Connect";
+                    default: return "Sinty";
+                }
+            }
         }
 
         public void update_from(Variant dict) {
@@ -100,6 +122,9 @@ namespace Singularity {
             input_state = str(dict, "input-state", "");
             var nc = dict.lookup_value("notification-count", VariantType.INT32);
             notification_count = nc != null ? nc.get_int32() : 0;
+            relayed = flag(dict, "relayed");
+            can_receive = flag(dict, "can-receive");
+            protocol = str(dict, "protocol", "");
         }
 
         private static string str(Variant d, string key, string fallback) {
@@ -115,8 +140,10 @@ namespace Singularity {
         public string status_text() {
             if (pair_state == "incoming") return _("Wants to pair");
             if (pair_state == "requested") return _("Waiting for %s").printf(name);
+            if (!paired && can_receive) return protocol_name;
             if (!paired) return reachable ? _("Not paired") : _("Not nearby");
             if (!reachable) return _("Not connected");
+            if (relayed) return _("Over the internet");
             if (battery >= 0) {
                 return charging ? _("Connected, %d%%, charging").printf(battery) : _("Connected, %d%%").printf(battery);
             }
@@ -145,6 +172,12 @@ namespace Singularity {
         public Gee.ArrayList<NearbyDevice> devices { get; default = new Gee.ArrayList<NearbyDevice>(); }
         public bool running { get; private set; default = false; }
         public bool discoverable { get; private set; default = true; }
+        public string visibility { get; private set; default = "contacts"; }
+        public int64 visible_until { get; private set; default = 0; }
+        public bool signed_in { get; private set; default = false; }
+        public bool account_clipboard { get; private set; default = true; }
+        public int clipboard_minutes { get; private set; default = 60; }
+        public bool clipboard_synced { get; private set; default = false; }
         public string device_name { get; private set; default = ""; }
         public string receive_folder { get; private set; default = ""; }
         public bool bluetooth_available { get; private set; default = false; }
@@ -321,6 +354,18 @@ namespace Singularity {
                 if (v != null) bluetooth_available = v.get_boolean();
                 v = all.lookup_value("RunCommandsAllowed", VariantType.BOOLEAN);
                 if (v != null) run_commands_allowed = v.get_boolean();
+                v = all.lookup_value("VisibilityMode", VariantType.STRING);
+                if (v != null) visibility = v.get_string();
+                v = all.lookup_value("VisibleUntil", VariantType.INT64);
+                if (v != null) visible_until = v.get_int64();
+                v = all.lookup_value("SignedIn", VariantType.BOOLEAN);
+                if (v != null) signed_in = v.get_boolean();
+                v = all.lookup_value("AccountClipboard", VariantType.BOOLEAN);
+                if (v != null) account_clipboard = v.get_boolean();
+                v = all.lookup_value("ClipboardMinutes", VariantType.INT32);
+                if (v != null) clipboard_minutes = v.get_int32();
+                v = all.lookup_value("ClipboardSynced", VariantType.BOOLEAN);
+                if (v != null) clipboard_synced = v.get_boolean();
                 running = true;
             } catch (Error e) {
                 debug("nearby: %s", e.message);
@@ -330,6 +375,49 @@ namespace Singularity {
 
         public NearbyDevice? find(string id) {
             return by_id[id];
+        }
+
+        public const string[] VISIBILITIES = { "nobody", "devices", "contacts", "everyone" };
+
+        public static string visibility_label(string mode) {
+            switch (mode) {
+                case "nobody": return _("No One");
+                case "devices": return _("My Devices");
+                case "everyone": return _("Everyone for 10 Minutes");
+                default: return _("Contacts Only");
+            }
+        }
+
+        public static string visibility_detail(string mode) {
+            switch (mode) {
+                case "nobody": return _("Hidden, and nothing can be sent to this device");
+                case "devices": return _("Only devices paired with this one see it and send to it");
+                case "everyone": return _("Anyone nearby, including Android and LocalSend, then back to your previous choice");
+                default: return _("Your devices and people in your contacts who use Sinty");
+            }
+        }
+
+        public string visibility_status() {
+            if (visibility != "everyone" || visible_until <= 0) return visibility_label(visibility);
+            int64 left = visible_until - get_real_time() / TimeSpan.SECOND;
+            if (left <= 0) return visibility_label(visibility);
+            int minutes = (int) ((left + 59) / 60);
+            return ngettext("Everyone, %d more minute", "Everyone, %d more minutes", minutes).printf(minutes);
+        }
+
+        public async void choose_visibility(string mode) {
+            yield simple("SetVisibility", new Variant("(s)", mode));
+            yield refresh();
+        }
+
+        public async void scan() {
+            yield simple("Scan", null);
+        }
+
+        public Gee.List<NearbyDevice> receivers() {
+            var result = new Gee.ArrayList<NearbyDevice>();
+            foreach (var d in devices) if (d.can_send_to) result.add(d);
+            return result;
         }
 
         public Gee.List<NearbyDevice> usable_devices() {
