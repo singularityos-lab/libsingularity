@@ -1,0 +1,351 @@
+package singularity
+
+import std.collections
+import sit.glib
+import sit.gobject
+import sit.gio
+import sit.gtk
+import texts
+
+extern c fn applicationRun(
+    application *void,
+    count i32,
+    values **u8
+) i32 as g_application_run
+
+extern c fn commandLineArguments(
+    line *void,
+    count *i32
+) **u8 as g_application_command_line_get_arguments
+
+extern c fn freeVector(values **u8) void as g_strfreev
+
+extern c fn setAccels(
+    application *void,
+    detailed *const u8,
+    accels **const u8
+) void as gtk_application_set_accels_for_action
+
+extern c fn statefulAction(
+    name *const u8,
+    kind *void,
+    state *void
+) *void as g_simple_action_new_stateful
+
+extern c fn simpleAction(
+    name *const u8,
+    kind *void
+) *void as g_simple_action_new
+
+extern c fn setActionState(
+    target *void,
+    state *void
+) void as g_simple_action_set_state
+
+fn handlesCommandLine() u32 {
+    8
+}
+
+fn nonUnique() u32 {
+    32
+}
+
+fn newSimpleAction(name String) gio.SimpleAction {
+    const named = glib.NewCText(name)
+    // SAFETY: the name is copied; the action has no parameter.
+    unsafe {
+        return gio.SimpleActionFrom(
+            simpleAction(named.Pointer(), nullPointer()),
+            true
+        )
+    }
+}
+
+// Holds the native vector of a list of strings for one call.
+struct textVector {
+    texts own collections.List<glib.CText>
+    slots *void
+    count i32
+
+    // Returns the vector, ended by a null entry.
+    //
+    // SAFETY: the pointer is valid while this vector is alive.
+    fn Pointer(self) **u8 {
+        // SAFETY: the slots stay alive while this vector lives.
+        unsafe {
+            return pointerCast<**u8>(self.slots)
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the slots came from calloc and are released once.
+        unsafe {
+            release(self.slots)
+        }
+    }
+}
+
+fn newtextVector(values texts.List) textVector {
+    const size = usize.From(values.Len() + 1) else {
+        panic("negative length")
+    }
+    var made = textVector {
+        texts = collections.NewList<glib.CText>()
+        slots = nullPointer()
+        count = values.Len()
+    }
+    // SAFETY: calloc gives zeroed slots, the last one stays null.
+    unsafe {
+        made.slots = allocate(size, 8)
+    }
+    var index = 0
+    while index < values.Len() {
+        const copied = glib.NewCText(values.At(index))
+        const offset = usize.From(index) else { panic("negative index") }
+        // SAFETY: the slot lies inside the allocation; the text is kept.
+        unsafe {
+            const slot = pointerFromAddress<**const u8>(
+                pointerAddress(made.slots) + offset * 8
+            )
+            *slot = copied.Pointer()
+        }
+        made.texts.PushFront($copied)
+        index += 1
+    }
+    made
+}
+
+// Reads the arguments of a command line forwarded by another instance.
+fn CommandLineArguments(item gobject.Object) texts.List {
+    var found = texts.NewList()
+    var count i32 = 0
+    // SAFETY: the item is a live command line; the vector is copied and freed.
+    unsafe {
+        const values = commandLineArguments(item.Pointer(), addressOf(count))
+        var index = 0
+        while index < count {
+            const offset = usize.From(index) else { panic("negative index") }
+            const slot = pointerFromAddress<**u8>(
+                pointerAddress(pointerCast<*void>(values)) + offset * 8
+            )
+            found.Append(glib.TextFromPointer(*slot))
+            index += 1
+        }
+        freeVector(values)
+    }
+    found
+}
+
+// Reads the working directory of a forwarded command line.
+fn CommandLineDirectory(item gobject.Object) String {
+    const line = gio.ApplicationCommandLineFrom(item.Pointer(), false)
+    line.GetCwd()
+}
+
+// Holds the GTK application: one instance per user unless asked
+// otherwise, with its actions, accelerators and menu bar.
+struct Application {
+    // Holds the native application.
+    Native gtk.Application
+    emitter Emitter
+
+    // Returns the GIO view of the application.
+    fn Base(self) gio.Application {
+        gio.ApplicationFrom(self.Native.Pointer(), false)
+    }
+
+    // Takes the bus name. Returns nothing when this is the first
+    // instance; otherwise forwards the command line to the running one
+    // and returns its exit status.
+    fn Register(self, arguments texts.List) Option<i32> {
+        const base = self.Base()
+        const registered = base.Register(
+            gio.CancellableFrom(nullPointer(), false)
+        ) else {
+            return .None
+        }
+        discard registered
+        if !base.GetIsRemote() return .None
+        const vector = newtextVector(arguments)
+        // SAFETY: the vector lives across the call.
+        unsafe {
+            return .Some(
+                applicationRun(base.Pointer(), vector.count, vector.Pointer())
+            )
+        }
+    }
+
+    // Adds an application action that posts a message when activated.
+    fn AddAction(self, name String, code u64) gio.SimpleAction {
+        const command = newSimpleAction(name)
+        const emitter = self.emitter
+        discard gobject.ConnectNotice(
+            command.Pointer(),
+            "activate",
+            fn() void capture(emitter, code) {
+                emitter.Emit(code)
+            }
+        )
+        gio.ActionMapFrom(self.Native.Pointer(), false).AddAction(command)
+        command
+    }
+
+    // Sets the keyboard shortcuts of an action, such as "app.quit".
+    fn SetAccels(self, detailed String, accels texts.List) void {
+        const named = glib.NewCText(detailed)
+        const vector = newtextVector(accels)
+        // SAFETY: the name and the vector outlive the call, which copies them.
+        unsafe {
+            setAccels(
+                self.Native.Pointer(),
+                named.Pointer(),
+                pointerCast<**const u8>(vector.Pointer())
+            )
+        }
+    }
+
+    // Sets the menu bar, shown in the top panel or the App Menu.
+    fn SetMenubar(self, menu gio.Menu) void {
+        self.Native.SetMenubar(menu)
+    }
+
+    // Returns the session bus connection of the application.
+    fn Bus(self) Option<Bus> {
+        const found = self.Base().GetDbusConnection()
+        match found {
+            Some(connection): {
+                return .Some(Bus { pointer = connection.Pointer() })
+            }
+            None: {
+                return .None
+            }
+        }
+    }
+
+    // Returns the object path of the application on the bus.
+    fn ObjectPath(self) String {
+        self.Base().GetDbusObjectPath()
+    }
+
+    // Returns the application id.
+    fn Id(self) String {
+        self.Base().GetApplicationId()
+    }
+
+    // Keeps the application alive without windows.
+    fn Hold(self) void {
+        self.Base().Hold()
+    }
+
+    // Undoes one Hold.
+    fn Release(self) void {
+        self.Base().Release()
+    }
+}
+
+// Creates the application. Activation and command lines forwarded by
+// other instances post activateCode and commandCode; the command line
+// comes as the event item, read with CommandLineArguments.
+fn NewApplication(
+    identifier String,
+    emitter Emitter,
+    single bool,
+    activateCode u64,
+    commandCode u64
+) Application {
+    var flags = handlesCommandLine()
+    if !single {
+        flags = flags | nonUnique()
+    }
+    const native = gtk.NewApplication(identifier, flags)
+    const base = gio.ApplicationFrom(native.Pointer(), false)
+    discard base.ConnectActivate(
+        fn() void capture(emitter, activateCode) {
+            emitter.Emit(activateCode)
+        }
+    )
+    discard base.ConnectCommandLine(
+        fn(line gio.ApplicationCommandLine) i32 capture(emitter, commandCode) {
+            emitter.EmitWith(commandCode, line)
+            0
+        }
+    )
+    Application { Native = native emitter = emitter }
+}
+
+// Holds an action with an on or off state, such as fullscreen.
+struct ToggleAction {
+    // Holds the native action.
+    Native gio.SimpleAction
+
+    // Changes the state shown by menus.
+    fn SetState(self, active bool) void {
+        const state = VariantBool(active)
+        // SAFETY: the action is alive and takes its own reference.
+        unsafe {
+            setActionState(self.Native.Pointer(), state.Pointer())
+        }
+    }
+}
+
+// Adds an action with an on or off state to an action map such as an
+// application window; activating it posts a message.
+fn AddToggleAction(
+    map gio.IsActionMap,
+    name String,
+    active bool,
+    emitter Emitter,
+    code u64
+) ToggleAction {
+    const named = glib.NewCText(name)
+    const state = VariantBool(active)
+    var pointer = nullPointer()
+    // SAFETY: the action takes its own reference on the state.
+    unsafe {
+        pointer = statefulAction(
+            named.Pointer(),
+            nullPointer(),
+            state.Pointer()
+        )
+    }
+    const command = gio.SimpleActionFrom(pointer, true)
+    discard gobject.ConnectNotice(
+        command.Pointer(),
+        "activate",
+        fn() void capture(emitter, code) {
+            emitter.Emit(code)
+        }
+    )
+    gio.ActionMapFrom(map.Pointer(), false).AddAction(command)
+    ToggleAction { Native = command }
+}
+
+// Adds a plain command to an action map such as an application window.
+fn AddWindowAction(
+    map gio.IsActionMap,
+    name String,
+    emitter Emitter,
+    code u64
+) gio.SimpleAction {
+    const command = newSimpleAction(name)
+    discard gobject.ConnectNotice(
+        command.Pointer(),
+        "activate",
+        fn() void capture(emitter, code) {
+            emitter.Emit(code)
+        }
+    )
+    gio.ActionMapFrom(map.Pointer(), false).AddAction(command)
+    command
+}
+
+// Builds a menu section from label and detailed command pairs.
+fn MenuSection(entries texts.List) gio.Menu {
+    const menu = gio.NewMenu()
+    var index = 0
+    while index + 1 < entries.Len() {
+        menu.Append(entries.At(index), entries.At(index + 1))
+        index += 2
+    }
+    menu
+}

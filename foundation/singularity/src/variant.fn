@@ -1,0 +1,510 @@
+package singularity
+
+import std.text
+import sit.glib
+import texts
+
+extern c fn variantRefSink(value *void) *void as g_variant_ref_sink
+
+extern c fn variantRef(value *void) *void as g_variant_ref
+
+extern c fn variantUnref(value *void) void as g_variant_unref
+
+extern c fn variantNewString(value *const u8) *void as g_variant_new_string
+
+extern c fn variantNewObjectPath(
+    value *const u8
+) *void as g_variant_new_object_path
+
+extern c fn variantNewBoolean(value i32) *void as g_variant_new_boolean
+
+extern c fn variantNewInt32(value i32) *void as g_variant_new_int32
+
+extern c fn variantNewUint32(value u32) *void as g_variant_new_uint32
+
+extern c fn variantNewInt64(value i64) *void as g_variant_new_int64
+
+extern c fn variantNewUint64(value u64) *void as g_variant_new_uint64
+
+extern c fn variantNewDouble(value f64) *void as g_variant_new_double
+
+extern c fn variantNewVariant(value *void) *void as g_variant_new_variant
+
+extern c fn variantTypeNew(spelling *const u8) *void as g_variant_type_new
+
+extern c fn variantTypeFree(kind *void) void as g_variant_type_free
+
+extern c fn variantBuilderNew(kind *void) *void as g_variant_builder_new
+
+extern c fn variantBuilderAdd(
+    builder *void,
+    value *void
+) void as g_variant_builder_add_value
+
+extern c fn variantBuilderEnd(builder *void) *void as g_variant_builder_end
+
+extern c fn variantBuilderUnref(builder *void) void as g_variant_builder_unref
+
+extern c fn variantChildren(value *void) usize as g_variant_n_children
+
+extern c fn variantChild(
+    value *void,
+    index usize
+) *void as g_variant_get_child_value
+
+extern c fn variantGetString(
+    value *void,
+    length *usize
+) *const u8 as g_variant_get_string
+
+extern c fn variantGetBoolean(value *void) i32 as g_variant_get_boolean
+
+extern c fn variantGetInt32(value *void) i32 as g_variant_get_int32
+
+extern c fn variantGetUint32(value *void) u32 as g_variant_get_uint32
+
+extern c fn variantGetInt64(value *void) i64 as g_variant_get_int64
+
+extern c fn variantGetUint64(value *void) u64 as g_variant_get_uint64
+
+extern c fn variantGetDouble(value *void) f64 as g_variant_get_double
+
+extern c fn variantGetVariant(value *void) *void as g_variant_get_variant
+
+extern c fn variantTypeString(
+    value *void
+) *const u8 as g_variant_get_type_string
+
+extern c fn variantPrint(value *void, annotate i32) *u8 as g_variant_print
+
+extern c fn variantParse(
+    kind *void,
+    source *const u8,
+    limit *const u8,
+    end *void,
+    error *void
+) *void as g_variant_parse
+
+fn nullPointer() *void {
+    // SAFETY: a null pointer is only compared and passed where null is allowed.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+// Holds one GVariant value.
+struct Variant {
+    pointer *void
+
+    // Returns the native value for a call that does not take it.
+    //
+    // SAFETY: the pointer is valid only while this value is alive.
+    fn Pointer(self) *void {
+        self.pointer
+    }
+
+    // Returns another reference to the same value.
+    fn Copy(self) Variant {
+        // SAFETY: the value is alive and gains one reference.
+        unsafe {
+            return Variant { pointer = variantRef(self.pointer) }
+        }
+    }
+
+    // Returns the type string, such as "(ss)".
+    fn TypeString(self) String {
+        // SAFETY: the type string belongs to the live value.
+        unsafe {
+            return glib.TextFromPointer(variantTypeString(self.pointer))
+        }
+    }
+
+    // Tells whether the value has a type string.
+    fn Is(self, kind String) bool {
+        self.TypeString() == kind
+    }
+
+    // Counts the children of a container.
+    fn Len(self) i32 {
+        // SAFETY: the value is alive; scalars report zero children.
+        unsafe {
+            const count = i32.From(
+                variantChildren(self.pointer)
+            ) else { return 0 }
+            return count
+        }
+    }
+
+    // Returns a child of a container.
+    fn At(self, index i32) Variant {
+        const position = usize.From(index) else { panic("negative index") }
+        // SAFETY: the caller keeps the index below Len; the child is owned.
+        unsafe {
+            return Variant { pointer = variantChild(self.pointer, position) }
+        }
+    }
+
+    // Returns the text of a string or object path value.
+    fn Text(self) String {
+        if !self.Is("s") && !self.Is("o") && !self.Is("g") return ""
+        // SAFETY: the string belongs to the live value.
+        unsafe {
+            return glib.TextFromPointer(
+                variantGetString(
+                    self.pointer,
+                    pointerCast<*usize>(nullPointer())
+                )
+            )
+        }
+    }
+
+    // Returns a boolean value.
+    fn Bool(self) bool {
+        if !self.Is("b") return false
+        // SAFETY: the value is a boolean.
+        unsafe {
+            return variantGetBoolean(self.pointer) != 0
+        }
+    }
+
+    // Returns a 32-bit integer value.
+    fn Int32(self) i32 {
+        if !self.Is("i") return 0
+        // SAFETY: the value is an int32.
+        unsafe {
+            return variantGetInt32(self.pointer)
+        }
+    }
+
+    // Returns an unsigned 32-bit value.
+    fn Uint32(self) u32 {
+        if !self.Is("u") return 0
+        // SAFETY: the value is a uint32.
+        unsafe {
+            return variantGetUint32(self.pointer)
+        }
+    }
+
+    // Returns a 64-bit integer value.
+    fn Int64(self) i64 {
+        if !self.Is("x") return 0
+        // SAFETY: the value is an int64.
+        unsafe {
+            return variantGetInt64(self.pointer)
+        }
+    }
+
+    // Returns an unsigned 64-bit value.
+    fn Uint64(self) u64 {
+        if !self.Is("t") return 0
+        // SAFETY: the value is a uint64.
+        unsafe {
+            return variantGetUint64(self.pointer)
+        }
+    }
+
+    // Returns a floating point value.
+    fn Double(self) f64 {
+        if !self.Is("d") return 0.0
+        // SAFETY: the value is a double.
+        unsafe {
+            return variantGetDouble(self.pointer)
+        }
+    }
+
+    // Returns the value boxed in a variant value.
+    fn Unboxed(self) Variant {
+        if !self.Is("v") return self.Copy()
+        // SAFETY: the value is a variant; the inner value is owned.
+        unsafe {
+            return Variant { pointer = variantGetVariant(self.pointer) }
+        }
+    }
+
+    // Returns the strings of an "as" value.
+    fn Strings(self) texts.List {
+        var found = texts.NewList()
+        var index = 0
+        const count = self.Len()
+        while index < count {
+            found.Append(self.At(index).Text())
+            index += 1
+        }
+        found
+    }
+
+    // Looks up an entry of an "a{sv}" dictionary and unboxes it.
+    fn Lookup(self, key String) Option<Variant> {
+        var index = 0
+        const count = self.Len()
+        while index < count {
+            const entry = self.At(index)
+            index += 1
+            if entry.Len() != 2 continue
+            if entry.At(0).Text() != key continue
+            return .Some(entry.At(1).Unboxed())
+        }
+        .None
+    }
+
+    // Returns the text of a dictionary entry, or a fallback.
+    fn LookupText(self, key String, fallback String) String {
+        const found = self.Lookup(key)
+        match found {
+            Some(value): {
+                if value.Is("s") || value.Is("o") return value.Text()
+                return text.Copy(fallback)
+            }
+            None: {
+                return text.Copy(fallback)
+            }
+        }
+    }
+
+    // Returns the boolean of a dictionary entry, or a fallback.
+    fn LookupBool(self, key String, fallback bool) bool {
+        const found = self.Lookup(key)
+        match found {
+            Some(value): {
+                if value.Is("b") return value.Bool()
+                return fallback
+            }
+            None: {
+                return fallback
+            }
+        }
+    }
+
+    // Returns the value in the GVariant text format.
+    fn Print(self) String {
+        // SAFETY: g_variant_print returns a new string TextFromFull frees.
+        unsafe {
+            return glib.TextFromFull(variantPrint(self.pointer, 1))
+        }
+    }
+
+    fn drop(&self) void {
+        if isNull(self.pointer) return
+        // SAFETY: the value owns one reference, released once.
+        unsafe {
+            variantUnref(self.pointer)
+        }
+    }
+}
+
+// Adopts a native value, sinking a floating reference.
+//
+// SAFETY: the pointer must be a live GVariant the caller owns or a
+// floating one.
+fn VariantFrom(pointer *void) Variant {
+    // SAFETY: the caller passes a live or floating GVariant.
+    unsafe {
+        return Variant { pointer = variantRefSink(pointer) }
+    }
+}
+
+// Adopts a native value the caller owns; null gives nothing.
+//
+// SAFETY: the pointer must be null or an owned GVariant.
+fn VariantFromFull(pointer *void) Option<Variant> {
+    if isNull(pointer) return .None
+    .Some(Variant { pointer = pointer })
+}
+
+// Borrows a native value for the length of a callback.
+//
+// SAFETY: the pointer must be a live GVariant.
+fn VariantBorrowed(pointer *void) Variant {
+    // SAFETY: the caller passes a live GVariant; the wrapper adds a reference.
+    unsafe {
+        return Variant { pointer = variantRef(pointer) }
+    }
+}
+
+// Makes a string value.
+fn VariantText(value String) Variant {
+    const native = glib.NewCText(value)
+    // SAFETY: the text outlives the call, which copies it.
+    unsafe {
+        return VariantFrom(variantNewString(native.Pointer()))
+    }
+}
+
+// Makes an object path value.
+fn VariantObjectPath(value String) Variant {
+    const native = glib.NewCText(value)
+    // SAFETY: the caller passes a valid object path; the text is copied.
+    unsafe {
+        return VariantFrom(variantNewObjectPath(native.Pointer()))
+    }
+}
+
+// Makes a boolean value.
+fn VariantBool(value bool) Variant {
+    // SAFETY: the constructor takes a plain gboolean.
+    unsafe {
+        return VariantFrom(variantNewBoolean(glib.FromBool(value)))
+    }
+}
+
+// Makes a 32-bit integer value.
+fn VariantInt32(value i32) Variant {
+    // SAFETY: the constructor takes a plain integer.
+    unsafe {
+        return VariantFrom(variantNewInt32(value))
+    }
+}
+
+// Makes an unsigned 32-bit value.
+fn VariantUint32(value u32) Variant {
+    // SAFETY: the constructor takes a plain integer.
+    unsafe {
+        return VariantFrom(variantNewUint32(value))
+    }
+}
+
+// Makes a 64-bit integer value.
+fn VariantInt64(value i64) Variant {
+    // SAFETY: the constructor takes a plain integer.
+    unsafe {
+        return VariantFrom(variantNewInt64(value))
+    }
+}
+
+// Makes an unsigned 64-bit value.
+fn VariantUint64(value u64) Variant {
+    // SAFETY: the constructor takes a plain integer.
+    unsafe {
+        return VariantFrom(variantNewUint64(value))
+    }
+}
+
+// Makes a floating point value.
+fn VariantDouble(value f64) Variant {
+    // SAFETY: the constructor takes a plain double.
+    unsafe {
+        return VariantFrom(variantNewDouble(value))
+    }
+}
+
+// Boxes a value in a variant value.
+fn VariantBoxed(value Variant) Variant {
+    // SAFETY: the inner value is alive and gains a reference.
+    unsafe {
+        return VariantFrom(variantNewVariant(value.Pointer()))
+    }
+}
+
+// Makes an "as" value.
+fn VariantStrings(values texts.List) Variant {
+    var builder = NewVariantBuilder("as")
+    var index = 0
+    while index < values.Len() {
+        builder.Add(VariantText(values.At(index)))
+        index += 1
+    }
+    builder.End()
+}
+
+// Parses a value in the GVariant text format; an empty type infers it.
+fn ParseVariant(kind String, source String) Option<Variant> {
+    const spelling = glib.NewCText(kind)
+    const native = glib.NewCText(source)
+    // SAFETY: the type and the text outlive the call; errors are not requested.
+    unsafe {
+        var typed = nullPointer()
+        if kind != "" {
+            typed = variantTypeNew(spelling.Pointer())
+        }
+        const parsed = variantParse(
+            typed,
+            native.Pointer(),
+            pointerCast<*const u8>(nullPointer()),
+            nullPointer(),
+            nullPointer()
+        )
+        if kind != "" {
+            variantTypeFree(typed)
+        }
+        if isNull(parsed) return .None
+        return .Some(VariantFrom(parsed))
+    }
+}
+
+// Builds a container value item by item.
+struct VariantBuilder {
+    pointer *void
+
+    // Adds an item.
+    fn Add(&self, value Variant) void {
+        // SAFETY: the builder is alive and takes its own reference.
+        unsafe {
+            variantBuilderAdd(self.pointer, value.Pointer())
+        }
+    }
+
+    // Adds a dictionary entry with a boxed value to an "a{sv}" builder.
+    fn AddEntry(&self, key String, value Variant) void {
+        var entry = NewVariantBuilder("{sv}")
+        entry.Add(VariantText(key))
+        entry.Add(VariantBoxed(value))
+        self.Add(entry.End())
+    }
+
+    // Finishes the container.
+    fn End(&self) Variant {
+        // SAFETY: the builder is alive; the result is floating and sunk.
+        unsafe {
+            return VariantFrom(variantBuilderEnd(self.pointer))
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the builder owns one reference, released once.
+        unsafe {
+            variantBuilderUnref(self.pointer)
+        }
+    }
+}
+
+// Starts a container of a type such as "as", "a{sv}" or "r" for a tuple.
+fn NewVariantBuilder(kind String) VariantBuilder {
+    const spelling = glib.NewCText(kind)
+    // SAFETY: the type is copied by the builder and freed here.
+    unsafe {
+        const typed = variantTypeNew(spelling.Pointer())
+        const builder = variantBuilderNew(typed)
+        variantTypeFree(typed)
+        return VariantBuilder { pointer = builder }
+    }
+}
+
+// Makes a tuple of the given values.
+fn VariantTuple0() Variant {
+    var builder = NewVariantBuilder("r")
+    builder.End()
+}
+
+// Makes a tuple of one value.
+fn VariantTuple1(first Variant) Variant {
+    var builder = NewVariantBuilder("r")
+    builder.Add(first)
+    builder.End()
+}
+
+// Makes a tuple of two values.
+fn VariantTuple2(first Variant, second Variant) Variant {
+    var builder = NewVariantBuilder("r")
+    builder.Add(first)
+    builder.Add(second)
+    builder.End()
+}
+
+// Makes a tuple of three values.
+fn VariantTuple3(first Variant, second Variant, third Variant) Variant {
+    var builder = NewVariantBuilder("r")
+    builder.Add(first)
+    builder.Add(second)
+    builder.Add(third)
+    builder.End()
+}

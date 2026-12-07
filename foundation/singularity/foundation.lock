@@ -3,11 +3,11 @@ root singularity 0.1.0
 target linux
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
 package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022d3e924a61ce1508f84edf24 path ../../src
-package sit.gdk 0.1.0 sha256:29e320e606ade9f0230f1d50ee210ecf67a0e0f17f6ca456dd487a80f46a8a4f path ../../../sit/foundation/gdk
-package sit.gio 0.1.0 sha256:6045a3a1b938a8680d942c98297e8d41e489c1286fcd14b3da1df031b8505dfe path ../../../sit/foundation/gio
-package sit.glib 0.1.0 sha256:08d83a0678e84ac2b30294232aadc22b4bb5f131d9303f779763fd2edf360e96 path ../../../sit/foundation/glib
+package sit.gdk 0.1.0 sha256:b65324c2fdae4eed8ed803c8f4ff310482b29439a51daff4cb530b5c1a1f60c1 path ../../../sit/foundation/gdk
+package sit.gio 0.1.0 sha256:1f0c7fa5c51aed449ad5da57cbdb890cc8566ea7dffd008b7ef0197f9c7296b4 path ../../../sit/foundation/gio
+package sit.glib 0.1.0 sha256:257073d28b9dd509398a4609bc5bc8c0ce0dcf44d43cbb90f8497b23ad63f663 path ../../../sit/foundation/glib
 package sit.gobject 0.1.0 sha256:211b01fa60857dcb1879db6ccf3b48e5dfda4851608c5a8f41152aa58a0c2606 path ../../../sit/foundation/gobject
-package sit.gtk 0.1.0 sha256:048aa526988803609fbdb982812b0b799ae173fe1b9a8f28c40865d98c91f4d1 path ../../../sit/foundation/gtk
+package sit.gtk 0.1.0 sha256:86ae56c91705c1cb63214f28df006c12ca9565abd528fe2a46a2a9bfe61bf0c8 path ../../../sit/foundation/gtk
 package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../../sit/foundation/pango
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
 edge singularity reals

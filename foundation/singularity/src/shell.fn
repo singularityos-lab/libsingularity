@@ -1,0 +1,168 @@
+package singularity
+
+import sit.glib
+import sit.gobject
+import sit.gio
+import sit.gtk
+
+extern c fn applicationMenubar(
+    application *void
+) *void as gtk_application_get_menubar
+
+fn shellBusName() String {
+    "dev.sinty.desktop"
+}
+
+// Opens the settings page of an application in the Settings app of the
+// shell. Returns false when the shell is not reachable.
+fn OpenAppSettings(identifier String) bool {
+    const found = SessionBus()
+    match found {
+        Some(bus): {
+            const reply = bus.CallSync(
+                shellBusName(),
+                "/dev/sinty/Shell",
+                "dev.sinty.Shell",
+                "OpenAppSettings",
+                VariantTuple1(VariantText(identifier)),
+                5000
+            )
+            match reply {
+                Ok(value): {
+                    discard value
+                    return true
+                }
+                Err(message): {
+                    discard message
+                    return false
+                }
+            }
+        }
+        None: {
+            return false
+        }
+    }
+}
+
+fn globalMenuEnabled() bool {
+    const found = SafeSettings(desktopSchema())
+    match found {
+        Some(settings): {
+            if !desktopHas("global-menu-enabled") return true
+            return settings.GetBoolean("global-menu-enabled")
+        }
+        None: {
+            return true
+        }
+    }
+}
+
+// Follows whether the desktop shows application menus in its top panel:
+// the shell runs and its global menu is on. An application then offers
+// no menu button of its own.
+struct GlobalMenu {
+    bus Option<Bus>
+    subscription u32
+    settings *void
+    handler u64
+    present bool
+
+    // Tells whether the top panel shows the menus.
+    fn InUse(self) bool {
+        self.present && globalMenuEnabled()
+    }
+
+    // Reads again whether the shell runs, after a change was posted.
+    fn Refresh(&self) void {
+        match self.bus {
+            Some(bus): {
+                self.present = bus.HasOwner(shellBusName())
+            }
+            None: {
+                self.present = false
+            }
+        }
+    }
+
+    fn drop(&self) void {
+        match self.bus {
+            Some(bus): bus.Unsubscribe(self.subscription)
+            None: {}
+        }
+        if isNull(self.settings) return
+        gobject.Disconnect(self.settings, self.handler)
+        gobject.Unref(self.settings)
+    }
+}
+
+// Starts following the global menu; changes post a message.
+fn WatchGlobalMenu(emitter Emitter, code u64) GlobalMenu {
+    const bus = SessionBus()
+    var subscription u32 = 0
+    var present = false
+    match bus {
+        Some(connection): {
+            present = connection.HasOwner(shellBusName())
+            subscription = connection.WatchName(
+                shellBusName(),
+                fn(owned bool) void capture(emitter, code) {
+                    discard owned
+                    emitter.Emit(code)
+                }
+            )
+        }
+        None: {}
+    }
+    var settings = nullPointer()
+    var handler u64 = 0
+    const found = SafeSettings(desktopSchema())
+    match found {
+        Some(desktop): {
+            if desktopHas("global-menu-enabled") {
+                settings = gobject.Ref(desktop.Pointer())
+                handler = WatchSetting(
+                    desktop,
+                    "global-menu-enabled",
+                    emitter.Handler(code)
+                )
+            }
+        }
+        None: {}
+    }
+    GlobalMenu {
+        bus = bus
+        subscription = subscription
+        settings = settings
+        handler = handler
+        present = present
+    }
+}
+
+// Opens the menu bar of an application in a popover below an anchor,
+// styled like the App Menu bubble. The popover goes away when closed.
+fn PopupAppMenu(application Application, anchor gtk.IsWidget) bool {
+    var menubar = nullPointer()
+    // SAFETY: the application is alive; the menu model is borrowed.
+    unsafe {
+        menubar = applicationMenubar(application.Native.Pointer())
+    }
+    if isNull(menubar) return false
+    const model = gio.MenuModelFrom(menubar, false)
+    const popover = gtk.NewPopoverMenuFromModel(model)
+    popover.AddCssClass("singularity-app-menu")
+    popover.SetParent(gtk.WidgetFrom(anchor.Pointer(), false))
+    const pointer = popover.Pointer()
+    discard gtk.PopoverFrom(pointer, false).ConnectClosed(
+        fn() void capture(pointer) {
+            discard glib.IdleAddFull(
+                200,
+                fn() bool capture(pointer) {
+                    gtk.WidgetFrom(pointer, false).Unparent()
+                    false
+                }
+            )
+        }
+    )
+    gtk.PopoverFrom(pointer, false).Popup()
+    true
+}

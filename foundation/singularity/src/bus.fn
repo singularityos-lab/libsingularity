@@ -1,0 +1,608 @@
+package singularity
+
+import std.text
+import sit.glib
+import sit.gobject
+
+extern c fn busGetSync(
+    kind i32,
+    cancellable *void,
+    error *void
+) *void as g_bus_get_sync
+
+extern c fn busCall(
+    connection *void,
+    name *const u8,
+    path *const u8,
+    iface *const u8,
+    method *const u8,
+    parameters *void,
+    reply *void,
+    flags u32,
+    limit i32,
+    cancellable *void,
+    callback extern c fn(*void, *void, *void) void,
+    data *void
+) void as g_dbus_connection_call
+
+extern c fn busCallFinish(
+    connection *void,
+    result *void,
+    error **void
+) *void as g_dbus_connection_call_finish
+
+extern c fn busCallSync(
+    connection *void,
+    name *const u8,
+    path *const u8,
+    iface *const u8,
+    method *const u8,
+    parameters *void,
+    reply *void,
+    flags u32,
+    limit i32,
+    cancellable *void,
+    error **void
+) *void as g_dbus_connection_call_sync
+
+extern c fn busEmit(
+    connection *void,
+    destination *const u8,
+    path *const u8,
+    iface *const u8,
+    signal *const u8,
+    parameters *void,
+    error *void
+) i32 as g_dbus_connection_emit_signal
+
+extern c fn busSubscribe(
+    connection *void,
+    sender *const u8,
+    iface *const u8,
+    member *const u8,
+    path *const u8,
+    first *const u8,
+    flags u32,
+    callback extern c fn(
+        *void,
+        *const u8,
+        *const u8,
+        *const u8,
+        *const u8,
+        *void,
+        *void
+    ) void,
+    data *void,
+    destroy extern c fn(*void) void
+) u32 as g_dbus_connection_signal_subscribe
+
+extern c fn busUnsubscribe(
+    connection *void,
+    id u32
+) void as g_dbus_connection_signal_unsubscribe
+
+extern c fn busRegister(
+    connection *void,
+    path *const u8,
+    info *void,
+    vtable *void,
+    data *void,
+    destroy extern c fn(*void) void,
+    error **void
+) u32 as g_dbus_connection_register_object
+
+extern c fn busUnregister(
+    connection *void,
+    id u32
+) i32 as g_dbus_connection_unregister_object
+
+extern c fn nodeInfoNew(
+    xml *const u8,
+    error **void
+) *void as g_dbus_node_info_new_for_xml
+
+extern c fn nodeInfoInterface(
+    node *void,
+    name *const u8
+) *void as g_dbus_node_info_lookup_interface
+
+extern c fn nodeInfoUnref(node *void) void as g_dbus_node_info_unref
+
+extern c fn interfaceInfoRef(info *void) *void as g_dbus_interface_info_ref
+
+extern c fn interfaceInfoUnref(info *void) void as g_dbus_interface_info_unref
+
+extern c fn invocationReturn(
+    invocation *void,
+    parameters *void
+) void as g_dbus_method_invocation_return_value
+
+extern c fn invocationError(
+    invocation *void,
+    name *const u8,
+    message *const u8
+) void as g_dbus_method_invocation_return_dbus_error
+
+extern c fn invocationUnref(invocation *void) void as g_object_unref
+
+extern c fn ownName(
+    connection *void,
+    name *const u8,
+    flags u32,
+    acquired *void,
+    lost *void,
+    data *void,
+    destroy *void
+) u32 as g_bus_own_name_on_connection
+
+extern c fn unownName(id u32) void as g_bus_unown_name
+
+extern c fn allocate(count usize, size usize) *void as calloc
+
+extern c fn release(memory *void) void as free
+
+fn noText() *const u8 {
+    // SAFETY: a null text is only passed where GDBus accepts null.
+    unsafe {
+        return null<*const u8>()
+    }
+}
+
+fn errorSlot() **void {
+    // SAFETY: the slot is zeroed storage for one pointer, freed by the caller.
+    unsafe {
+        return pointerCast<**void>(allocate(1, 8))
+    }
+}
+
+fn takeError(slot **void) String {
+    var message = ""
+    // SAFETY: the slot holds null or a GError the call transferred.
+    unsafe {
+        if !isNull(*slot) {
+            const failure = glib.ErrorFrom(*slot)
+            message = text.Copy(failure.Message)
+        }
+        release(pointerCast<*void>(slot))
+    }
+    message
+}
+
+fn cTextOrNull(value String) glib.CText {
+    glib.NewCTextOrNull(value)
+}
+
+// Holds a D-Bus method call that waits for its reply.
+//
+// Reply exactly once with Return or Fail; the call is released then.
+struct Invocation {
+    pointer *void
+    // Names the sender, a unique bus name.
+    Sender String
+    // Holds the object path called.
+    Path String
+    // Names the interface called; property access arrives as
+    // org.freedesktop.DBus.Properties with Get, GetAll or Set.
+    Interface String
+    // Names the method called.
+    Method String
+
+    // Replies with a tuple of results.
+    fn Return(self, results Variant) void {
+        // SAFETY: the invocation is alive until this reply consumes it.
+        unsafe {
+            invocationReturn(self.pointer, results.Pointer())
+        }
+    }
+
+    // Replies with no results.
+    fn ReturnEmpty(self) void {
+        self.Return(VariantTuple0())
+    }
+
+    // Replies with a D-Bus error such as org.freedesktop.DBus.Error.Failed.
+    fn Fail(self, name String, message String) void {
+        const kind = glib.NewCText(name)
+        const reason = glib.NewCText(message)
+        // SAFETY: the invocation is alive until this reply consumes it.
+        unsafe {
+            invocationError(self.pointer, kind.Pointer(), reason.Pointer())
+        }
+    }
+}
+
+// Holds a D-Bus connection.
+struct Bus {
+    pointer *void
+
+    // Returns the native connection.
+    //
+    // SAFETY: the pointer is valid while this connection is alive.
+    fn Pointer(self) *void {
+        self.pointer
+    }
+
+    // Calls a method and passes the reply, or the error message, to done.
+    fn Call(
+        self,
+        name String,
+        path String,
+        iface String,
+        method String,
+        parameters Variant,
+        limit i32,
+        $done fn(Option<Variant>, String) void
+    ) void {
+        const connection = self.pointer
+        const callback = cCallback<extern c fn(*void, *void, *void) void>(
+            fn(source *void, result *void) void capture(connection, $done) {
+                discard source
+                const slot = errorSlot()
+                // SAFETY: the result belongs to this call and is finished once.
+                unsafe {
+                    const reply = busCallFinish(connection, result, slot)
+                    const message = takeError(slot)
+                    if isNull(reply) {
+                        done(.None, message)
+                        return
+                    }
+                    done(.Some(Variant { pointer = reply }), "")
+                }
+            },
+            userData = 3
+        )
+        const native = $callback.IntoNativeOnce()
+        const target = cTextOrNull(name)
+        const object = glib.NewCText(path)
+        const named = glib.NewCText(iface)
+        const call = glib.NewCText(method)
+        // SAFETY: every text outlives the call, which copies them.
+        unsafe {
+            busCall(
+                connection,
+                target.Pointer(),
+                object.Pointer(),
+                named.Pointer(),
+                call.Pointer(),
+                parameters.Pointer(),
+                nullPointer(),
+                2,
+                limit,
+                nullPointer(),
+                native.Function,
+                native.Data
+            )
+        }
+    }
+
+    // Calls a method and waits for the reply.
+    fn CallSync(
+        self,
+        name String,
+        path String,
+        iface String,
+        method String,
+        parameters Variant,
+        limit i32
+    ) Result<Variant, String> {
+        const target = cTextOrNull(name)
+        const object = glib.NewCText(path)
+        const named = glib.NewCText(iface)
+        const call = glib.NewCText(method)
+        const slot = errorSlot()
+        // SAFETY: every text outlives the call; the reply is owned.
+        unsafe {
+            const reply = busCallSync(
+                self.pointer,
+                target.Pointer(),
+                object.Pointer(),
+                named.Pointer(),
+                call.Pointer(),
+                parameters.Pointer(),
+                nullPointer(),
+                0,
+                limit,
+                nullPointer(),
+                slot
+            )
+            const message = takeError(slot)
+            if isNull(reply) return .Err(message)
+            return .Ok(Variant { pointer = reply })
+        }
+    }
+
+    // Emits a signal to every listener.
+    fn Emit(
+        self,
+        path String,
+        iface String,
+        event String,
+        parameters Variant
+    ) void {
+        const object = glib.NewCText(path)
+        const named = glib.NewCText(iface)
+        const member = glib.NewCText(event)
+        // SAFETY: every text outlives the call; errors are not requested.
+        unsafe {
+            discard busEmit(
+                self.pointer,
+                noText(),
+                object.Pointer(),
+                named.Pointer(),
+                member.Pointer(),
+                parameters.Pointer(),
+                nullPointer()
+            )
+        }
+    }
+
+    // Listens to a signal; empty strings match anything. The handler gets
+    // the sender and the parameters.
+    fn Subscribe(
+        self,
+        sender String,
+        iface String,
+        member String,
+        path String,
+        first String,
+        $handler fn(String, Variant) void
+    ) u32 {
+        const callback = cCallback<extern c fn(
+            *void,
+            *const u8,
+            *const u8,
+            *const u8,
+            *const u8,
+            *void,
+            *void
+        ) void>(
+            fn(
+                connection *void,
+                from *const u8,
+                object *const u8,
+                named *const u8,
+                member *const u8,
+                parameters *void
+            ) void capture($handler) {
+                discard connection
+                discard object
+                discard named
+                discard member
+                handler(glib.TextFromPointer(from), VariantBorrowed(parameters))
+            },
+            userData = 7
+        )
+        const native = $callback.IntoNative()
+        const origin = cTextOrNull(sender)
+        const named = cTextOrNull(iface)
+        const wanted = cTextOrNull(member)
+        const object = cTextOrNull(path)
+        const argument = cTextOrNull(first)
+        // SAFETY: GDBus copies the texts and frees the callback on destroy.
+        unsafe {
+            return busSubscribe(
+                self.pointer,
+                origin.Pointer(),
+                named.Pointer(),
+                wanted.Pointer(),
+                object.Pointer(),
+                argument.Pointer(),
+                0,
+                native.Function,
+                native.Data,
+                native.Destroy
+            )
+        }
+    }
+
+    // Stops a subscription.
+    fn Unsubscribe(self, id u32) void {
+        if id == 0 return
+        // SAFETY: the id came from Subscribe on this connection.
+        unsafe {
+            busUnsubscribe(self.pointer, id)
+        }
+    }
+
+    // Tells whether a name has an owner now.
+    fn HasOwner(self, name String) bool {
+        const reply = self.CallSync(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameHasOwner",
+            VariantTuple1(VariantText(name)),
+            2000
+        ) else {
+            return false
+        }
+        reply.At(0).Bool()
+    }
+
+    // Reports whenever a name gains or loses its owner.
+    fn WatchName(self, name String, $changed fn(bool) void) u32 {
+        self.Subscribe(
+            "org.freedesktop.DBus",
+            "org.freedesktop.DBus",
+            "NameOwnerChanged",
+            "/org/freedesktop/DBus",
+            name,
+            fn(sender String, parameters Variant) void capture($changed) {
+                discard sender
+                changed(parameters.At(2).Text() != "")
+            }
+        )
+    }
+
+    // Asks for a well-known name without queueing for it.
+    fn OwnName(self, name String) u32 {
+        const native = glib.NewCText(name)
+        // SAFETY: the name is copied; no callbacks are passed.
+        unsafe {
+            return ownName(
+                self.pointer,
+                native.Pointer(),
+                4,
+                nullPointer(),
+                nullPointer(),
+                nullPointer(),
+                nullPointer()
+            )
+        }
+    }
+
+    // Returns the unique owner of a name, or nothing.
+    fn NameOwner(self, name String) String {
+        const reply = self.CallSync(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "GetNameOwner",
+            VariantTuple1(VariantText(name)),
+            2000
+        ) else {
+            return ""
+        }
+        reply.At(0).Text()
+    }
+
+    // Exports an object implementing one interface of an introspection
+    // document. Every call, property access included, reaches the handler.
+    fn Export(
+        self,
+        path String,
+        xml String,
+        iface String,
+        $handler fn(Invocation, Variant) void
+    ) Result<own Export, String> {
+        const document = glib.NewCText(xml)
+        const slot = errorSlot()
+        var node = nullPointer()
+        // SAFETY: the document is parsed into a node owned here.
+        unsafe {
+            node = nodeInfoNew(document.Pointer(), slot)
+        }
+        const parseError = takeError(slot)
+        if isNull(node) return .Err(parseError)
+        const named = glib.NewCText(iface)
+        var info = nullPointer()
+        // SAFETY: the interface belongs to the node and gains a reference.
+        unsafe {
+            info = nodeInfoInterface(node, named.Pointer())
+            if !isNull(info) {
+                info = interfaceInfoRef(info)
+            }
+            nodeInfoUnref(node)
+        }
+        if isNull(info) return .Err("no interface " + iface)
+        const callback = cCallback<extern c fn(
+            *void,
+            *const u8,
+            *const u8,
+            *const u8,
+            *const u8,
+            *void,
+            *void,
+            *void
+        ) void>(
+            fn(
+                connection *void,
+                sender *const u8,
+                object *const u8,
+                called *const u8,
+                method *const u8,
+                parameters *void,
+                invocation *void
+            ) void capture($handler) {
+                discard connection
+                const call = Invocation {
+                    pointer = invocation
+                    Sender = glib.TextFromPointer(sender)
+                    Path = glib.TextFromPointer(object)
+                    Interface = glib.TextFromPointer(called)
+                    Method = glib.TextFromPointer(method)
+                }
+                handler(call, VariantBorrowed(parameters))
+            },
+            userData = 8
+        )
+        const native = $callback.IntoNative()
+        const objectPath = glib.NewCText(path)
+        const registerSlot = errorSlot()
+        var table = nullPointer()
+        var id u32 = 0
+        // SAFETY: the vtable outlives the export; GDBus frees the callback.
+        unsafe {
+            table = allocate(1, 88)
+            const vtable = pointerCast<**void>(table)
+            *vtable = pointerFromAddress<*void>(pointerAddress(native.Function))
+            id = busRegister(
+                self.pointer,
+                objectPath.Pointer(),
+                info,
+                table,
+                native.Data,
+                native.Destroy,
+                registerSlot
+            )
+        }
+        const registerError = takeError(registerSlot)
+        if id == 0 {
+            // SAFETY: the registration failed, so nothing else uses these.
+            unsafe {
+                release(table)
+                interfaceInfoUnref(info)
+            }
+            return .Err(registerError)
+        }
+        .Ok(own Export {
+            connection = gobject.Ref(self.pointer)
+            id = id
+            table = table
+            info = info
+        })
+    }
+}
+
+// Keeps an object exported until it is dropped.
+struct Export {
+    connection *void
+    id u32
+    table *void
+    info *void
+
+    fn drop(&self) void {
+        // SAFETY: the export owns the registration, the vtable and the info.
+        unsafe {
+            discard busUnregister(self.connection, self.id)
+            release(self.table)
+            interfaceInfoUnref(self.info)
+        }
+        gobject.Unref(self.connection)
+    }
+}
+
+// Opens the session bus.
+fn SessionBus() Option<Bus> {
+    // SAFETY: the shared connection is returned with a reference.
+    unsafe {
+        const connection = busGetSync(2, nullPointer(), nullPointer())
+        if isNull(connection) return .None
+        return .Some(Bus { pointer = connection })
+    }
+}
+
+// Makes the error reply name for a failed call.
+fn BusErrorFailed() String {
+    "org.freedesktop.DBus.Error.Failed"
+}
+
+// Makes the error reply name for a refused call.
+fn BusErrorAccessDenied() String {
+    "org.freedesktop.DBus.Error.AccessDenied"
+}
+
+// Makes the error reply name for an unknown method.
+fn BusErrorUnknownMethod() String {
+    "org.freedesktop.DBus.Error.UnknownMethod"
+}

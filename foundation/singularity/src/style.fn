@@ -22,6 +22,8 @@ struct providers {
     scale *void
     user *void
     variant *void
+    scheme glib.CellRef
+    forced glib.CellRef
 }
 
 struct connection {
@@ -35,6 +37,42 @@ struct ThemeWatch {
     objects own collections.List<*void>
     connections own collections.List<connection>
     edge glib.Cell
+    scheme glib.Cell
+    forced glib.Cell
+
+    // Tells whether applications look dark, after any forced scheme.
+    fn AppDark(self) bool {
+        currentLook(self.slots).dark
+    }
+
+    // Returns the accent colour in use as #rrggbb.
+    fn Accent(self) String {
+        const state = currentLook(self.slots)
+        text.Copy(state.accent)
+    }
+
+    // Makes applications dark or light whatever the system says.
+    fn ForceScheme(self, dark bool) void {
+        const value u32 = if dark { 2 } else { 1 }
+        if self.slots.scheme.Get() == value return
+        self.slots.scheme.Set(value)
+        applyLook(self.slots, currentLook(self.slots))
+    }
+
+    // Lets applications follow the system scheme again.
+    fn FollowScheme(self) void {
+        if self.slots.scheme.Get() == 0 return
+        self.slots.scheme.Set(0)
+        applyLook(self.slots, currentLook(self.slots))
+    }
+
+    // Uses a #rrggbb accent colour whatever the system says.
+    fn ForceAccent(self, hex String) void {
+        const value = (ColorValue(hex) & 16777215) | 16777216
+        if self.slots.forced.Get() == value return
+        self.slots.forced.Set(value)
+        applyLook(self.slots, currentLook(self.slots))
+    }
 
     fn drop(&self) void {
         while !self.connections.IsEmpty() {
@@ -393,8 +431,17 @@ fn textScale() f64 {
     factor
 }
 
-fn currentLook() look {
-    const configured = configuredAccent()
+fn forcedHex(value u32) String {
+    const digits = texts.FormatUnsigned(u64.From(value & 16777215), 16)
+    "#" + texts.Replace(texts.PadLeft(digits, 6), " ", "0")
+}
+
+fn currentLook(slots providers) look {
+    var configured = configuredAccent()
+    const forced = slots.forced.Get()
+    if forced != 0 {
+        configured = forcedHex(forced)
+    }
     const hex = accentHex(configured)
     var named = text.Copy(configured)
     if accentNames().Find(configured) < 0 {
@@ -404,8 +451,13 @@ fn currentLook() look {
     if icons == "" {
         icons = brandIcons()
     }
+    var dark = appDark()
+    const scheme = slots.scheme.Get()
+    if scheme != 0 {
+        dark = scheme == 2
+    }
     look {
-        dark = appDark()
+        dark = dark
         accent = hex
         named = named
         contrast = highContrast()
@@ -583,7 +635,7 @@ fn watch(schema String, keys String, &state ThemeWatch) void {
             pointer,
             "changed::" + key,
             fn() void capture(slots) {
-                applyLook(slots, currentLook())
+                applyLook(slots, currentLook(slots))
             }
         )
         state.connections.PushFront(connection {
@@ -594,6 +646,7 @@ fn watch(schema String, keys String, &state ThemeWatch) void {
 }
 
 fn guardToolkit(&state ThemeWatch) void {
+    const slots = state.slots
     const found = gtk.SettingsGetDefault()
     match found {
         Some(settings): {
@@ -602,8 +655,8 @@ fn guardToolkit(&state ThemeWatch) void {
             const themeGuard = gobject.ConnectNotice(
                 pointer,
                 "notify::gtk-theme-name",
-                fn() void {
-                    applyToolkit(currentLook())
+                fn() void capture(slots) {
+                    applyToolkit(currentLook(slots))
                 }
             )
             state.connections.PushFront(connection {
@@ -613,8 +666,8 @@ fn guardToolkit(&state ThemeWatch) void {
             const iconGuard = gobject.ConnectNotice(
                 pointer,
                 "notify::gtk-icon-theme-name",
-                fn() void {
-                    applyToolkit(currentLook())
+                fn() void capture(slots) {
+                    applyToolkit(currentLook(slots))
                 }
             )
             state.connections.PushFront(connection {
@@ -634,7 +687,7 @@ fn scheduleEdge(slots providers, edge glib.CellRef) void {
             0,
             seconds * 1000,
             fn() bool capture(slots, edge) {
-                applyLook(slots, currentLook())
+                applyLook(slots, currentLook(slots))
                 scheduleEdge(slots, edge)
                 false
             }
@@ -649,6 +702,8 @@ fn scheduleEdge(slots providers, edge glib.CellRef) void {
 // directories in singularity/style overrides the built-in one. Dropping
 // the returned watch stops following the system and removes the look.
 fn LoadTheme() ThemeWatch {
+    const scheme = glib.NewCell()
+    const forced = glib.NewCell()
     const slots = providers {
         base = newProvider(599)
         accent = newProvider(800)
@@ -657,13 +712,17 @@ fn LoadTheme() ThemeWatch {
         scale = newProvider(805)
         user = newProvider(803)
         variant = newProvider(804)
+        scheme = scheme.Ref()
+        forced = forced.Ref()
     }
-    applyLook(slots, currentLook())
+    applyLook(slots, currentLook(slots))
     var state = ThemeWatch {
         slots = slots
         objects = collections.NewList<*void>()
         connections = collections.NewList<connection>()
         edge = glib.NewCell()
+        scheme = $scheme
+        forced = $forced
     }
     watch(
         desktopSchema(),
