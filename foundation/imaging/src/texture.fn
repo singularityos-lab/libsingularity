@@ -1,0 +1,138 @@
+package singularity.imaging
+
+import singularity.numeric as num
+import sit.gdk as gdk
+import sit.glib as glib
+import std.bytes
+
+// Reads the pixels of a texture, turning sRGB into linear light when asked.
+fn FromTexture(texture gdk.Texture, linearize bool) FloatImage {
+    const w = texture.GetWidth()
+    const h = texture.GetHeight()
+    var image = NewFloatImage(w, h)
+    const stride = byteCount(image.Width * 16)
+    // SAFETY: the floats hold height rows of 32 bit float RGBA pixels.
+    unsafe {
+        const target = pointerCast<*u8>(image.Data.MutableData())
+        gdk.TextureDownloadInto(
+            texture,
+            .R32G32B32A32Float,
+            target,
+            stride
+        )
+    }
+    if !linearize return image
+    var i = 0
+    while i < image.PixelCount() {
+        var c = 0
+        while c < 3 {
+            const at = i * 4 + c
+            image.Data.Set(at, SrgbToLinear(image.Data.At(at)))
+            c += 1
+        }
+        i += 1
+    }
+    image
+}
+
+// Returns the image as an 8 bit texture, sRGB encoded when asked.
+fn ToTexture(
+    image FloatImage,
+    encode bool
+) Result<gdk.Texture, bytes.Error> {
+    const pixels = image.ToRgba8(encode) else error {
+        return .Err(error)
+    }
+    const block = glib.NewNativeBytes(pixels) else error {
+        return .Err(error)
+    }
+    .Ok(gdk.NewMemoryTexture(
+            image.Width,
+            image.Height,
+            .R8G8B8A8,
+            block,
+            byteCount(image.Width * 4)
+        ))
+}
+
+// Returns the image as a 16 bit texture, sRGB encoded when asked.
+fn ToTexture16(
+    image FloatImage,
+    encode bool
+) Result<gdk.Texture, bytes.Error> {
+    const pixels = image.ToRgba16(encode) else error {
+        return .Err(error)
+    }
+    const block = glib.NewNativeBytes(pixels) else error {
+        return .Err(error)
+    }
+    .Ok(gdk.NewMemoryTexture(
+            image.Width,
+            image.Height,
+            .R16G16B16A16,
+            block,
+            byteCount(image.Width * 8)
+        ))
+}
+
+// Makes a small blurred, optionally desaturated copy of a texture to sit
+// behind content shown at a width.
+fn Backdrop(
+    source gdk.Texture,
+    shownWidth i32,
+    blurRadius f64,
+    saturation f64
+) Result<gdk.Texture, bytes.Error> {
+    const full = FromTexture(source, false)
+    const small = full.ScaledToFit(256)
+    const opaque = small.IsOpaque()
+    var image = small.Copy()
+    if !opaque {
+        premultiply(&image)
+    }
+    const shown = num.Max(1.0, num.Real(shownWidth))
+    const sigma = blurRadius * 0.5 * num.Real(image.Width) / shown
+    var blurred = Gaussian(image, sigma, !opaque)
+    saturate(&blurred, saturation, opaque)
+    ToTexture(blurred, false)
+}
+
+fn premultiply(&image FloatImage) void {
+    var i = 0
+    while i < image.PixelCount() {
+        const a = image.Data.At(i * 4 + 3)
+        var c = 0
+        while c < 3 {
+            image.Data.Set(i * 4 + c, image.Data.At(i * 4 + c) * a)
+            c += 1
+        }
+        i += 1
+    }
+}
+
+fn saturate(&image FloatImage, saturation f64, opaque bool) void {
+    const s = num.RoundF32(saturation)
+    var i = 0
+    while i < image.PixelCount() {
+        var p = image.pixelAt(i * 4)
+        if !opaque {
+            p = unpremultiplied(p)
+        }
+        const l = 0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B
+        image.putAt(i * 4, Rgba {
+            R = num.Clamp(l + (p.R - l) * s, 0.0, 1.0)
+            G = num.Clamp(l + (p.G - l) * s, 0.0, 1.0)
+            B = num.Clamp(l + (p.B - l) * s, 0.0, 1.0)
+            A = p.A
+        })
+        i += 1
+    }
+}
+
+fn unpremultiplied(p Rgba) Rgba {
+    var inv = 0.0
+    if p.A > 0.0 {
+        inv = 1.0 / p.A
+    }
+    Rgba { R = p.R * inv G = p.G * inv B = p.B * inv A = p.A }
+}

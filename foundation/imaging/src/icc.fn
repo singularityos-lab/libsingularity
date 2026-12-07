@@ -1,0 +1,550 @@
+package singularity.imaging
+
+import singularity.numeric as num
+import sit.glib as glib
+import std.bytes
+import std.text
+
+extern c fn iccSrgb() u64 as singularity_icc_srgb
+extern c fn iccLab() u64 as singularity_icc_lab
+extern c fn iccRgb(
+    primaries *const f64,
+    gamma f64,
+    srgbCurve i32
+) u64 as singularity_icc_rgb
+extern c fn iccFromMemory(
+    data *const u8,
+    size u64
+) u64 as singularity_icc_from_memory
+extern c fn iccClose(handle u64) void as singularity_icc_close
+extern c fn iccDescription(
+    handle u64
+) *const u8 as singularity_icc_description
+extern c fn iccDescriptionLength(
+    handle u64
+) u64 as singularity_icc_description_length
+extern c fn iccSave(handle u64) u64 as singularity_icc_save
+extern c fn iccSaved(handle u64) *const u8 as singularity_icc_saved
+extern c fn iccIsRgb(handle u64) i32 as singularity_icc_is_rgb
+extern c fn iccTransform(
+    source u64,
+    target u64,
+    intent i32,
+    blackPoint i32
+) u64 as singularity_icc_transform
+extern c fn iccProofingTransform(
+    source u64,
+    target u64,
+    proof u64,
+    intent i32,
+    gamutWarning i32
+) u64 as singularity_icc_proofing_transform
+extern c fn iccTransformFree(handle u64) void as singularity_icc_transform_free
+extern c fn iccTransformApply(
+    handle u64,
+    pixels *f32,
+    count u64
+) void as singularity_icc_transform_apply
+extern c fn iccBlobRead(path *const u8) u64 as singularity_icc_blob_read
+extern c fn iccBlobData(handle u64) *const u8 as singularity_icc_blob_data
+extern c fn iccBlobSize(handle u64) u64 as singularity_icc_blob_size
+extern c fn iccBlobFree(handle u64) void as singularity_icc_blob_free
+extern c fn iccScratch(size u64) *u8 as singularity_icc_scratch
+extern c fn iccScratchFree(data *u8) void as singularity_icc_scratch_free
+
+// Why a colour profile could not be loaded.
+enum IccError {
+    // Tells that the data is not an ICC profile.
+    Invalid
+    // Tells that the profile kind is not handled.
+    Unsupported
+    // Tells that the file could not be read.
+    Unreadable
+}
+
+// How colours outside the target gamut are brought inside it.
+enum RenderingIntent {
+    // Compresses the whole gamut to keep relations between colours.
+    Perceptual
+    // Keeps colours inside the gamut and clips the rest.
+    RelativeColorimetric
+    // Keeps colours vivid.
+    Saturation
+    // Keeps colours exact, including the white point.
+    AbsoluteColorimetric
+}
+
+fn intentCode(value RenderingIntent) i32 {
+    match value {
+        Perceptual: 0
+        RelativeColorimetric: 1
+        Saturation: 2
+        AbsoluteColorimetric: 3
+    }
+}
+
+// Returns the English name of a rendering intent shown to people.
+fn RenderingIntentLabel(value RenderingIntent) String {
+    match value {
+        Perceptual: "Perceptual"
+        RelativeColorimetric: "Relative Colorimetric"
+        Saturation: "Saturation"
+        AbsoluteColorimetric: "Absolute Colorimetric"
+    }
+}
+
+// The chromaticities of the red, green and blue primaries and the white
+// point of an RGB space.
+struct Primaries {
+    // Holds red x.
+    Rx f64
+    // Holds red y.
+    Ry f64
+    // Holds green x.
+    Gx f64
+    // Holds green y.
+    Gy f64
+    // Holds blue x.
+    Bx f64
+    // Holds blue y.
+    By f64
+    // Holds white x.
+    Wx f64
+    // Holds white y.
+    Wy f64
+
+    // Returns the matrix taking linear RGB to CIE XYZ.
+    fn ToXyz(self) num.Numbers {
+        const xr = self.Rx / self.Ry
+        const zr = (1.0 - self.Rx - self.Ry) / self.Ry
+        const xg = self.Gx / self.Gy
+        const zg = (1.0 - self.Gx - self.Gy) / self.Gy
+        const xb = self.Bx / self.By
+        const zb = (1.0 - self.Bx - self.By) / self.By
+        const xw = self.Wx / self.Wy
+        const zw = (1.0 - self.Wx - self.Wy) / self.Wy
+        const m = num.NumbersOf([xr, xg, xb, 1.0, 1.0, 1.0, zr, zg, zb])
+        const inv = Matrix3Invert(m)
+        const sr = inv.At(0) * xw + inv.At(1) * 1.0 + inv.At(2) * zw
+        const sg = inv.At(3) * xw + inv.At(4) * 1.0 + inv.At(5) * zw
+        const sb = inv.At(6) * xw + inv.At(7) * 1.0 + inv.At(8) * zw
+        num.NumbersOf([
+                sr * xr,
+                sg * xg,
+                sb * xb,
+                sr,
+                sg,
+                sb,
+                sr * zr,
+                sg * zg,
+                sb * zb
+            ])
+    }
+
+    fn values(self) num.Numbers {
+        num.NumbersOf([
+                self.Rx,
+                self.Ry,
+                self.Gx,
+                self.Gy,
+                self.Bx,
+                self.By,
+                self.Wx,
+                self.Wy
+            ])
+    }
+}
+
+// Returns the Rec. 709 and sRGB primaries.
+fn Rec709() Primaries {
+    Primaries {
+        Rx = 0.64 Ry = 0.33 Gx = 0.30 Gy = 0.60
+        Bx = 0.15 By = 0.06 Wx = 0.3127 Wy = 0.3290
+    }
+}
+
+// Returns the Rec. 2020 primaries.
+fn Rec2020() Primaries {
+    Primaries {
+        Rx = 0.708 Ry = 0.292 Gx = 0.170 Gy = 0.797
+        Bx = 0.131 By = 0.046 Wx = 0.3127 Wy = 0.3290
+    }
+}
+
+// Returns the Display P3 primaries.
+fn DisplayP3() Primaries {
+    Primaries {
+        Rx = 0.680 Ry = 0.320 Gx = 0.265 Gy = 0.690
+        Bx = 0.150 By = 0.060 Wx = 0.3127 Wy = 0.3290
+    }
+}
+
+// Returns the Adobe RGB (1998) primaries.
+fn AdobeRgb() Primaries {
+    Primaries {
+        Rx = 0.64 Ry = 0.33 Gx = 0.21 Gy = 0.71
+        Bx = 0.15 By = 0.06 Wx = 0.3127 Wy = 0.3290
+    }
+}
+
+// Returns the ProPhoto RGB primaries.
+fn ProPhoto() Primaries {
+    Primaries {
+        Rx = 0.7347 Ry = 0.2653 Gx = 0.1596 Gy = 0.8404
+        Bx = 0.0366 By = 0.0001 Wx = 0.3457 Wy = 0.3585
+    }
+}
+
+// Returns the matrix taking linear RGB in one space to another, adapting
+// the white point with Bradford when they differ.
+fn PrimariesConversion(from Primaries, to Primaries) num.Numbers {
+    const a = from.ToXyz()
+    const b = Matrix3Invert(to.ToXyz())
+    const differs = num.Abs(from.Wx - to.Wx) > 0.0001 ||
+        num.Abs(from.Wy - to.Wy) > 0.0001
+    if !differs return Matrix3Multiply(b, a)
+    const adapt = Matrix3Bradford(from.Wx, from.Wy, to.Wx, to.Wy)
+    Matrix3Multiply(b, Matrix3Multiply(adapt, a))
+}
+
+// Returns the Bradford matrix adapting XYZ from one white point to another.
+fn Matrix3Bradford(swx f64, swy f64, dwx f64, dwy f64) num.Numbers {
+    const ma = num.NumbersOf([
+            0.8951,
+            0.2664,
+            -0.1614,
+            -0.7502,
+            1.7135,
+            0.0367,
+            0.0389,
+            -0.0685,
+            1.0296
+        ])
+    const sx = swx / swy
+    const sz = (1.0 - swx - swy) / swy
+    const dx = dwx / dwy
+    const dz = (1.0 - dwx - dwy) / dwy
+    var scale = num.NumbersOf([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+    var r = 0
+    while r < 3 {
+        const s = ma.At(r * 3) * sx + ma.At(r * 3 + 1) + ma.At(r * 3 + 2) * sz
+        const d = ma.At(r * 3) * dx + ma.At(r * 3 + 1) + ma.At(r * 3 + 2) * dz
+        scale.Set(r * 4, d / s)
+        r += 1
+    }
+    Matrix3Multiply(Matrix3Invert(ma), Matrix3Multiply(scale, ma))
+}
+
+// Multiplies one colour by a 3 by 3 matrix, rounding to single precision.
+fn Matrix3Apply(m num.Numbers, color Rgba) Rgba {
+    Rgba {
+        R = matrixRow(m, 0, color)
+        G = matrixRow(m, 3, color)
+        B = matrixRow(m, 6, color)
+        A = color.A
+    }
+}
+
+fn matrixRow(m num.Numbers, at i32, c Rgba) f64 {
+    num.RoundF32(m.At(at) * c.R + m.At(at + 1) * c.G + m.At(at + 2) * c.B)
+}
+
+// Multiplies every pixel of an image by a 3 by 3 matrix.
+fn Matrix3ApplyImage(m num.Numbers, &image FloatImage) void {
+    var k = num.NewNumbers()
+    var i = 0
+    while i < 9 {
+        k.Push(num.RoundF32(m.At(i)))
+        i += 1
+    }
+    i = 0
+    while i < image.PixelCount() {
+        const p = image.pixelAt(i * 4)
+        image.putAt(i * 4, Matrix3Apply(k, p))
+        i += 1
+    }
+}
+
+// An ICC colour profile.
+struct IccProfile {
+    handle u64
+    // Holds a short name, such as srgb, or icc: and a digest.
+    Id String
+    // Holds the description the profile carries, or the id.
+    Description String
+
+    // Returns the profile as ICC file data.
+    fn ToData(self) Result<own bytes.Bytes, bytes.Error> {
+        const size = iccSave(self.handle)
+        if size == 0 return .Ok(bytes.FromText(""))
+        // SAFETY: the saved buffer holds size bytes owned by the profile.
+        unsafe {
+            return bytes.CopyFromRaw(iccSaved(self.handle), size)
+        }
+    }
+
+    // Tells whether the profile describes RGB colours.
+    fn IsRgb(self) bool {
+        iccIsRgb(self.handle) != 0
+    }
+
+    fn drop(&self) void {
+        iccClose(self.handle)
+    }
+}
+
+fn wrapProfile(handle u64, id String) IccProfile {
+    if handle == 0 {
+        panic("the colour profile could not be made")
+    }
+    var description = text.Copy(id)
+    const length = iccDescriptionLength(handle)
+    if length > 0 {
+        description = descriptionOf(handle, length)
+    }
+    if description == "" {
+        description = text.Copy(id)
+    }
+    IccProfile { handle = handle Id = text.Copy(id) Description = description }
+}
+
+fn descriptionOf(handle u64, length u64) String {
+    // SAFETY: the profile holds a NUL-terminated description of length bytes.
+    unsafe {
+        const copied = bytes.CopyFromRaw(iccDescription(handle), length) else {
+            return ""
+        }
+        const decoded = copied.Text() else {
+            return ""
+        }
+        return text.Copy(decoded)
+    }
+}
+
+fn rgbProfile(id String, p Primaries, gamma f64, srgbCurve bool) IccProfile {
+    const values = p.values()
+    var curve = 0
+    if srgbCurve {
+        curve = 1
+    }
+    // SAFETY: the primaries hold eight numbers alive for the call.
+    unsafe {
+        return wrapProfile(iccRgb(values.Data(), gamma, curve), id)
+    }
+}
+
+// Returns the standard sRGB profile.
+fn SrgbProfile() IccProfile {
+    wrapProfile(iccSrgb(), "srgb")
+}
+
+// Returns sRGB primaries with linear values.
+fn LinearSrgbProfile() IccProfile {
+    rgbProfile("linear-srgb", Rec709(), 1.0, false)
+}
+
+// Returns the Display P3 profile.
+fn DisplayP3Profile() IccProfile {
+    rgbProfile("display-p3", DisplayP3(), 0.0, true)
+}
+
+// Returns the Adobe RGB (1998) profile.
+fn AdobeRgbProfile() IccProfile {
+    rgbProfile("adobe-rgb", AdobeRgb(), 563.0 / 256.0, false)
+}
+
+// Returns the ProPhoto RGB profile.
+fn ProPhotoProfile() IccProfile {
+    rgbProfile("prophoto", ProPhoto(), 1.8, false)
+}
+
+// Returns the Rec. 2020 profile.
+fn Rec2020Profile() IccProfile {
+    rgbProfile("rec2020", Rec2020(), 0.0, true)
+}
+
+// Returns Rec. 2020 primaries with linear values.
+fn LinearRec2020Profile() IccProfile {
+    rgbProfile("linear-rec2020", Rec2020(), 1.0, false)
+}
+
+// Returns the CIE Lab profile.
+fn LabProfile() IccProfile {
+    wrapProfile(iccLab(), "lab")
+}
+
+// Returns the ids of the built in RGB profiles.
+fn BuiltinProfileIds() [7]String {
+    [
+        "srgb",
+        "display-p3",
+        "adobe-rgb",
+        "prophoto",
+        "rec2020",
+        "linear-srgb",
+        "linear-rec2020"
+    ]
+}
+
+// Returns a built in profile by id, or nothing for an unknown id.
+fn BuiltinProfile(id String) Option<IccProfile> {
+    if id == "srgb" return .Some(SrgbProfile())
+    if id == "linear-srgb" return .Some(LinearSrgbProfile())
+    if id == "display-p3" return .Some(DisplayP3Profile())
+    if id == "adobe-rgb" return .Some(AdobeRgbProfile())
+    if id == "prophoto" return .Some(ProPhotoProfile())
+    if id == "rec2020" return .Some(Rec2020Profile())
+    if id == "linear-rec2020" return .Some(LinearRec2020Profile())
+    .None
+}
+
+// Returns the English name of a built in profile shown to people.
+fn BuiltinProfileLabel(id String) String {
+    if id == "srgb" return "sRGB"
+    if id == "linear-srgb" return "Linear sRGB"
+    if id == "display-p3" return "Display P3"
+    if id == "adobe-rgb" return "Adobe RGB (1998)"
+    if id == "prophoto" return "ProPhoto RGB"
+    if id == "rec2020" return "Rec. 2020"
+    if id == "linear-rec2020" return "Linear Rec. 2020"
+    text.Copy(id)
+}
+
+// Reads a profile from ICC file data.
+fn IccProfileFromData(data bytes.Bytes) Result<IccProfile, IccError> {
+    const length = data.Len() else {
+        return .Err(.Invalid)
+    }
+    if length < 128 return .Err(.Invalid)
+    const digest = glib.ComputeChecksum(.Md5, data) else {
+        return .Err(.Invalid)
+    }
+    var handle u64 = 0
+    // SAFETY: the scratch buffer holds length bytes and is freed once.
+    unsafe {
+        const scratch = iccScratch(length)
+        const copied = data.CopyToRaw(scratch, length)
+        match copied {
+            Ok: {
+                handle = iccFromMemory(scratch, length)
+            }
+            Err(error): {
+                discard error
+            }
+        }
+        iccScratchFree(scratch)
+    }
+    if handle == 0 return .Err(.Invalid)
+    .Ok(wrapProfile(handle, "icc:" + digest))
+}
+
+// Reads a profile from an ICC file.
+fn IccProfileFromFile(path String) Result<IccProfile, IccError> {
+    const native = glib.NewCText(path)
+    var blob u64 = 0
+    // SAFETY: the path text is NUL-terminated and alive for the call.
+    unsafe {
+        blob = iccBlobRead(native.Pointer())
+    }
+    if blob == 0 return .Err(.Unreadable)
+    var data = bytes.FromText("")
+    var read = false
+    // SAFETY: the blob holds size bytes until it is freed below.
+    unsafe {
+        const copied = bytes.CopyFromRaw(iccBlobData(blob), iccBlobSize(blob))
+        match copied {
+            Ok(value): {
+                data = value
+                read = true
+            }
+            Err(error): {
+                discard error
+            }
+        }
+    }
+    iccBlobFree(blob)
+    if !read return .Err(.Unreadable)
+    IccProfileFromData(data)
+}
+
+// Converts colours between two profiles.
+struct ColorTransform {
+    handle u64
+
+    // Tells whether lcms could build the transform.
+    fn Valid(self) bool {
+        self.handle != 0
+    }
+
+    // Converts every pixel of an image in place; alpha is copied.
+    fn Apply(self, &image FloatImage) void {
+        const count = u64.From(image.PixelCount()) else {
+            return
+        }
+        // SAFETY: the image holds count RGBA pixels of 32 bit floats.
+        unsafe {
+            iccTransformApply(self.handle, image.Data.MutableData(), count)
+        }
+    }
+
+    // Converts RGBA values in place; alpha is copied.
+    fn ApplyPixels(self, &pixels num.Floats) void {
+        const count = u64.From(pixels.Len() / 4) else {
+            return
+        }
+        // SAFETY: the run holds count RGBA pixels of 32 bit floats.
+        unsafe {
+            iccTransformApply(self.handle, pixels.MutableData(), count)
+        }
+    }
+
+    fn drop(&self) void {
+        iccTransformFree(self.handle)
+    }
+}
+
+// Makes a transform between two profiles, compensating black points when
+// asked.
+fn NewColorTransform(
+    source IccProfile,
+    target IccProfile,
+    intent RenderingIntent,
+    blackPoint bool
+) ColorTransform {
+    var black = 0
+    if blackPoint {
+        black = 1
+    }
+    ColorTransform {
+        handle = iccTransform(
+            source.handle,
+            target.handle,
+            intentCode(intent),
+            black
+        )
+    }
+}
+
+// Makes a transform that shows on a target how colours would look on a
+// proofing device, painting colours it cannot show when asked.
+fn NewProofingTransform(
+    source IccProfile,
+    target IccProfile,
+    proof IccProfile,
+    intent RenderingIntent,
+    gamutWarning bool
+) ColorTransform {
+    var warn = 0
+    if gamutWarning {
+        warn = 1
+    }
+    ColorTransform {
+        handle = iccProofingTransform(
+            source.handle,
+            target.handle,
+            proof.handle,
+            intentCode(intent),
+            warn
+        )
+    }
+}

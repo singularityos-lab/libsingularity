@@ -1,0 +1,394 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+// How much freedom a fitted motion between two frames has.
+enum MotionModel {
+    // Moves only.
+    Translation
+    // Moves, turns and scales evenly.
+    Similarity
+    // Moves, turns, scales and shears.
+    Affine
+    // Adds perspective.
+    Homography
+}
+
+struct window {
+    X0 i32
+    Y0 i32
+    X1 i32
+    Y1 i32
+}
+
+fn featureWindow(p Plane, region num.Numbers) window {
+    if region.Len() < 4 {
+        return window { X0 = 2 Y0 = 2 X1 = p.Width - 3 Y1 = p.Height - 3 }
+    }
+    window {
+        X0 = num.MaxInt(2, num.Int(region.At(0)))
+        Y0 = num.MaxInt(2, num.Int(region.At(1)))
+        X1 = num.MinInt(p.Width - 3, num.Int(region.At(0) + region.At(2)))
+        Y1 = num.MinInt(p.Height - 3, num.Int(region.At(1) + region.At(3)))
+    }
+}
+
+fn cornerScore(p Plane, x i32, y i32) f64 {
+    var sxx = 0.0
+    var syy = 0.0
+    var sxy = 0.0
+    var dy = -2
+    while dy <= 2 {
+        var dx = -2
+        while dx <= 2 {
+            const gx = num.RoundF32(
+                p.At(x + dx + 1, y + dy) - p.At(x + dx - 1, y + dy)
+            )
+            const gy = num.RoundF32(
+                p.At(x + dx, y + dy + 1) - p.At(x + dx, y + dy - 1)
+            )
+            sxx += num.RoundF32(gx * gx)
+            syy += num.RoundF32(gy * gy)
+            sxy += num.RoundF32(gx * gy)
+            dx += 1
+        }
+        dy += 1
+    }
+    const tr = sxx + syy
+    const det = sxx * syy - sxy * sxy
+    const disc = num.Sqrt(num.Max(0.0, tr * tr / 4.0 - det))
+    num.RoundF32(tr / 2.0 - disc)
+}
+
+fn isPeak(score num.Floats, w i32, h i32, x i32, y i32) bool {
+    const s = score.At(y * w + x)
+    var dy = -1
+    while dy <= 1 {
+        var dx = -1
+        while dx <= 1 {
+            const xx = x + dx
+            const yy = y + dy
+            const inside = xx >= 0 && yy >= 0 && xx < w && yy < h
+            if inside && (dx != 0 || dy != 0) && score.At(yy * w + xx) > s {
+                return false
+            }
+            dx += 1
+        }
+        dy += 1
+    }
+    true
+}
+
+fn mergeRuns(
+    src num.Numbers,
+    &dst num.Numbers,
+    lo i32,
+    mid i32,
+    hi i32
+) void {
+    var i = lo
+    var j = mid
+    var k = lo
+    while k < hi {
+        const takeLeft = j >= hi ||
+            (i < mid && src.At(i * 2) >= src.At(j * 2))
+        var from = j
+        if takeLeft {
+            from = i
+            i += 1
+        } else {
+            j += 1
+        }
+        dst.Set(k * 2, src.At(from * 2))
+        dst.Set(k * 2 + 1, src.At(from * 2 + 1))
+        k += 1
+    }
+}
+
+fn sortByScore(pairs num.Numbers) num.Numbers {
+    const n = pairs.Len() / 2
+    var a = pairs.Copy()
+    var b = pairs.Copy()
+    var width = 1
+    while width < n {
+        var lo = 0
+        while lo < n {
+            const mid = num.MinInt(lo + width, n)
+            const hi = num.MinInt(lo + width * 2, n)
+            mergeRuns(a, &b, lo, mid, hi)
+            lo += width * 2
+        }
+        a = b.Copy()
+        width *= 2
+    }
+    a
+}
+
+fn farFromAll(points num.Numbers, cx f64, cy f64, md2 f64) bool {
+    var i = 0
+    while i < points.Len() {
+        const dx = points.At(i) - cx
+        const dy = points.At(i + 1) - cy
+        if dx * dx + dy * dy < md2 return false
+        i += 2
+    }
+    true
+}
+
+// Finds up to a number of strong corners at least a distance apart, best
+// first, as x and y pairs at pixel centres; a region of x, y, width and
+// height limits the search when it has four numbers.
+fn GoodFeatures(
+    p Plane,
+    maxCount i32,
+    minDistance f64,
+    quality f64,
+    region num.Numbers
+) num.Numbers {
+    const box = featureWindow(p, region)
+    var score = num.NewFloats(p.Width * p.Height)
+    const best = scoreCorners(p, box, &score)
+    if best <= 0.0 return num.NewNumbers()
+    const threshold = num.RoundF32(best * quality)
+    const found = peaks(score, p.Width, p.Height, box, threshold)
+    spreadOut(sortByScore(found), p.Width, maxCount, minDistance)
+}
+
+fn scoreCorners(p Plane, box window, &score num.Floats) f64 {
+    var best = 0.0
+    var y = box.Y0
+    while y <= box.Y1 {
+        var x = box.X0
+        while x <= box.X1 {
+            const lmin = cornerScore(p, x, y)
+            score.Set(y * p.Width + x, lmin)
+            best = num.Max(best, lmin)
+            x += 1
+        }
+        y += 1
+    }
+    best
+}
+
+fn peaks(
+    score num.Floats,
+    w i32,
+    h i32,
+    box window,
+    threshold f64
+) num.Numbers {
+    var candidates = num.NewNumbers()
+    var y = box.Y0
+    while y <= box.Y1 {
+        var x = box.X0
+        while x <= box.X1 {
+            const s = score.At(y * w + x)
+            if s >= threshold && isPeak(score, w, h, x, y) {
+                candidates.Push2(s, num.Real(y * w + x))
+            }
+            x += 1
+        }
+        y += 1
+    }
+    candidates
+}
+
+fn spreadOut(
+    candidates num.Numbers,
+    w i32,
+    maxCount i32,
+    minDistance f64
+) num.Numbers {
+    var points = num.NewNumbers()
+    const md2 = minDistance * minDistance
+    var i = 0
+    while i < candidates.Len() / 2 {
+        const index = num.Int(candidates.At(i * 2 + 1))
+        const cx = num.Real(index % w) + 0.5
+        const cy = num.Real(index / w) + 0.5
+        if farFromAll(points, cx, cy, md2) {
+            points.Push(cx)
+            points.Push(cy)
+            if points.Len() / 2 >= maxCount break
+        }
+        i += 1
+    }
+    points
+}
+
+// Where a point moved to, and how well its patch matched.
+struct Flow {
+    // Tells whether the point was followed.
+    Found bool
+    // Holds the new horizontal position.
+    X f64
+    // Holds the new vertical position.
+    Y f64
+    // Holds the mean absolute patch difference.
+    Error f64
+}
+
+struct gradients {
+    Ix num.Floats
+    Iy num.Floats
+    Iv num.Floats
+    Gxx f64
+    Gyy f64
+    Gxy f64
+}
+
+fn levelGradients(a Pyramid, lv i32, px f64, py f64, half i32) gradients {
+    const n = (2 * half + 1) * (2 * half + 1)
+    var g = gradients {
+        Ix = num.NewFloats(n)
+        Iy = num.NewFloats(n)
+        Iv = num.NewFloats(n)
+        Gxx = 0.0
+        Gyy = 0.0
+        Gxy = 0.0
+    }
+    var k = 0
+    var wy = -half
+    while wy <= half {
+        var wx = -half
+        while wx <= half {
+            const sx = px + num.Real(wx)
+            const sy = py + num.Real(wy)
+            const ax = num.RoundF32(
+                (a.Sample(lv, sx + 1.0, sy) - a.Sample(lv, sx - 1.0, sy)) * 0.5
+            )
+            const ay = num.RoundF32(
+                (a.Sample(lv, sx, sy + 1.0) - a.Sample(lv, sx, sy - 1.0)) * 0.5
+            )
+            g.Ix.Set(k, ax)
+            g.Iy.Set(k, ay)
+            g.Iv.Set(k, a.Sample(lv, sx, sy))
+            g.Gxx += num.RoundF32(ax * ax)
+            g.Gyy += num.RoundF32(ay * ay)
+            g.Gxy += num.RoundF32(ax * ay)
+            k += 1
+            wx += 1
+        }
+        wy += 1
+    }
+    g
+}
+
+fn levelStep(
+    g gradients,
+    b Pyramid,
+    lv i32,
+    px f64,
+    py f64,
+    half i32,
+    start Spot
+) Spot {
+    const det = g.Gxx * g.Gyy - g.Gxy * g.Gxy
+    var dx = start.X
+    var dy = start.Y
+    var it = 0
+    while it < 20 {
+        var bx = 0.0
+        var by = 0.0
+        var k = 0
+        var wy = -half
+        while wy <= half {
+            var wx = -half
+            while wx <= half {
+                const sx = px + num.Real(wx) + dx
+                const sy = py + num.Real(wy) + dy
+                const diff = num.RoundF32(g.Iv.At(k) - b.Sample(lv, sx, sy))
+                bx += diff * g.Ix.At(k)
+                by += diff * g.Iy.At(k)
+                k += 1
+                wx += 1
+            }
+            wy += 1
+        }
+        const ux = (g.Gyy * bx - g.Gxy * by) / det
+        const uy = (g.Gxx * by - g.Gxy * bx) / det
+        dx += ux
+        dy += uy
+        if ux * ux + uy * uy < 0.0001 break
+        it += 1
+    }
+    Spot { X = dx Y = dy }
+}
+
+fn patchError(a Pyramid, b Pyramid, from Spot, to Spot, half i32) f64 {
+    var err = 0.0
+    var count = 0
+    var wy = -half
+    while wy <= half {
+        var wx = -half
+        while wx <= half {
+            const ox = num.Real(wx)
+            const oy = num.Real(wy)
+            const va = a.Sample(0, from.X + ox, from.Y + oy)
+            const vb = b.Sample(0, to.X + ox, to.Y + oy)
+            err += num.Abs(num.RoundF32(va - vb))
+            count += 1
+            wx += 1
+        }
+        wy += 1
+    }
+    err / num.Real(count)
+}
+
+// Follows a point from one pyramid to another, starting from a guess,
+// with pyramidal Lucas-Kanade over a square window.
+fn LucasKanade(
+    a Pyramid,
+    b Pyramid,
+    x f64,
+    y f64,
+    guessX f64,
+    guessY f64,
+    windowSize i32
+) Flow {
+    const levels = num.MinInt(a.Count(), b.Count())
+    const top = num.Pow(2.0, num.Real(levels - 1))
+    var shift = Spot { X = (guessX - x) / top Y = (guessY - y) / top }
+    const lost = Flow {
+        Found = false
+        X = guessX
+        Y = guessY
+        Error = num.Infinity()
+    }
+    const half = num.MaxInt(2, windowSize / 2)
+    var lv = levels - 1
+    while lv >= 0 {
+        const s = num.Pow(2.0, num.Real(lv))
+        const px = x / s
+        const py = y / s
+        const g = levelGradients(a, lv, px, py, half)
+        const det = g.Gxx * g.Gyy - g.Gxy * g.Gxy
+        if num.Abs(det) >= 0.000000001 {
+            shift = levelStep(g, b, lv, px, py, half, shift)
+        } else {
+            if lv == 0 return lost
+        }
+        if lv > 0 {
+            shift = Spot { X = shift.X * 2.0 Y = shift.Y * 2.0 }
+        }
+        lv -= 1
+    }
+    const moved = Spot { X = x + shift.X Y = y + shift.Y }
+    const outside = moved.X < 0.0 || moved.Y < 0.0 ||
+        moved.X >= num.Real(b.Width(0)) || moved.Y >= num.Real(b.Height(0))
+    if outside {
+        return Flow {
+            Found = false
+            X = moved.X
+            Y = moved.Y
+            Error = num.Infinity()
+        }
+    }
+    const from = Spot { X = x Y = y }
+    Flow {
+        Found = true
+        X = moved.X
+        Y = moved.Y
+        Error = patchError(a, b, from, moved, half)
+    }
+}

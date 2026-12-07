@@ -46,3 +46,17 @@ test "the generator repeats GLib's numbers for a seed" {
     const d = g.NextDouble()
     expect(d >= 0.0 && d < 1.0)
 }
+
+test "floats round to single precision and copy ranges" {
+    var a = NewFloats(4)
+    a.Set(0, 0.1)
+    expect(a.At(0) == RoundF32(0.1))
+    expect(a.At(0) != 0.1)
+    a.Fill(2.0)
+    var b = NewFloats(6)
+    b.CopyFrom(1, a, 0, 4)
+    expect(b.At(0) == 0.0 && b.At(1) == 2.0 && b.At(4) == 2.0)
+    expect(b.At(5) == 0.0)
+    const c = b.Copy()
+    expect(c.Len() == 6 && c.At(2) == 2.0)
+}

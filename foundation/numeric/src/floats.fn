@@ -1,0 +1,115 @@
+package singularity.numeric
+
+extern c fn floatsNew(length u64) u64 as singularity_floats_new
+extern c fn floatsFree(handle u64) void as singularity_floats_free
+extern c fn floatsLength(handle u64) u64 as singularity_floats_length
+extern c fn floatsAt(handle u64, index u64) f64 as singularity_floats_at
+extern c fn floatsSet(
+    handle u64,
+    index u64,
+    value f64
+) void as singularity_floats_set
+extern c fn floatsFill(handle u64, value f64) void as singularity_floats_fill
+extern c fn floatsCopyRange(
+    target u64,
+    at u64,
+    source u64,
+    from u64,
+    count u64
+) void as singularity_floats_copy_range
+extern c fn floatsRound(value f64) f64 as singularity_floats_round
+extern c fn floatsData(handle u64) *const f32 as singularity_floats_data
+extern c fn floatsMutableData(
+    handle u64
+) *f32 as singularity_floats_mutable_data
+
+// A fixed length run of single precision numbers kept in native memory;
+// values are read as f64 and rounded to f32 when stored.
+struct Floats {
+    handle u64
+
+    // Counts the numbers.
+    fn Len(self) i32 {
+        count(floatsLength(self.handle))
+    }
+
+    // Returns the number at a position.
+    fn At(self, position i32) f64 {
+        const at = index(position)
+        if at >= floatsLength(self.handle) {
+            panic("position outside the floats")
+        }
+        floatsAt(self.handle, at)
+    }
+
+    // Stores a number at a position, rounded to single precision.
+    fn Set(&self, position i32, value f64) void {
+        const at = index(position)
+        if at >= floatsLength(self.handle) {
+            panic("position outside the floats")
+        }
+        floatsSet(self.handle, at, value)
+    }
+
+    // Sets every number to a value.
+    fn Fill(&self, value f64) void {
+        floatsFill(self.handle, value)
+    }
+
+    // Copies count numbers from a position of another run to a position of
+    // this one; the ranges are clipped to both runs.
+    fn CopyFrom(&self, at i32, source Floats, from i32, amount i32) void {
+        floatsCopyRange(
+            self.handle,
+            index(at),
+            source.handle,
+            index(from),
+            index(amount)
+        )
+    }
+
+    // Returns a separate copy.
+    fn Copy(self) Floats {
+        var result = NewFloats(self.Len())
+        result.CopyFrom(0, self, 0, self.Len())
+        result
+    }
+
+    // Returns the native storage for a foreign call.
+    //
+    // SAFETY: the pointer is valid while the run is alive.
+    fn Data(self) *const f32 {
+        // SAFETY: the handle is live; the caller keeps it alive.
+        unsafe {
+            return floatsData(self.handle)
+        }
+    }
+
+    // Returns the writable native storage for a foreign call.
+    //
+    // SAFETY: the pointer is valid while the run is alive.
+    fn MutableData(&self) *f32 {
+        // SAFETY: the handle is live; the caller keeps it alive.
+        unsafe {
+            return floatsMutableData(self.handle)
+        }
+    }
+
+    fn drop(&self) void {
+        floatsFree(self.handle)
+    }
+}
+
+// Makes a run of zeros.
+fn NewFloats(length i32) Floats {
+    const handle = floatsNew(index(length))
+    if handle == 0 {
+        panic("out of memory for floats")
+    }
+    Floats { handle = handle }
+}
+
+// Rounds a number to the nearest single precision value.
+fn RoundF32(value f64) f64 {
+    floatsRound(value)
+}

@@ -1,0 +1,43 @@
+package singularity.imaging
+
+import singularity.numeric as num
+import std.env
+
+// Returns how many pieces work is split into, from the
+// SINGULARITY_IMAGING_THREADS variable or one, between 1 and 64.
+fn Threads() i32 {
+    const found = env.Get("SINGULARITY_IMAGING_THREADS") else {
+        return 1
+    }
+    match found {
+        Some(value): {
+            const parsed = num.ParseReal(value)
+            match parsed {
+                Some(n): num.ClampInt(num.Int(n), 1, 64)
+                None: 1
+            }
+        }
+        None: 1
+    }
+}
+
+// Splits the range from 0 to count into pieces of at least minChunk and
+// runs the work on each piece, the first piece first.
+fn Range(count i32, work fn(i32, i32) void, minChunk i32) void {
+    if count <= 0 return
+    const n = num.MinInt(Threads(), (count + minChunk - 1) / minChunk)
+    if n <= 1 {
+        work(0, count)
+        return
+    }
+    const chunk = (count + n - 1) / n
+    var i = 0
+    while i < n {
+        const start = i * chunk
+        const end = num.MinInt(count, start + chunk)
+        if start < end {
+            work(start, end)
+        }
+        i += 1
+    }
+}

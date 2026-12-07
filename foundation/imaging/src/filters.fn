@@ -1,0 +1,212 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+fn boxSizes(sigma f64, n i32) num.Numbers {
+    const ideal = num.Sqrt((12.0 * sigma * sigma / num.Real(n)) + 1.0)
+    var wl = num.FloorInt(ideal)
+    if wl % 2 == 0 {
+        wl -= 1
+    }
+    const wu = wl + 2
+    const fw = num.Real(wl)
+    const count = num.Real(n)
+    const s2 = 12.0 * sigma * sigma
+    const mi = (s2 - count * fw * fw - 4.0 * count * fw - 3.0 * count) /
+        (-4.0 * fw - 4.0)
+    const m = num.RoundInt(mi)
+    var sizes = num.NewNumbers()
+    var i = 0
+    while i < n {
+        if i < m {
+            sizes.Push(num.Real(wl))
+        } else {
+            sizes.Push(num.Real(wu))
+        }
+        i += 1
+    }
+    sizes
+}
+
+fn boxH(src num.Floats, &dst num.Floats, w i32, h i32, r i32) void {
+    if r <= 0 {
+        dst.CopyFrom(0, src, 0, src.Len())
+        return
+    }
+    const inv = 1.0 / num.Real(r + r + 1)
+    var y = 0
+    while y < h {
+        const row = y * w
+        const first = src.At(row)
+        const last = src.At(row + w - 1)
+        var acc = num.Real(r + 1) * first
+        var j = 0
+        while j < r {
+            acc += src.At(row + num.MinInt(j, w - 1))
+            j += 1
+        }
+        var x = 0
+        while x < w {
+            acc += edgeValue(src, row + x + r, x + r < w, last)
+            acc -= edgeValue(src, row + x - r - 1, x - r - 1 >= 0, first)
+            dst.Set(row + x, acc * inv)
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn edgeValue(src num.Floats, at i32, inside bool, fallback f64) f64 {
+    if inside return src.At(at)
+    fallback
+}
+
+fn boxV(src num.Floats, &dst num.Floats, w i32, h i32, r i32) void {
+    if r <= 0 {
+        dst.CopyFrom(0, src, 0, src.Len())
+        return
+    }
+    const inv = 1.0 / num.Real(r + r + 1)
+    var x = 0
+    while x < w {
+        const first = src.At(x)
+        const last = src.At((h - 1) * w + x)
+        var acc = num.Real(r + 1) * first
+        var j = 0
+        while j < r {
+            acc += src.At(num.MinInt(j, h - 1) * w + x)
+            j += 1
+        }
+        var y = 0
+        while y < h {
+            const add = y + r
+            const sub = y - r - 1
+            acc += edgeValue(src, add * w + x, add < h, last)
+            acc -= edgeValue(src, sub * w + x, sub >= 0, first)
+            dst.Set(y * w + x, acc * inv)
+            y += 1
+        }
+        x += 1
+    }
+}
+
+// Averages a plane over a square of a radius around each pixel.
+fn BoxPlane(plane num.Floats, w i32, h i32, radius i32) num.Floats {
+    var tmp = num.NewFloats(plane.Len())
+    var out = num.NewFloats(plane.Len())
+    boxH(plane, &tmp, w, h, radius)
+    boxV(tmp, &out, w, h, radius)
+    out
+}
+
+// Blurs a plane with a Gaussian of a deviation, made of three box blurs.
+fn GaussianPlane(plane num.Floats, w i32, h i32, sigma f64) num.Floats {
+    if sigma < 0.2 return plane.Copy()
+    const sizes = boxSizes(sigma, 3)
+    var a = plane.Copy()
+    var b = num.NewFloats(plane.Len())
+    var i = 0
+    while i < sizes.Len() {
+        const r = (num.Int(sizes.At(i)) - 1) / 2
+        boxH(a, &b, w, h, r)
+        boxV(b, &a, w, h, r)
+        i += 1
+    }
+    a
+}
+
+// Blurs the colour channels of an image, and alpha when asked.
+fn Gaussian(image FloatImage, sigma f64, alpha bool) FloatImage {
+    var out = image.Copy()
+    if sigma < 0.2 return out
+    var channels = 3
+    if alpha {
+        channels = 4
+    }
+    var c = 0
+    while c < channels {
+        const plane = image.Channel(c)
+        const blurred = GaussianPlane(plane, image.Width, image.Height, sigma)
+        out.SetChannel(c, blurred)
+        c += 1
+    }
+    out
+}
+
+// Smooths a plane while keeping the edges of a guide plane (guided filter).
+fn GuidedPlane(
+    guide num.Floats,
+    src num.Floats,
+    w i32,
+    h i32,
+    radius i32,
+    eps f64
+) num.Floats {
+    const n = guide.Len()
+    var ip = num.NewFloats(n)
+    var ii = num.NewFloats(n)
+    var i = 0
+    while i < n {
+        ip.Set(i, guide.At(i) * src.At(i))
+        ii.Set(i, guide.At(i) * guide.At(i))
+        i += 1
+    }
+    const meanI = BoxPlane(guide, w, h, radius)
+    const meanP = BoxPlane(src, w, h, radius)
+    const meanIp = BoxPlane(ip, w, h, radius)
+    const meanIi = BoxPlane(ii, w, h, radius)
+    var a = num.NewFloats(n)
+    var b = num.NewFloats(n)
+    i = 0
+    while i < n {
+        const cov = meanIp.At(i) - meanI.At(i) * meanP.At(i)
+        const variance = meanIi.At(i) - meanI.At(i) * meanI.At(i)
+        a.Set(i, cov / (variance + eps))
+        b.Set(i, meanP.At(i) - a.At(i) * meanI.At(i))
+        i += 1
+    }
+    const meanA = BoxPlane(a, w, h, radius)
+    const meanB = BoxPlane(b, w, h, radius)
+    var q = num.NewFloats(n)
+    i = 0
+    while i < n {
+        q.Set(i, meanA.At(i) * guide.At(i) + meanB.At(i))
+        i += 1
+    }
+    q
+}
+
+// Scales a plane to a new size with bilinear blending.
+fn ResizePlane(plane num.Floats, w i32, h i32, nw i32, nh i32) num.Floats {
+    var out = num.NewFloats(nw * nh)
+    const sx = num.Real(w) / num.Real(nw)
+    const sy = num.Real(h) / num.Real(nh)
+    var y = 0
+    while y < nh {
+        var x = 0
+        while x < nw {
+            const fx = (num.Real(x) + 0.5) * sx
+            const fy = (num.Real(y) + 0.5) * sy
+            out.Set(y * nw + x, SamplePlane(plane, w, h, fx, fy))
+            x += 1
+        }
+        y += 1
+    }
+    out
+}
+
+// Reads a plane between pixels with bilinear blending.
+fn SamplePlane(plane num.Floats, w i32, h i32, x f64, y f64) f64 {
+    const fx = num.Clamp(x - 0.5, 0.0, num.Real(w - 1))
+    const fy = num.Clamp(y - 0.5, 0.0, num.Real(h - 1))
+    const x0 = num.Int(fx)
+    const y0 = num.Int(fy)
+    const x1 = num.MinInt(x0 + 1, w - 1)
+    const y1 = num.MinInt(y0 + 1, h - 1)
+    const tx = fx - num.Real(x0)
+    const ty = fy - num.Real(y0)
+    const top = plane.At(y0 * w + x0) * (1.0 - tx) + plane.At(y0 * w + x1) * tx
+    const bottom = plane.At(y1 * w + x0) * (1.0 - tx) +
+        plane.At(y1 * w + x1) * tx
+    top * (1.0 - ty) + bottom * ty
+}

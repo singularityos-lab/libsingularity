@@ -1,0 +1,48 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+// Turns an sRGB encoded value into linear light; negative values mirror.
+fn SrgbToLinear(v f64) f64 {
+    const a = num.Abs(v)
+    var r = num.RoundF32(a / num.RoundF32(12.92))
+    if a > num.RoundF32(0.04045) {
+        r = num.RoundF32(num.Pow((a + 0.055) / 1.055, 2.4))
+    }
+    if v < 0.0 return -r
+    r
+}
+
+// Turns a linear light value into sRGB encoding; negative values mirror.
+fn LinearToSrgb(v f64) f64 {
+    const a = num.Abs(v)
+    var r = num.RoundF32(a * num.RoundF32(12.92))
+    if a > num.RoundF32(0.0031308) {
+        r = num.RoundF32(1.055 * num.Pow(a, 1.0 / 2.4) - 0.055)
+    }
+    if v < 0.0 return -r
+    r
+}
+
+// Returns the 256 linear values of the sRGB byte codes.
+fn SrgbDecodeTable() num.Numbers {
+    var table = num.NewNumbers()
+    var i = 0
+    while i < 256 {
+        table.Push(SrgbToLinear(num.RoundF32(num.Real(i) / 255.0)))
+        i += 1
+    }
+    table
+}
+
+// Encodes a linear value as an sRGB byte from 0 to 255.
+fn EncodeByte(linear f64) i32 {
+    const v = LinearToSrgb(num.Clamp(linear, 0.0, 1.0))
+    num.Int(num.RoundF32(num.RoundF32(v * 255.0) + 0.5))
+}
+
+// Encodes a linear value as an sRGB word from 0 to 65535.
+fn EncodeWord(linear f64) i32 {
+    const v = LinearToSrgb(num.Clamp(linear, 0.0, 1.0))
+    num.Int(num.RoundF32(num.RoundF32(v * 65535.0) + 0.5))
+}

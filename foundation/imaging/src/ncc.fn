@@ -1,0 +1,157 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+// Where a patch was found best, and how well it matched from -1 to 1.
+struct Match {
+    // Holds the correlation of the best place.
+    Score f64
+    // Holds the horizontal position found.
+    X f64
+    // Holds the vertical position found.
+    Y f64
+}
+
+fn patchTemplate(reference Plane, cx f64, cy f64, half i32) num.Floats {
+    const n = (2 * half + 1) * (2 * half + 1)
+    var tpl = num.NewFloats(n)
+    var mean = 0.0
+    var k = 0
+    var dy = -half
+    while dy <= half {
+        var dx = -half
+        while dx <= half {
+            tpl.Set(k, reference.Sample(cx + num.Real(dx), cy + num.Real(dy)))
+            mean += tpl.At(k)
+            k += 1
+            dx += 1
+        }
+        dy += 1
+    }
+    mean /= num.Real(n)
+    const m = num.RoundF32(mean)
+    var i = 0
+    while i < n {
+        tpl.Set(i, tpl.At(i) - m)
+        i += 1
+    }
+    tpl
+}
+
+fn templateVariance(tpl num.Floats) f64 {
+    var v = 0.0
+    var i = 0
+    while i < tpl.Len() {
+        v += num.RoundF32(tpl.At(i) * tpl.At(i))
+        i += 1
+    }
+    v
+}
+
+fn correlation(
+    target Plane,
+    sx f64,
+    sy f64,
+    half i32,
+    tpl num.Floats,
+    tvar f64
+) f64 {
+    const n = num.Real(tpl.Len())
+    var m = 0.0
+    var dy = -half
+    while dy <= half {
+        var dx = -half
+        while dx <= half {
+            m += target.Sample(sx + num.Real(dx), sy + num.Real(dy))
+            dx += 1
+        }
+        dy += 1
+    }
+    m /= n
+    var top = 0.0
+    var var2 = 0.0
+    var k = 0
+    dy = -half
+    while dy <= half {
+        var dx = -half
+        while dx <= half {
+            const v = target.Sample(sx + num.Real(dx), sy + num.Real(dy)) - m
+            top += v * tpl.At(k)
+            var2 += v * v
+            k += 1
+            dx += 1
+        }
+        dy += 1
+    }
+    if var2 < 0.000000000001 return -1.0
+    top / num.Sqrt(var2 * tvar)
+}
+
+fn parabolaOffset(l f64, c f64, r f64) f64 {
+    const d = l - 2.0 * c + r
+    if num.Abs(d) <= 0.000000000001 return 0.0
+    num.Clamp(0.5 * (l - r) / d, -0.5, 0.5)
+}
+
+// Finds where a patch of a reference plane around a point best matches
+// a target plane within a search distance of a guess, by normalised cross
+// correlation refined below a pixel.
+fn NccMatch(
+    reference Plane,
+    cx f64,
+    cy f64,
+    halfFeature i32,
+    target Plane,
+    guessX f64,
+    guessY f64,
+    search i32
+) Match {
+    const tpl = patchTemplate(reference, cx, cy, halfFeature)
+    const tvar = templateVariance(tpl)
+    if tvar < 0.000000001 return Match { Score = 0.0 X = guessX Y = guessY }
+    const stride = 2 * search + 1
+    var scores = num.NewNumbers()
+    var best = -2.0
+    var bi = 0
+    var bj = 0
+    var j = -search
+    while j <= search {
+        var i = -search
+        while i <= search {
+            const s = correlation(
+                target,
+                guessX + num.Real(i),
+                guessY + num.Real(j),
+                halfFeature,
+                tpl,
+                tvar
+            )
+            scores.Push(s)
+            if s > best {
+                best = s
+                bi = i
+                bj = j
+            }
+            i += 1
+        }
+        j += 1
+    }
+    const at = (bj + search) * stride + bi + search
+    var ox = 0.0
+    var oy = 0.0
+    if bi > -search && bi < search {
+        ox = parabolaOffset(scores.At(at - 1), scores.At(at), scores.At(at + 1))
+    }
+    if bj > -search && bj < search {
+        oy = parabolaOffset(
+            scores.At(at - stride),
+            scores.At(at),
+            scores.At(at + stride)
+        )
+    }
+    Match {
+        Score = best
+        X = guessX + num.Real(bi) + ox
+        Y = guessY + num.Real(bj) + oy
+    }
+}

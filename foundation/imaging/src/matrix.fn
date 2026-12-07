@@ -1,0 +1,97 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+// Returns the 3 by 3 identity matrix, row by row.
+fn Matrix3Identity() num.Numbers {
+    num.NumbersOf([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
+}
+
+// Multiplies two 3 by 3 matrices.
+fn Matrix3Multiply(a num.Numbers, b num.Numbers) num.Numbers {
+    var r = num.NewNumbers()
+    var i = 0
+    while i < 3 {
+        var j = 0
+        while j < 3 {
+            var s = 0.0
+            var k = 0
+            while k < 3 {
+                s += a.At(i * 3 + k) * b.At(k * 3 + j)
+                k += 1
+            }
+            r.Push(s)
+            j += 1
+        }
+        i += 1
+    }
+    r
+}
+
+// Returns the determinant of a 3 by 3 matrix.
+fn Matrix3Determinant(m num.Numbers) f64 {
+    m.At(0) * (m.At(4) * m.At(8) - m.At(5) * m.At(7)) -
+        m.At(1) * (m.At(3) * m.At(8) - m.At(5) * m.At(6)) +
+        m.At(2) * (m.At(3) * m.At(7) - m.At(4) * m.At(6))
+}
+
+fn adjugate(m num.Numbers) num.Numbers {
+    num.NumbersOf([
+            m.At(4) * m.At(8) - m.At(5) * m.At(7),
+            m.At(2) * m.At(7) - m.At(1) * m.At(8),
+            m.At(1) * m.At(5) - m.At(2) * m.At(4),
+            m.At(5) * m.At(6) - m.At(3) * m.At(8),
+            m.At(0) * m.At(8) - m.At(2) * m.At(6),
+            m.At(2) * m.At(3) - m.At(0) * m.At(5),
+            m.At(3) * m.At(7) - m.At(4) * m.At(6),
+            m.At(1) * m.At(6) - m.At(0) * m.At(7),
+            m.At(0) * m.At(4) - m.At(1) * m.At(3)
+        ])
+}
+
+// Inverts a 3 by 3 colour matrix; a singular one gives the identity.
+fn Matrix3Invert(m num.Numbers) num.Numbers {
+    const det = Matrix3Determinant(m)
+    if num.Abs(det) < 0.000000000000001 return Matrix3Identity()
+    const inv = 1.0 / det
+    var r = adjugate(m)
+    var i = 0
+    while i < 9 {
+        r.Set(i, r.At(i) * inv)
+        i += 1
+    }
+    r
+}
+
+// Inverts a 3 by 3 motion matrix, or nothing when it is singular.
+fn MotionInvert(m num.Numbers) Option<num.Numbers> {
+    const det = Matrix3Determinant(m)
+    if num.Abs(det) < 0.00000000000001 return .None
+    var r = adjugate(m)
+    var i = 0
+    while i < 9 {
+        r.Set(i, r.At(i) / det)
+        i += 1
+    }
+    .Some(r)
+}
+
+// A point in the plane.
+struct Spot {
+    // Holds the horizontal position.
+    X f64
+    // Holds the vertical position.
+    Y f64
+}
+
+// Moves a point by a 3 by 3 projective matrix.
+fn MotionApply(m num.Numbers, x f64, y f64) Spot {
+    var w = m.At(6) * x + m.At(7) * y + m.At(8)
+    if num.Abs(w) < 0.000000000001 {
+        w = 0.000000000001
+    }
+    Spot {
+        X = (m.At(0) * x + m.At(1) * y + m.At(2)) / w
+        Y = (m.At(3) * x + m.At(4) * y + m.At(5)) / w
+    }
+}

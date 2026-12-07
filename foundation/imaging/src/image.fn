@@ -1,0 +1,518 @@
+package singularity.imaging
+
+import singularity.numeric as num
+import std.bytes
+
+// One pixel in linear red, green, blue and alpha.
+struct Rgba {
+    // Holds the red component.
+    R f64
+    // Holds the green component.
+    G f64
+    // Holds the blue component.
+    B f64
+    // Holds the opacity.
+    A f64
+}
+
+// An image of single precision linear RGBA pixels, row by row.
+struct FloatImage {
+    // Holds the width in pixels.
+    Width i32
+    // Holds the height in pixels.
+    Height i32
+    // Holds four numbers per pixel.
+    Data num.Floats
+
+    // Returns where a pixel starts in the data.
+    fn Offset(self, x i32, y i32) i32 {
+        (y * self.Width + x) * 4
+    }
+
+    // Counts the pixels.
+    fn PixelCount(self) i32 {
+        self.Width * self.Height
+    }
+
+    // Sets every pixel to a colour.
+    fn Fill(&self, r f64, g f64, b f64, a f64) void {
+        var i = 0
+        while i < self.PixelCount() {
+            self.Data.Set(i * 4, r)
+            self.Data.Set(i * 4 + 1, g)
+            self.Data.Set(i * 4 + 2, b)
+            self.Data.Set(i * 4 + 3, a)
+            i += 1
+        }
+    }
+
+    // Returns a separate copy.
+    fn Copy(self) FloatImage {
+        FloatImage {
+            Width = self.Width
+            Height = self.Height
+            Data = self.Data.Copy()
+        }
+    }
+
+    // Returns a pixel; positions outside the image take the nearest edge.
+    fn Pixel(self, x i32, y i32) Rgba {
+        const cx = num.ClampInt(x, 0, self.Width - 1)
+        const cy = num.ClampInt(y, 0, self.Height - 1)
+        self.pixelAt(self.Offset(cx, cy))
+    }
+
+    fn pixelAt(self, i i32) Rgba {
+        Rgba {
+            R = self.Data.At(i)
+            G = self.Data.At(i + 1)
+            B = self.Data.At(i + 2)
+            A = self.Data.At(i + 3)
+        }
+    }
+
+    // Sets a pixel; positions outside the image are ignored.
+    fn SetPixel(&self, x i32, y i32, color Rgba) void {
+        if x < 0 || y < 0 || x >= self.Width || y >= self.Height return
+        self.putAt(self.Offset(x, y), color)
+    }
+
+    fn putAt(&self, i i32, color Rgba) void {
+        self.Data.Set(i, color.R)
+        self.Data.Set(i + 1, color.G)
+        self.Data.Set(i + 2, color.B)
+        self.Data.Set(i + 3, color.A)
+    }
+
+    // Reads the image between pixels, blending the four nearest.
+    fn Sample(self, x f64, y f64) Rgba {
+        const fx = num.Clamp(x - 0.5, 0.0, num.Real(self.Width - 1))
+        const fy = num.Clamp(y - 0.5, 0.0, num.Real(self.Height - 1))
+        const x0 = num.Int(fx)
+        const y0 = num.Int(fy)
+        const x1 = num.MinInt(x0 + 1, self.Width - 1)
+        const y1 = num.MinInt(y0 + 1, self.Height - 1)
+        const tx = fx - num.Real(x0)
+        const ty = fy - num.Real(y0)
+        const corners = sampleCorners {
+            I00 = self.Offset(x0, y0)
+            I10 = self.Offset(x1, y0)
+            I01 = self.Offset(x0, y1)
+            I11 = self.Offset(x1, y1)
+            W00 = (1.0 - tx) * (1.0 - ty)
+            W10 = tx * (1.0 - ty)
+            W01 = (1.0 - tx) * ty
+            W11 = tx * ty
+        }
+        Rgba {
+            R = corners.Mix(self.Data, 0)
+            G = corners.Mix(self.Data, 1)
+            B = corners.Mix(self.Data, 2)
+            A = corners.Mix(self.Data, 3)
+        }
+    }
+
+    // Returns the image at another size, averaging when it shrinks and
+    // blending when it grows.
+    fn Resized(self, width i32, height i32) FloatImage {
+        const w = num.MaxInt(1, width)
+        const h = num.MaxInt(1, height)
+        if w == self.Width && h == self.Height return self.Copy()
+        var out = NewFloatImage(w, h)
+        const sx = num.Real(self.Width) / num.Real(w)
+        const sy = num.Real(self.Height) / num.Real(h)
+        const shrink = sx > 1.0 || sy > 1.0
+        var y = 0
+        while y < h {
+            var x = 0
+            while x < w {
+                var color = self.Sample(
+                    (num.Real(x) + 0.5) * sx,
+                    (num.Real(y) + 0.5) * sy
+                )
+                if shrink {
+                    color = self.boxAverage(x, y, sx, sy)
+                }
+                out.putAt(out.Offset(x, y), color)
+                x += 1
+            }
+            y += 1
+        }
+        out
+    }
+
+    fn boxAverage(self, x i32, y i32, sx f64, sy f64) Rgba {
+        const x0 = num.Int(num.Real(x) * sx)
+        const y0 = num.Int(num.Real(y) * sy)
+        const xe = num.Int(num.Real(x + 1) * sx)
+        const ye = num.Int(num.Real(y + 1) * sy)
+        const x1 = num.MinInt(self.Width, num.MaxInt(x0 + 1, xe))
+        const y1 = num.MinInt(self.Height, num.MaxInt(y0 + 1, ye))
+        var sum = Rgba { R = 0.0 G = 0.0 B = 0.0 A = 0.0 }
+        var n = 0
+        var yy = y0
+        while yy < y1 {
+            var xx = x0
+            while xx < x1 {
+                const p = self.pixelAt(self.Offset(xx, yy))
+                sum = Rgba {
+                    R = sum.R + p.R
+                    G = sum.G + p.G
+                    B = sum.B + p.B
+                    A = sum.A + p.A
+                }
+                n += 1
+                xx += 1
+            }
+            yy += 1
+        }
+        const k = num.Real(n)
+        Rgba { R = sum.R / k G = sum.G / k B = sum.B / k A = sum.A / k }
+    }
+
+    // Shrinks the image so its longer side is at most a size; smaller
+    // images come back unchanged.
+    fn ScaledToFit(self, maxSide i32) FloatImage {
+        if self.Width <= maxSide && self.Height <= maxSide return self.Copy()
+        const longer = num.MaxInt(self.Width, self.Height)
+        const f = num.Real(maxSide) / num.Real(longer)
+        self.Resized(
+            num.MaxInt(1, num.RoundInt(num.Real(self.Width) * f)),
+            num.MaxInt(1, num.RoundInt(num.Real(self.Height) * f))
+        )
+    }
+
+    // Returns a rectangle of the image, clipped to it.
+    fn Cropped(self, x i32, y i32, width i32, height i32) FloatImage {
+        const cx = num.ClampInt(x, 0, self.Width - 1)
+        const cy = num.ClampInt(y, 0, self.Height - 1)
+        const w = num.ClampInt(width, 1, self.Width - cx)
+        const h = num.ClampInt(height, 1, self.Height - cy)
+        var out = NewFloatImage(w, h)
+        var yy = 0
+        while yy < h {
+            out.Data.CopyFrom(
+                out.Offset(0, yy),
+                self.Data,
+                self.Offset(cx, cy + yy),
+                w * 4
+            )
+            yy += 1
+        }
+        out
+    }
+
+    // Turns the image clockwise by quarter turns.
+    fn RotatedQuarter(self, turns i32) FloatImage {
+        const t = ((turns % 4) + 4) % 4
+        if t == 0 return self.Copy()
+        var w = self.Width
+        var h = self.Height
+        if t % 2 == 1 {
+            w = self.Height
+            h = self.Width
+        }
+        var out = NewFloatImage(w, h)
+        var y = 0
+        while y < self.Height {
+            var x = 0
+            while x < self.Width {
+                const target = quarterTarget(t, x, y, self.Width, self.Height)
+                const color = self.pixelAt(self.Offset(x, y))
+                out.putAt(out.Offset(target.X, target.Y), color)
+                x += 1
+            }
+            y += 1
+        }
+        out
+    }
+
+    // Mirrors the image left to right.
+    fn FlippedHorizontal(self) FloatImage {
+        var out = NewFloatImage(self.Width, self.Height)
+        var y = 0
+        while y < self.Height {
+            var x = 0
+            while x < self.Width {
+                const color = self.pixelAt(self.Offset(x, y))
+                out.putAt(out.Offset(self.Width - 1 - x, y), color)
+                x += 1
+            }
+            y += 1
+        }
+        out
+    }
+
+    // Returns the weighted sum of the colour channels of every pixel.
+    fn Luminance(self, kr f64, kg f64, kb f64) num.Floats {
+        var plane = num.NewFloats(self.PixelCount())
+        var i = 0
+        while i < self.PixelCount() {
+            const v = self.Data.At(i * 4) * kr + self.Data.At(i * 4 + 1) * kg +
+                self.Data.At(i * 4 + 2) * kb
+            plane.Set(i, v)
+            i += 1
+        }
+        plane
+    }
+
+    // Returns one channel of every pixel, 0 red to 3 alpha.
+    fn Channel(self, c i32) num.Floats {
+        var plane = num.NewFloats(self.PixelCount())
+        var i = 0
+        while i < self.PixelCount() {
+            plane.Set(i, self.Data.At(i * 4 + c))
+            i += 1
+        }
+        plane
+    }
+
+    // Replaces one channel of every pixel.
+    fn SetChannel(&self, c i32, plane num.Floats) void {
+        var i = 0
+        while i < self.PixelCount() {
+            self.Data.Set(i * 4 + c, plane.At(i))
+            i += 1
+        }
+    }
+
+    // Copies another image over this one with its corner at a position.
+    fn Paste(&self, source FloatImage, ox i32, oy i32) void {
+        var y = 0
+        while y < source.Height {
+            const ty = y + oy
+            if ty >= 0 && ty < self.Height {
+                self.pasteRow(source, y, ox, ty)
+            }
+            y += 1
+        }
+    }
+
+    fn pasteRow(&self, source FloatImage, y i32, ox i32, ty i32) void {
+        var x = 0
+        while x < source.Width {
+            const tx = x + ox
+            if tx >= 0 && tx < self.Width {
+                const color = source.pixelAt(source.Offset(x, y))
+                self.putAt(self.Offset(tx, ty), color)
+            }
+            x += 1
+        }
+    }
+
+    // Reports whether every pixel is opaque.
+    fn IsOpaque(self) bool {
+        var i = 0
+        while i < self.PixelCount() {
+            if self.Data.At(i * 4 + 3) < 0.9999 return false
+            i += 1
+        }
+        true
+    }
+
+    // Returns the pixels as RGBA bytes, sRGB encoded when asked.
+    fn ToRgba8(self, encode bool) Result<own bytes.Bytes, bytes.Error> {
+        const size = byteCount(self.PixelCount() * 4)
+        const made = bytes.NewBuilder(size) else error {
+            return .Err(error)
+        }
+        var out = made
+        var i = 0
+        while i < self.PixelCount() * 4 {
+            var v = 0
+            if i % 4 == 3 || !encode {
+                v = num.Int(num.Clamp(self.Data.At(i), 0.0, 1.0) * 255.0 + 0.5)
+            } else {
+                v = EncodeByte(self.Data.At(i))
+            }
+            out.WriteByte(byteCount(v)) else error {
+                return .Err(error)
+            }
+            i += 1
+        }
+        out.Finish()
+    }
+
+    // Returns the pixels as RGBA 16 bit words, little endian, sRGB
+    // encoded when asked.
+    fn ToRgba16(self, encode bool) Result<own bytes.Bytes, bytes.Error> {
+        const size = byteCount(self.PixelCount() * 8)
+        const made = bytes.NewBuilder(size) else error {
+            return .Err(error)
+        }
+        var out = made
+        var i = 0
+        while i < self.PixelCount() * 4 {
+            var v = 0
+            if i % 4 == 3 || !encode {
+                const level = num.Clamp(self.Data.At(i), 0.0, 1.0)
+                v = num.Int(level * 65535.0 + 0.5)
+            } else {
+                v = EncodeWord(self.Data.At(i))
+            }
+            out.WriteByte(byteCount(v % 256)) else error {
+                return .Err(error)
+            }
+            out.WriteByte(byteCount(v / 256)) else error {
+                return .Err(error)
+            }
+            i += 1
+        }
+        out.Finish()
+    }
+}
+
+struct sampleCorners {
+    I00 i32
+    I10 i32
+    I01 i32
+    I11 i32
+    W00 f64
+    W10 f64
+    W01 f64
+    W11 f64
+
+    fn Mix(self, data num.Floats, c i32) f64 {
+        data.At(self.I00 + c) * self.W00 + data.At(self.I10 + c) * self.W10 +
+            data.At(self.I01 + c) * self.W01 + data.At(self.I11 + c) * self.W11
+    }
+}
+
+struct place {
+    X i32
+    Y i32
+}
+
+fn quarterTarget(t i32, x i32, y i32, width i32, height i32) place {
+    if t == 1 return place { X = height - 1 - y Y = x }
+    if t == 2 return place { X = width - 1 - x Y = height - 1 - y }
+    place { X = y Y = width - 1 - x }
+}
+
+fn byteCount(value i32) u64 {
+    const result = u64.From(value) else {
+        panic("negative size")
+    }
+    result
+}
+
+fn byteAt(data bytes.Bytes, index i32) f64 {
+    const at = byteCount(index)
+    match data.At(at) {
+        Ok(value): num.RealOfUnsigned(value)
+        Err(error): {
+            discard error
+            0.0
+        }
+    }
+}
+
+// Makes a transparent black image of at least one pixel each way.
+fn NewFloatImage(width i32, height i32) FloatImage {
+    const w = num.MaxInt(1, width)
+    const h = num.MaxInt(1, height)
+    FloatImage { Width = w Height = h Data = num.NewFloats(w * h * 4) }
+}
+
+// Makes an image filled with one colour.
+fn FilledImage(width i32, height i32, color Rgba) FloatImage {
+    var image = NewFloatImage(width, height)
+    image.Fill(color.R, color.G, color.B, color.A)
+    image
+}
+
+// Wraps existing RGBA data of a size.
+fn FloatImageFromData(width i32, height i32, $data num.Floats) FloatImage {
+    FloatImage { Width = width Height = height Data = data }
+}
+
+// Reads 8 bit RGB or RGBA rows, turning sRGB into linear light when asked.
+fn FromRgba8(
+    pixels bytes.Bytes,
+    width i32,
+    height i32,
+    stride i32,
+    hasAlpha bool,
+    linearize bool
+) FloatImage {
+    var image = NewFloatImage(width, height)
+    const table = SrgbDecodeTable()
+    var channels = 3
+    if hasAlpha {
+        channels = 4
+    }
+    var y = 0
+    while y < height {
+        var x = 0
+        while x < width {
+            const s = y * stride + x * channels
+            const d = image.Offset(x, y)
+            readByteColor(&image, d, pixels, s, table, linearize)
+            var alpha = 1.0
+            if hasAlpha {
+                alpha = byteAt(pixels, s + 3) / 255.0
+            }
+            image.Data.Set(d + 3, alpha)
+            x += 1
+        }
+        y += 1
+    }
+    image
+}
+
+fn readByteColor(
+    &image FloatImage,
+    d i32,
+    pixels bytes.Bytes,
+    s i32,
+    table num.Numbers,
+    linearize bool
+) void {
+    var c = 0
+    while c < 3 {
+        const raw = byteAt(pixels, s + c)
+        var v = raw / 255.0
+        if linearize {
+            v = table.At(num.Int(raw))
+        }
+        image.Data.Set(d + c, v)
+        c += 1
+    }
+}
+
+// Reads 16 bit little endian rows of one to four channels, turning sRGB
+// into linear light when asked.
+fn FromRgba16(
+    pixels bytes.Bytes,
+    width i32,
+    height i32,
+    channels i32,
+    linearize bool
+) FloatImage {
+    var image = NewFloatImage(width, height)
+    var i = 0
+    while i < width * height {
+        const s = i * channels
+        const d = i * 4
+        var c = 0
+        while c < 3 {
+            var v = wordAt(pixels, s + num.MinInt(c, channels - 1)) / 65535.0
+            if linearize {
+                v = SrgbToLinear(num.RoundF32(v))
+            }
+            image.Data.Set(d + c, v)
+            c += 1
+        }
+        var alpha = 1.0
+        if channels == 4 || channels == 2 {
+            alpha = wordAt(pixels, s + channels - 1) / 65535.0
+        }
+        image.Data.Set(d + 3, alpha)
+        i += 1
+    }
+    image
+}
+
+fn wordAt(data bytes.Bytes, index i32) f64 {
+    byteAt(data, index * 2) + byteAt(data, index * 2 + 1) * 256.0
+}

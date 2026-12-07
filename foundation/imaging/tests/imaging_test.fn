@@ -1,0 +1,374 @@
+package singularity.imaging
+
+import singularity.numeric as num
+import std.bytes
+import std.text
+
+fn near(got f64, want f64, tolerance f64) bool {
+    num.Abs(got - want) <= tolerance
+}
+
+test "transfer round trips every byte" {
+    var i = 0
+    while i <= 255 {
+        const lin = SrgbToLinear(num.RoundF32(num.Real(i) / 255.0))
+        expect(EncodeByte(lin) == i)
+        i += 1
+    }
+    expect(near(SrgbToLinear(0.5), 0.21404, 0.0001))
+    expect(near(LinearToSrgb(-0.25), -LinearToSrgb(0.25), 0.000001))
+}
+
+test "range covers every index once" {
+    var hits = num.NewNumbers()
+    var i = 0
+    while i < 1000 {
+        hits.Push(0.0)
+        i += 1
+    }
+    Range(
+        1000,
+        fn(s i32, e i32) void capture(&hits) {
+            var k = s
+            while k < e {
+                hits.Set(k, hits.At(k) + 1.0)
+                k += 1
+            }
+        },
+        3
+    )
+    i = 0
+    while i < 1000 {
+        expect(hits.At(i) == 1.0)
+        i += 1
+    }
+}
+
+test "resize, rotate, flip and crop" {
+    var img = NewFloatImage(4, 2)
+    var x = 0
+    while x < 4 {
+        img.SetPixel(x, 0, Rgba { R = num.Real(x) G = 0.0 B = 0.0 A = 1.0 })
+        img.SetPixel(x, 1, Rgba { R = num.Real(x) G = 1.0 B = 0.0 A = 1.0 })
+        x += 1
+    }
+    const half = img.Resized(2, 1)
+    const p = half.Pixel(0, 0)
+    expect(near(p.R, 0.5, 0.000001) && near(p.G, 0.5, 0.000001))
+    const rot = img.RotatedQuarter(1)
+    expect(rot.Width == 2 && rot.Height == 4)
+    const q = rot.Pixel(1, 3)
+    expect(near(q.R, 3.0, 0.000001) && near(q.G, 0.0, 0.000001))
+    const flip = img.FlippedHorizontal()
+    expect(near(flip.Pixel(0, 0).R, 3.0, 0.000001))
+    const crop = img.Cropped(1, 1, 2, 1)
+    const c = crop.Pixel(1, 0)
+    expect(near(c.R, 2.0, 0.000001) && near(c.G, 1.0, 0.000001))
+}
+
+fn sampleBytes() own bytes.Bytes {
+    const made = bytes.NewBuilder(24) else {
+        panic("builder")
+    }
+    var b = made
+    var i u64 = 0
+    while i < 24 {
+        b.WriteByte(i * 11) else {
+            panic("write")
+        }
+        i += 1
+    }
+    const done = b.Finish() else {
+        panic("finish")
+    }
+    done
+}
+
+fn sameBytes(a bytes.Bytes, b bytes.Bytes) bool {
+    var i u64 = 0
+    while i < 24 {
+        const x = a.At(i) else {
+            return false
+        }
+        const y = b.At(i) else {
+            return false
+        }
+        if x != y return false
+        i += 1
+    }
+    true
+}
+
+test "rgba8 and textures round trip" {
+    const px = sampleBytes()
+    const img = FromRgba8(px, 3, 2, 12, true, true)
+    const back = img.ToRgba8(true) else {
+        panic("encode")
+    }
+    expect(sameBytes(px, back))
+    const tex = ToTexture(img, true) else {
+        panic("texture")
+    }
+    const again = FromTexture(tex, true)
+    const back2 = again.ToRgba8(true) else {
+        panic("encode")
+    }
+    expect(sameBytes(px, back2))
+    const wide = ToTexture16(img, true) else {
+        panic("texture")
+    }
+    const again16 = FromTexture(wide, true)
+    expect(near(again16.Pixel(2, 1).R, img.Pixel(2, 1).R, 0.0001))
+}
+
+test "gaussian keeps mass and spread, guided keeps flat planes" {
+    const w = 64
+    const h = 64
+    var plane = num.NewFloats(w * h)
+    plane.Set(32 * w + 32, 1.0)
+    const blurred = GaussianPlane(plane, w, h, 3.0)
+    var sum = 0.0
+    var mx = 0.0
+    var varX = 0.0
+    var y = 0
+    while y < h {
+        var x = 0
+        while x < w {
+            const v = blurred.At(y * w + x)
+            sum += v
+            varX += v * num.Real((x - 32) * (x - 32))
+            mx = num.Max(mx, v)
+            x += 1
+        }
+        y += 1
+    }
+    expect(near(sum, 1.0, 0.001))
+    expect(near(num.Sqrt(varX / sum), 3.0, 0.35))
+    expect(blurred.At(32 * w + 32) == mx)
+    var flat = num.NewFloats(w * h)
+    flat.Fill(0.25)
+    const g = GuidedPlane(flat, flat, w, h, 4, num.RoundF32(0.001))
+    expect(near(g.At(100), 0.25, 0.0001))
+}
+
+test "blend modes mix and composite" {
+    const base = Rgba { R = 0.5 G = 0.5 B = 0.5 A = 1.0 }
+    const src = Rgba { R = 0.5 G = 1.0 B = 0.0 A = 1.0 }
+    const m = BlendMix(.Multiply, base, src)
+    expect(near(m.R, 0.25, 0.000001) && near(m.G, 0.5, 0.000001))
+    expect(near(m.B, 0.0, 0.000001))
+    const s = BlendMix(.Screen, base, src)
+    expect(near(s.R, 0.75, 0.000001) && near(s.G, 1.0, 0.000001))
+    const red = Rgba { R = 1.0 G = 0.0 B = 0.0 A = 1.0 }
+    const l = BlendMix(.Luminosity, red, base)
+    expect(near(0.3 * l.R + 0.59 * l.G + 0.11 * l.B, 0.5, 0.00001))
+    var i = 0
+    while i < BlendModeCount() {
+        const mode = BlendModeAt(i)
+        expect(BlendModeIndex(BlendModeFromKey(BlendModeKey(mode))) == i)
+        expect(BlendModeIndex(BlendModeFromKey(BlendModePsdKey(mode))) == i)
+        expect(text.ByteLen(BlendModePsdKey(mode)) == 4)
+        i += 1
+    }
+    var target = FilledImage(2, 2, Rgba { R = 0.2 G = 0.2 B = 0.2 A = 1.0 })
+    const top = FilledImage(1, 1, red)
+    const how = Layering {
+        Mode = .Normal
+        Opacity = 0.5
+        Mask = num.NewFloats(0)
+        Perceptual = false
+    }
+    Composite(&target, top, 1, 1, how)
+    const p = target.Pixel(1, 1)
+    expect(near(p.R, 0.6, 0.000001) && near(p.G, 0.1, 0.000001))
+    expect(near(p.A, 1.0, 0.000001))
+    expect(near(target.Pixel(0, 0).R, 0.2, 0.000001))
+}
+
+test "primaries conversions" {
+    const m = PrimariesConversion(Rec709(), Rec2020())
+    const white = Matrix3Apply(m, Rgba { R = 1.0 G = 1.0 B = 1.0 A = 1.0 })
+    expect(near(white.R, 1.0, 0.0001) && near(white.G, 1.0, 0.0001))
+    expect(near(white.B, 1.0, 0.0001))
+    const red = Matrix3Apply(m, Rgba { R = 1.0 G = 0.0 B = 0.0 A = 1.0 })
+    expect(near(red.R, 0.6274, 0.001) && near(red.G, 0.0691, 0.001))
+    expect(near(red.B, 0.0164, 0.001))
+    const back = Matrix3Multiply(Matrix3Invert(m), m)
+    var i = 0
+    while i < 9 {
+        var want = 0.0
+        if i % 4 == 0 {
+            want = 1.0
+        }
+        expect(near(back.At(i), want, 0.000000001))
+        i += 1
+    }
+    const d50 = PrimariesConversion(Rec709(), ProPhoto())
+    const w2 = Matrix3Apply(d50, Rgba { R = 1.0 G = 1.0 B = 1.0 A = 1.0 })
+    expect(near(w2.R, 1.0, 0.002) && near(w2.G, 1.0, 0.002))
+    expect(near(w2.B, 1.0, 0.002))
+}
+
+test "icc profiles and transforms" {
+    const srgb = SrgbProfile()
+    const lin = LinearSrgbProfile()
+    expect(srgb.IsRgb())
+    const data = Rec2020Profile().ToData() else {
+        panic("save")
+    }
+    const size = data.Len() else {
+        panic("size")
+    }
+    expect(size > 128)
+    const reloaded = IccProfileFromData(data) else {
+        panic("reload")
+    }
+    expect(text.StartsWith(reloaded.Id, "icc:"))
+    expect(text.ByteLen(reloaded.Id) == 36)
+    var img = FilledImage(3, 3, Rgba { R = 0.5 G = 0.25 B = 0.75 A = 0.5 })
+    const t = NewColorTransform(srgb, lin, .RelativeColorimetric, false)
+    expect(t.Valid())
+    t.Apply(&img)
+    const p = img.Pixel(2, 2)
+    expect(near(p.R, SrgbToLinear(0.5), 0.002))
+    expect(near(p.G, SrgbToLinear(0.25), 0.002))
+    expect(near(p.A, 0.5, 0.000001))
+    const back = NewColorTransform(lin, srgb, .RelativeColorimetric, false)
+    back.Apply(&img)
+    const q = img.Pixel(0, 0)
+    expect(near(q.R, 0.5, 0.002) && near(q.B, 0.75, 0.002))
+    const adobe = AdobeRgbProfile()
+    const proof = NewProofingTransform(
+        srgb,
+        srgb,
+        adobe,
+        .RelativeColorimetric,
+        false
+    )
+    expect(proof.Valid())
+    var short = true
+    match IccProfileFromData(bytes.FromText("0123456789")) {
+        Ok(profile): {
+            discard profile
+            short = false
+        }
+        Err(error): {
+            discard error
+        }
+    }
+    expect(short)
+}
+
+fn drawSquare(&img FloatImage, ox i32, oy i32) void {
+    var y = 0
+    while y < 12 {
+        var x = 0
+        while x < 12 {
+            img.SetPixel(
+                ox + x,
+                oy + y,
+                Rgba { R = 1.0 G = 1.0 B = 1.0 A = 1.0 }
+            )
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn frame(dx i32, dy i32) FloatImage {
+    var img = FilledImage(96, 96, Rgba { R = 0.0 G = 0.0 B = 0.0 A = 1.0 })
+    drawSquare(&img, 20 + dx, 20 + dy)
+    drawSquare(&img, 60 + dx, 30 + dy)
+    drawSquare(&img, 30 + dx, 62 + dy)
+    img
+}
+
+test "tracking finds corners and the shift between frames" {
+    const a = PyramidFromImage(frame(0, 0), 4)
+    const b = PyramidFromImage(frame(3, 2), 4)
+    expect(a.Count() == 4)
+    const feats = GoodFeatures(a.Level(0), 50, 4.0, 0.01, num.NewNumbers())
+    expect(feats.Len() >= 8)
+    const motion = FrameMotion(a, b, .Translation, 300, 1.5)
+    match motion {
+        Some(m): {
+            expect(near(m.At(2), 3.0, 0.1) && near(m.At(5), 2.0, 0.1))
+        }
+        None: expect(false)
+    }
+    const flow = LucasKanade(a, b, 20.5, 20.5, 20.5, 20.5, 15)
+    expect(flow.Found && near(flow.X, 23.5, 0.2) && near(flow.Y, 22.5, 0.2))
+    const found = NccMatch(a.Level(0), 20.5, 20.5, 4, b.Level(0), 21.5, 21.5, 4)
+    expect(near(found.X, 23.5, 0.3) && near(found.Y, 22.5, 0.3))
+}
+
+test "motion fits and robust fits" {
+    const src = num.NumbersOf([
+            0.0, 0.0, 10.0, 0.0, 0.0, 10.0, 10.0, 10.0, 5.0, 3.0
+        ])
+    const turn = ComposeSimilarity(SimilarityParts {
+        Tx = 4.0
+        Ty = -2.0
+        Scale = 1.5
+        Angle = 0.3
+    })
+    var dst = num.NewNumbers()
+    var i = 0
+    while i < 5 {
+        const p = MotionApply(turn, src.At(i * 2), src.At(i * 2 + 1))
+        dst.Push2(p.X, p.Y)
+        i += 1
+    }
+    const models = [
+        MotionModel.Translation,
+        MotionModel.Similarity,
+        MotionModel.Affine,
+        MotionModel.Homography
+    ]
+    for model in models {
+        const fitted = Fit(model, src, dst)
+        var ok = false
+        match fitted {
+            Some(m): {
+                ok = m.Len() == 9
+            }
+            None: {}
+        }
+        expect(ok)
+    }
+    const sim = Fit(.Similarity, src, dst)
+    match sim {
+        Some(m): {
+            const parts = DecomposeSimilarity(m)
+            expect(near(parts.Scale, 1.5, 0.000001))
+            expect(near(parts.Angle, 0.3, 0.000001))
+            expect(near(parts.Tx, 4.0, 0.000001))
+        }
+        None: expect(false)
+    }
+    const homo = Fit(.Homography, src, dst)
+    match homo {
+        Some(m): {
+            const p = MotionApply(m, 5.0, 3.0)
+            expect(near(p.X, dst.At(8), 0.000001))
+            expect(near(p.Y, dst.At(9), 0.000001))
+        }
+        None: expect(false)
+    }
+    var noisy = dst.Copy()
+    noisy.Set(8, 100.0)
+    const robust = Ransac(.Similarity, src, noisy, 0.5, 100, 7)
+    expect(robust.Found)
+    expect(!IsInlier(robust, 4) && IsInlier(robust, 0) && IsInlier(robust, 3))
+    const inv = MotionInvert(turn)
+    match inv {
+        Some(m): {
+            const back = Matrix3Multiply(m, turn)
+            expect(near(back.At(0), 1.0, 0.000000001))
+        }
+        None: expect(false)
+    }
+    const smoothed = Smooth(num.NumbersOf([0.0, 0.0, 9.0, 0.0, 0.0]), 1.0)
+    expect(smoothed.At(2) < 9.0 && smoothed.At(1) > 0.0)
+}
+

@@ -1,0 +1,298 @@
+package singularity.imaging
+
+// How a layer mixes with what is under it.
+enum BlendMode {
+    // Draws the layer on top.
+    Normal
+    // Shows the layer as scattered dots by its opacity.
+    Dissolve
+    // Mixes as darken.
+    Darken
+    // Mixes as multiply.
+    Multiply
+    // Mixes as color burn.
+    ColorBurn
+    // Mixes as linear burn.
+    LinearBurn
+    // Mixes as darker color.
+    DarkerColor
+    // Mixes as lighten.
+    Lighten
+    // Mixes as screen.
+    Screen
+    // Mixes as color dodge.
+    ColorDodge
+    // Mixes as linear dodge.
+    LinearDodge
+    // Mixes as lighter color.
+    LighterColor
+    // Mixes as overlay.
+    Overlay
+    // Mixes as soft light.
+    SoftLight
+    // Mixes as hard light.
+    HardLight
+    // Mixes as vivid light.
+    VividLight
+    // Mixes as linear light.
+    LinearLight
+    // Mixes as pin light.
+    PinLight
+    // Mixes as hard mix.
+    HardMix
+    // Mixes as difference.
+    Difference
+    // Mixes as exclusion.
+    Exclusion
+    // Mixes as subtract.
+    Subtract
+    // Mixes as divide.
+    Divide
+    // Mixes as hue.
+    Hue
+    // Mixes as saturation.
+    Saturation
+    // Mixes as color.
+    Color
+    // Mixes as luminosity.
+    Luminosity
+}
+
+// Counts the blend modes.
+fn BlendModeCount() i32 {
+    27
+}
+
+// Returns the position of a blend mode in the list.
+fn BlendModeIndex(mode BlendMode) i32 {
+    match mode {
+        Normal: 0
+        Dissolve: 1
+        Darken: 2
+        Multiply: 3
+        ColorBurn: 4
+        LinearBurn: 5
+        DarkerColor: 6
+        Lighten: 7
+        Screen: 8
+        ColorDodge: 9
+        LinearDodge: 10
+        LighterColor: 11
+        Overlay: 12
+        SoftLight: 13
+        HardLight: 14
+        VividLight: 15
+        LinearLight: 16
+        PinLight: 17
+        HardMix: 18
+        Difference: 19
+        Exclusion: 20
+        Subtract: 21
+        Divide: 22
+        Hue: 23
+        Saturation: 24
+        Color: 25
+        Luminosity: 26
+    }
+}
+
+// Returns the blend mode at a position; anything else is normal.
+fn BlendModeAt(index i32) BlendMode {
+    if index < 0 || index >= BlendModeCount() return .Normal
+    blendModeOf(index)
+}
+
+fn blendModeOf(index i32) BlendMode {
+    if index < 7 return blendModeChunk0(index)
+    if index < 14 return blendModeChunk1(index)
+    if index < 21 return blendModeChunk2(index)
+    blendModeChunk3(index)
+}
+
+fn blendModeChunk0(index i32) BlendMode {
+    if index == 0 return .Normal
+    if index == 1 return .Dissolve
+    if index == 2 return .Darken
+    if index == 3 return .Multiply
+    if index == 4 return .ColorBurn
+    if index == 5 return .LinearBurn
+    .DarkerColor
+}
+
+fn blendModeChunk1(index i32) BlendMode {
+    if index == 7 return .Lighten
+    if index == 8 return .Screen
+    if index == 9 return .ColorDodge
+    if index == 10 return .LinearDodge
+    if index == 11 return .LighterColor
+    if index == 12 return .Overlay
+    .SoftLight
+}
+
+fn blendModeChunk2(index i32) BlendMode {
+    if index == 14 return .HardLight
+    if index == 15 return .VividLight
+    if index == 16 return .LinearLight
+    if index == 17 return .PinLight
+    if index == 18 return .HardMix
+    if index == 19 return .Difference
+    .Exclusion
+}
+
+fn blendModeChunk3(index i32) BlendMode {
+    if index == 21 return .Subtract
+    if index == 22 return .Divide
+    if index == 23 return .Hue
+    if index == 24 return .Saturation
+    if index == 25 return .Color
+    .Luminosity
+}
+
+// Returns the name a blend mode is stored under.
+fn BlendModeKey(mode BlendMode) String {
+    match mode {
+        Normal: "normal"
+        Dissolve: "dissolve"
+        Darken: "darken"
+        Multiply: "multiply"
+        ColorBurn: "color-burn"
+        LinearBurn: "linear-burn"
+        DarkerColor: "darker-color"
+        Lighten: "lighten"
+        Screen: "screen"
+        ColorDodge: "color-dodge"
+        LinearDodge: "linear-dodge"
+        LighterColor: "lighter-color"
+        Overlay: "overlay"
+        SoftLight: "soft-light"
+        HardLight: "hard-light"
+        VividLight: "vivid-light"
+        LinearLight: "linear-light"
+        PinLight: "pin-light"
+        HardMix: "hard-mix"
+        Difference: "difference"
+        Exclusion: "exclusion"
+        Subtract: "subtract"
+        Divide: "divide"
+        Hue: "hue"
+        Saturation: "saturation"
+        Color: "color"
+        Luminosity: "luminosity"
+    }
+}
+
+// Returns the English name of a blend mode shown to people.
+fn BlendModeLabel(mode BlendMode) String {
+    match mode {
+        Normal: "Normal"
+        Dissolve: "Dissolve"
+        Darken: "Darken"
+        Multiply: "Multiply"
+        ColorBurn: "Color Burn"
+        LinearBurn: "Linear Burn"
+        DarkerColor: "Darker Color"
+        Lighten: "Lighten"
+        Screen: "Screen"
+        ColorDodge: "Color Dodge"
+        LinearDodge: "Linear Dodge"
+        LighterColor: "Lighter Color"
+        Overlay: "Overlay"
+        SoftLight: "Soft Light"
+        HardLight: "Hard Light"
+        VividLight: "Vivid Light"
+        LinearLight: "Linear Light"
+        PinLight: "Pin Light"
+        HardMix: "Hard Mix"
+        Difference: "Difference"
+        Exclusion: "Exclusion"
+        Subtract: "Subtract"
+        Divide: "Divide"
+        Hue: "Hue"
+        Saturation: "Saturation"
+        Color: "Color"
+        Luminosity: "Luminosity"
+    }
+}
+
+// Returns the four letter code of a blend mode in PSD files.
+fn BlendModePsdKey(mode BlendMode) String {
+    match mode {
+        Normal: "norm"
+        Dissolve: "diss"
+        Darken: "dark"
+        Multiply: "mul "
+        ColorBurn: "idiv"
+        LinearBurn: "lbrn"
+        DarkerColor: "dkCl"
+        Lighten: "lite"
+        Screen: "scrn"
+        ColorDodge: "div "
+        LinearDodge: "lddg"
+        LighterColor: "lgCl"
+        Overlay: "over"
+        SoftLight: "sLit"
+        HardLight: "hLit"
+        VividLight: "vLit"
+        LinearLight: "lLit"
+        PinLight: "pLit"
+        HardMix: "hMix"
+        Difference: "diff"
+        Exclusion: "smud"
+        Subtract: "fsub"
+        Divide: "fdiv"
+        Hue: "hue "
+        Saturation: "sat "
+        Color: "colr"
+        Luminosity: "lum "
+    }
+}
+
+// Returns the name of a blend mode in OpenRaster files.
+fn BlendModeOraKey(mode BlendMode) String {
+    match mode {
+        Normal: "svg:src-over"
+        Dissolve: "svg:src-over"
+        Darken: "svg:darken"
+        Multiply: "svg:multiply"
+        ColorBurn: "svg:color-burn"
+        LinearBurn: "svg:src-over"
+        DarkerColor: "svg:src-over"
+        Lighten: "svg:lighten"
+        Screen: "svg:screen"
+        ColorDodge: "svg:color-dodge"
+        LinearDodge: "svg:plus"
+        LighterColor: "svg:src-over"
+        Overlay: "svg:overlay"
+        SoftLight: "svg:soft-light"
+        HardLight: "svg:hard-light"
+        VividLight: "svg:src-over"
+        LinearLight: "svg:src-over"
+        PinLight: "svg:src-over"
+        HardMix: "svg:src-over"
+        Difference: "svg:difference"
+        Exclusion: "svg:exclusion"
+        Subtract: "svg:src-over"
+        Divide: "svg:src-over"
+        Hue: "svg:hue"
+        Saturation: "svg:saturation"
+        Color: "svg:color"
+        Luminosity: "svg:luminosity"
+    }
+}
+
+// Reads a blend mode from its stored name, PSD code or OpenRaster name;
+// anything else is normal.
+fn BlendModeFromKey(value String) BlendMode {
+    var i = 0
+    while i < BlendModeCount() {
+        const mode = BlendModeAt(i)
+        if keyMatches(mode, value) return mode
+        i += 1
+    }
+    .Normal
+}
+
+fn keyMatches(mode BlendMode, value String) bool {
+    BlendModeKey(mode) == value || BlendModePsdKey(mode) == value ||
+        BlendModeOraKey(mode) == value
+}

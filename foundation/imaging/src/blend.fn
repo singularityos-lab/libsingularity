@@ -1,0 +1,320 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+fn lum(c Rgba) f64 {
+    0.3 * c.R + 0.59 * c.G + 0.11 * c.B
+}
+
+fn clipColor(c Rgba) Rgba {
+    const l = lum(c)
+    const n = num.Min(c.R, num.Min(c.G, c.B))
+    const x = num.Max(c.R, num.Max(c.G, c.B))
+    var out = c
+    if n < 0.0 {
+        out = toward(out, l, l / (l - n))
+    }
+    if x > 1.0 {
+        out = toward(out, l, (1.0 - l) / (x - l))
+    }
+    out
+}
+
+fn toward(c Rgba, l f64, k f64) Rgba {
+    Rgba {
+        R = l + (c.R - l) * k
+        G = l + (c.G - l) * k
+        B = l + (c.B - l) * k
+        A = c.A
+    }
+}
+
+fn setLum(c Rgba, l f64) Rgba {
+    const d = l - lum(c)
+    clipColor(Rgba { R = c.R + d G = c.G + d B = c.B + d A = c.A })
+}
+
+fn sat(c Rgba) f64 {
+    num.Max(c.R, num.Max(c.G, c.B)) - num.Min(c.R, num.Min(c.G, c.B))
+}
+
+fn setSat(c Rgba, s f64) Rgba {
+    const mx = num.Max(c.R, num.Max(c.G, c.B))
+    const mn = num.Min(c.R, num.Min(c.G, c.B))
+    const range = mx - mn
+    if range <= 0.000001 return Rgba { R = 0.0 G = 0.0 B = 0.0 A = c.A }
+    Rgba {
+        R = (c.R - mn) * s / range
+        G = (c.G - mn) * s / range
+        B = (c.B - mn) * s / range
+        A = c.A
+    }
+}
+
+fn colorBurn(cb f64, cs f64) f64 {
+    if cb >= 1.0 return 1.0
+    if cs <= 0.0 return 0.0
+    1.0 - num.Min(1.0, (1.0 - cb) / cs)
+}
+
+fn colorDodge(cb f64, cs f64) f64 {
+    if cb <= 0.0 return 0.0
+    if cs >= 1.0 return 1.0
+    num.Min(1.0, cb / (1.0 - cs))
+}
+
+fn softLight(cb f64, cs f64) f64 {
+    if cs <= 0.5 return cb - (1.0 - 2.0 * cs) * cb * (1.0 - cb)
+    var d = num.Sqrt(cb)
+    if cb <= 0.25 {
+        d = ((16.0 * cb - 12.0) * cb + 4.0) * cb
+    }
+    cb + (2.0 * cs - 1.0) * (d - cb)
+}
+
+fn hardLight(cb f64, cs f64) f64 {
+    if cs <= 0.5 return cb * 2.0 * cs
+    const s = 2.0 * cs - 1.0
+    cb + s - cb * s
+}
+
+fn vividLight(cb f64, cs f64) f64 {
+    if cs <= 0.5 return colorBurn(cb, 2.0 * cs)
+    colorDodge(cb, 2.0 * cs - 1.0)
+}
+
+fn pinLight(cb f64, cs f64) f64 {
+    if cs <= 0.5 return num.Min(cb, 2.0 * cs)
+    num.Max(cb, 2.0 * cs - 1.0)
+}
+
+fn hardMix(cb f64, cs f64) f64 {
+    if cb + cs >= 1.0 return 1.0
+    0.0
+}
+
+fn divide(cb f64, cs f64) f64 {
+    if cs <= 0.0 && cb > 0.0 return 1.0
+    if cs <= 0.0 return 0.0
+    num.Min(1.0, cb / cs)
+}
+
+// Mixes one base and one source channel by a separable blend mode.
+fn BlendChannel(mode BlendMode, cb f64, cs f64) f64 {
+    match mode {
+        Darken: num.Min(cb, cs)
+        Multiply: cb * cs
+        ColorBurn: colorBurn(cb, cs)
+        LinearBurn: num.Max(0.0, cb + cs - 1.0)
+        Lighten: num.Max(cb, cs)
+        Screen: cb + cs - cb * cs
+        ColorDodge: colorDodge(cb, cs)
+        LinearDodge: num.Min(1.0, cb + cs)
+        Overlay: hardLight(cs, cb)
+        SoftLight: softLight(cb, cs)
+        HardLight: hardLight(cb, cs)
+        VividLight: vividLight(cb, cs)
+        LinearLight: num.Clamp(cb + 2.0 * cs - 1.0, 0.0, 1.0)
+        PinLight: pinLight(cb, cs)
+        HardMix: hardMix(cb, cs)
+        Difference: num.Abs(cb - cs)
+        Exclusion: cb + cs - 2.0 * cb * cs
+        Subtract: num.Max(0.0, cb - cs)
+        Divide: divide(cb, cs)
+        Normal: cs
+        Dissolve: cs
+        DarkerColor: cs
+        LighterColor: cs
+        Hue: cs
+        Saturation: cs
+        Color: cs
+        Luminosity: cs
+    }
+}
+
+// Mixes a base and a source colour by a blend mode; alpha is untouched.
+fn BlendMix(mode BlendMode, base Rgba, source Rgba) Rgba {
+    match mode {
+        Hue: setLum(setSat(source, sat(base)), lum(base))
+        Saturation: setLum(setSat(base, sat(source)), lum(base))
+        Color: setLum(source, lum(base))
+        Luminosity: setLum(base, lum(source))
+        DarkerColor: pick(lum(source) < lum(base), source, base)
+        LighterColor: pick(lum(source) > lum(base), source, base)
+        Normal: separable(mode, base, source)
+        Dissolve: separable(mode, base, source)
+        Darken: separable(mode, base, source)
+        Multiply: separable(mode, base, source)
+        ColorBurn: separable(mode, base, source)
+        LinearBurn: separable(mode, base, source)
+        Lighten: separable(mode, base, source)
+        Screen: separable(mode, base, source)
+        ColorDodge: separable(mode, base, source)
+        LinearDodge: separable(mode, base, source)
+        Overlay: separable(mode, base, source)
+        SoftLight: separable(mode, base, source)
+        HardLight: separable(mode, base, source)
+        VividLight: separable(mode, base, source)
+        LinearLight: separable(mode, base, source)
+        PinLight: separable(mode, base, source)
+        HardMix: separable(mode, base, source)
+        Difference: separable(mode, base, source)
+        Exclusion: separable(mode, base, source)
+        Subtract: separable(mode, base, source)
+        Divide: separable(mode, base, source)
+    }
+}
+
+fn pick(first bool, a Rgba, b Rgba) Rgba {
+    if first return a
+    b
+}
+
+fn separable(mode BlendMode, base Rgba, source Rgba) Rgba {
+    Rgba {
+        R = BlendChannel(mode, base.R, source.R)
+        G = BlendChannel(mode, base.G, source.G)
+        B = BlendChannel(mode, base.B, source.B)
+        A = source.A
+    }
+}
+
+fn noise(x i32, y i32) f64 {
+    const mask u64 = 4294967295
+    const ux = u64.From(x) else {
+        return 0.0
+    }
+    const uy = u64.From(y) else {
+        return 0.0
+    }
+    var h = (ux * 374761393 + uy * 668265263) & mask
+    h = ((h ^ (h >> 13)) * 1274126177) & mask
+    num.RoundF32(num.RealOfUnsigned(h ^ (h >> 16)) / 4294967295.0)
+}
+
+fn isMode(mode BlendMode, other i32) bool {
+    BlendModeIndex(mode) == other
+}
+
+fn clamped(c Rgba) Rgba {
+    Rgba {
+        R = num.Clamp(c.R, 0.0, 1.0)
+        G = num.Clamp(c.G, 0.0, 1.0)
+        B = num.Clamp(c.B, 0.0, 1.0)
+        A = c.A
+    }
+}
+
+fn encoded(c Rgba, perceptual bool) Rgba {
+    if !perceptual return c
+    Rgba {
+        R = LinearToSrgb(c.R)
+        G = LinearToSrgb(c.G)
+        B = LinearToSrgb(c.B)
+        A = c.A
+    }
+}
+
+fn decoded(c Rgba, perceptual bool) Rgba {
+    if !perceptual return c
+    Rgba {
+        R = SrgbToLinear(c.R)
+        G = SrgbToLinear(c.G)
+        B = SrgbToLinear(c.B)
+        A = c.A
+    }
+}
+
+// Settings for drawing one image over another.
+struct Layering {
+    // Holds how colours mix.
+    Mode BlendMode
+    // Holds the opacity of the source, 0 to 1.
+    Opacity f64
+    // Holds a per pixel opacity of the source, or nothing when empty.
+    Mask num.Floats
+    // Tells whether mixing happens on sRGB encoded values.
+    Perceptual bool
+}
+
+// Draws a source image over a target with its corner at a position.
+fn Composite(
+    &target FloatImage,
+    source FloatImage,
+    ox i32,
+    oy i32,
+    how Layering
+) void {
+    const x0 = num.MaxInt(0, ox)
+    const y0 = num.MaxInt(0, oy)
+    const x1 = num.MinInt(target.Width, ox + source.Width)
+    const y1 = num.MinInt(target.Height, oy + source.Height)
+    if x0 >= x1 || y0 >= y1 return
+    var y = y0
+    while y < y1 {
+        var x = x0
+        while x < x1 {
+            compositePixel(&target, source, x, y, ox, oy, how)
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn sourceAlpha(
+    source FloatImage,
+    sx i32,
+    sy i32,
+    x i32,
+    y i32,
+    how Layering
+) f64 {
+    var sa = source.Data.At(source.Offset(sx, sy) + 3) * how.Opacity
+    if how.Mask.Len() > 0 {
+        sa *= how.Mask.At(sy * source.Width + sx)
+    }
+    if !isMode(how.Mode, 1) return sa
+    if noise(x, y) < sa return 1.0
+    0.0
+}
+
+fn compositePixel(
+    &target FloatImage,
+    source FloatImage,
+    x i32,
+    y i32,
+    ox i32,
+    oy i32,
+    how Layering
+) void {
+    const sx = x - ox
+    const sy = y - oy
+    const sa = sourceAlpha(source, sx, sy, x, y, how)
+    if sa <= 0.0 return
+    const d = target.Offset(x, y)
+    const base = encoded(target.pixelAt(d), how.Perceptual)
+    const src = encoded(source.pixelAt(source.Offset(sx, sy)), how.Perceptual)
+    const ba = base.A
+    var m = src
+    if !isMode(how.Mode, 0) && !isMode(how.Mode, 1) {
+        const mixed = BlendMix(how.Mode, clamped(base), clamped(src))
+        m = Rgba {
+            R = src.R + (mixed.R - src.R) * ba
+            G = src.G + (mixed.G - src.G) * ba
+            B = src.B + (mixed.B - src.B) * ba
+            A = src.A
+        }
+    }
+    const oa = sa + ba * (1.0 - sa)
+    var result = Rgba { R = 0.0 G = 0.0 B = 0.0 A = oa }
+    if oa > 0.000001 {
+        const keep = ba * (1.0 - sa)
+        result = Rgba {
+            R = (m.R * sa + base.R * keep) / oa
+            G = (m.G * sa + base.G * keep) / oa
+            B = (m.B * sa + base.B * keep) / oa
+            A = oa
+        }
+    }
+    target.putAt(d, decoded(result, how.Perceptual))
+}

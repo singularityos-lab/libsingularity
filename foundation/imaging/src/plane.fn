@@ -1,0 +1,197 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+// A single channel image of single precision values, row by row.
+struct Plane {
+    // Holds the width in pixels.
+    Width i32
+    // Holds the height in pixels.
+    Height i32
+    // Holds one number per pixel.
+    Data num.Floats
+
+    // Returns a pixel; positions outside take the nearest edge.
+    fn At(self, x i32, y i32) f64 {
+        planeAt(self.Data, 0, self.Width, self.Height, x, y)
+    }
+
+    // Reads the plane between pixels, blending the four nearest.
+    fn Sample(self, x f64, y f64) f64 {
+        planeSample(self.Data, 0, self.Width, self.Height, x, y)
+    }
+
+    // Returns the plane blurred and shrunk to half its size.
+    fn Half(self) Plane {
+        const blurred = Plane {
+            Width = self.Width
+            Height = self.Height
+            Data = GaussianPlane(self.Data, self.Width, self.Height, 1.0)
+        }
+        var out = NewPlane(
+            num.MaxInt(1, self.Width / 2),
+            num.MaxInt(1, self.Height / 2)
+        )
+        var y = 0
+        while y < out.Height {
+            var x = 0
+            while x < out.Width {
+                const sum = blurred.At(
+                    x * 2,
+                    y * 2
+                ) + blurred.At(x * 2 + 1, y * 2) +
+                    blurred.At(
+                    x * 2,
+                    y * 2 + 1
+                ) + blurred.At(x * 2 + 1, y * 2 + 1)
+                out.Data.Set(y * out.Width + x, sum * 0.25)
+                x += 1
+            }
+            y += 1
+        }
+        out
+    }
+
+    // Returns how steeply the plane changes at a pixel.
+    fn GradientMagnitude(self, x i32, y i32) f64 {
+        const gx = self.At(x + 1, y) - self.At(x - 1, y)
+        const gy = self.At(x, y + 1) - self.At(x, y - 1)
+        num.Sqrt(gx * gx + gy * gy)
+    }
+
+    // Returns a separate copy.
+    fn Copy(self) Plane {
+        Plane {
+            Width = self.Width
+            Height = self.Height
+            Data = self.Data.Copy()
+        }
+    }
+}
+
+fn planeAt(data num.Floats, offset i32, w i32, h i32, x i32, y i32) f64 {
+    const cy = num.ClampInt(y, 0, h - 1)
+    const cx = num.ClampInt(x, 0, w - 1)
+    data.At(offset + cy * w + cx)
+}
+
+fn planeSample(data num.Floats, offset i32, w i32, h i32, x f64, y f64) f64 {
+    const fx = x - 0.5
+    const fy = y - 0.5
+    const x0 = num.FloorInt(fx)
+    const y0 = num.FloorInt(fy)
+    const tx = num.RoundF32(fx - num.Real(x0))
+    const ty = num.RoundF32(fy - num.Real(y0))
+    const a = planeAt(data, offset, w, h, x0, y0)
+    const b = planeAt(data, offset, w, h, x0 + 1, y0)
+    const c = planeAt(data, offset, w, h, x0, y0 + 1)
+    const d = planeAt(data, offset, w, h, x0 + 1, y0 + 1)
+    (a * (1.0 - tx) + b * tx) * (1.0 - ty) + (c * (1.0 - tx) + d * tx) * ty
+}
+
+// Makes a plane of zeros of at least one pixel each way.
+fn NewPlane(width i32, height i32) Plane {
+    const w = num.MaxInt(1, width)
+    const h = num.MaxInt(1, height)
+    Plane { Width = w Height = h Data = num.NewFloats(w * h) }
+}
+
+// Returns the perceptual brightness of an image as a plane.
+fn PlaneFromImage(image FloatImage) Plane {
+    var plane = NewPlane(image.Width, image.Height)
+    var i = 0
+    while i < plane.Data.Len() {
+        const p = image.pixelAt(i * 4)
+        const l = num.RoundF32(0.2126 * p.R + 0.7152 * p.G + 0.0722 * p.B)
+        plane.Data.Set(i, LinearToSrgb(num.Clamp(l, 0.0, 1.0)))
+        i += 1
+    }
+    plane
+}
+
+// A plane with smaller blurred copies of itself, each half the last.
+struct Pyramid {
+    data num.Floats
+    shapes num.Numbers
+
+    // Counts the levels, the first being full size.
+    fn Count(self) i32 {
+        self.shapes.Len() / 3
+    }
+
+    // Returns the width of a level.
+    fn Width(self, level i32) i32 {
+        num.Int(self.shapes.At(level * 3 + 1))
+    }
+
+    // Returns the height of a level.
+    fn Height(self, level i32) i32 {
+        num.Int(self.shapes.At(level * 3 + 2))
+    }
+
+    // Reads a level between pixels, blending the four nearest.
+    fn Sample(self, level i32, x f64, y f64) f64 {
+        planeSample(
+            self.data,
+            num.Int(self.shapes.At(level * 3)),
+            self.Width(level),
+            self.Height(level),
+            x,
+            y
+        )
+    }
+
+    // Returns a copy of a level.
+    fn Level(self, level i32) Plane {
+        var plane = NewPlane(self.Width(level), self.Height(level))
+        plane.Data.CopyFrom(
+            0,
+            self.data,
+            num.Int(self.shapes.At(level * 3)),
+            plane.Data.Len()
+        )
+        plane
+    }
+}
+
+// Builds a pyramid of up to count levels, stopping below 16 pixels.
+fn NewPyramid(base Plane, count i32) Pyramid {
+    var shapes = num.NewNumbers()
+    var total = 0
+    var w = base.Width
+    var h = base.Height
+    var i = 0
+    while i < num.MaxInt(1, count) {
+        if i > 0 && (w < 16 || h < 16) break
+        if i > 0 {
+            w = num.MaxInt(1, w / 2)
+            h = num.MaxInt(1, h / 2)
+        }
+        shapes.Push(num.Real(total))
+        shapes.Push(num.Real(w))
+        shapes.Push(num.Real(h))
+        total += w * h
+        i += 1
+    }
+    var data = num.NewFloats(total)
+    data.CopyFrom(0, base.Data, 0, base.Data.Len())
+    var current = base.Copy()
+    var level = 1
+    while level < shapes.Len() / 3 {
+        const next = current.Half()
+        data.CopyFrom(
+            num.Int(shapes.At(level * 3)),
+            next.Data,
+            0,
+            next.Data.Len()
+        )
+        current = next.Copy()
+        level += 1
+    }
+    Pyramid { data = data shapes = shapes }
+}
+
+// Builds a pyramid from the brightness of an image.
+fn PyramidFromImage(image FloatImage, count i32) Pyramid {
+    NewPyramid(PlaneFromImage(image), count)
+}
