@@ -121,7 +121,7 @@ namespace Singularity.Style {
                 palette.insert(key, format(t.l, t.c * ratio, hue + offset * follow));
             }
 
-            string tmp = "%s.tmp-%s".printf(dest, Uuid.string_random());
+            string tmp = Path.build_filename(icons_dir, ".%s.tmp-%s".printf(name, Uuid.string_random()));
             try {
                 remove_tree(tmp);
                 var dirs = new GenericArray<string>();

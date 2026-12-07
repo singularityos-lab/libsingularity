@@ -6,6 +6,7 @@ namespace Singularity.Style {
         private const string[] SCHEMES = { "light", "dark", "hc", "hc-dark" };
         private const string[] GTK4_FILES = { "gtk.css", "gtk-dark.css", "gtk-hc.css", "gtk-hc-dark.css" };
         private const string AUTO_KEY = "auto-gtk-theming";
+        private const string ICON_KEY = "icon-theme";
 
         private static bool following = false;
         private static uint pending = 0;
@@ -20,6 +21,8 @@ namespace Singularity.Style {
             Accessibility.AccessibilityManager.get_default().high_contrast_changed.connect(() => schedule());
             if (desktop != null && desktop.settings_schema.has_key(AUTO_KEY))
                 desktop.changed[AUTO_KEY].connect(() => schedule());
+            if (desktop != null && desktop.settings_schema.has_key(ICON_KEY))
+                desktop.changed[ICON_KEY].connect(() => schedule());
             schedule();
         }
 
@@ -36,7 +39,7 @@ namespace Singularity.Style {
         }
 
         public static void set_theme_name(string version, string name) {
-            write_settings(version, name);
+            write_settings(version, name, null);
         }
 
         public static void sync(bool dark, bool high_contrast, bool singularity_theme,
@@ -52,8 +55,19 @@ namespace Singularity.Style {
                 theme = publish(scheme_of(dark, high_contrast), accent_hex, accent_fg_hex);
                 if (iface != null && iface.get_string("gtk-theme") != theme) iface.set_string("gtk-theme", theme);
             }
-            write_settings("gtk-3.0", theme);
-            write_settings("gtk-4.0", theme);
+            string icons = icon_theme(accent_hex);
+            if (iface != null && iface.get_string("icon-theme") != icons) iface.set_string("icon-theme", icons);
+            write_settings("gtk-3.0", theme, icons);
+            write_settings("gtk-4.0", theme, icons);
+        }
+
+        private static string icon_theme(string accent_hex) {
+            string chosen = StyleManager.BRAND_ICON_THEME;
+            if (desktop != null && desktop.settings_schema.has_key(ICON_KEY)) {
+                string value = desktop.get_string(ICON_KEY);
+                if (value != "") chosen = value;
+            }
+            return StyleManager.resolve_icon_theme_for(chosen, accent_hex);
         }
 
         public static string publish(string scheme, string accent_hex, string accent_fg_hex) {
@@ -161,7 +175,7 @@ namespace Singularity.Style {
             FileUtils.remove(path);
         }
 
-        private static void write_settings(string version, string? theme) {
+        private static void write_settings(string version, string? theme, string? icons) {
             string dir = Path.build_filename(Environment.get_user_config_dir(), version);
             string path = Path.build_filename(dir, "settings.ini");
             var file = new KeyFile();
@@ -175,6 +189,7 @@ namespace Singularity.Style {
             } catch (Error e) {
             }
             if (theme != null) file.set_string("Settings", "gtk-theme-name", theme);
+            if (icons != null) file.set_string("Settings", "gtk-icon-theme-name", icons);
             try {
                 DirUtils.create_with_parents(dir, 0755);
                 file.save_to_file(path);

@@ -100,14 +100,28 @@ namespace Singularity.Style {
          * Singularity-teal); any other pack is returned unchanged.
          */
         public static string resolve_icon_theme(string theme) {
-            if (theme != BRAND_ICON_THEME) return theme;
             var sm = get_default();
-            if (!(sm.current_accent in Palette.ACCENT_NAMES)) {
-                string? custom = AccentIcons.ensure(theme, sm.accent_hex);
-                if (custom != null && icon_theme_installed(custom)) return custom;
+            if (sm.current_accent in Palette.ACCENT_NAMES) return icon_variant(theme, sm.current_accent);
+            return resolve_icon_theme_for(theme, sm.accent_hex);
+        }
+
+        /**
+         * Maps the brand icon pack to the variant for one accent colour,
+         * generating it when the colour is not one of the named accents.
+         */
+        public static string resolve_icon_theme_for(string theme, string accent_hex) {
+            if (theme != BRAND_ICON_THEME) return theme;
+            string hex = accent_hex.strip().down();
+            for (int i = 0; i < Palette.ACCENT_HEXES.length; i++) {
+                if (Palette.ACCENT_HEXES[i].down() == hex) return icon_variant(theme, Palette.ACCENT_NAMES[i]);
             }
-            string accent = sm.current_accent in Palette.ACCENT_NAMES
-                ? sm.current_accent : nearest_accent_name(sm.accent_hex);
+            string? custom = AccentIcons.ensure(theme, accent_hex);
+            if (custom != null && icon_theme_installed(custom)) return custom;
+            return icon_variant(theme, nearest_accent_name(accent_hex));
+        }
+
+        private static string icon_variant(string theme, string accent) {
+            if (theme != BRAND_ICON_THEME) return theme;
             string variant = "%s-%s".printf(BRAND_ICON_THEME, accent);
             return icon_theme_installed(variant) ? variant : theme;
         }
