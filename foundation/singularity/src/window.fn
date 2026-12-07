@@ -1,5 +1,6 @@
 package singularity
 
+import sit.gdk
 import sit.gtk
 
 // Holds a Singularity application window: sidebar, content and the
@@ -111,20 +112,52 @@ fn windowControl(icon String, tooltip String) gtk.Button {
     button
 }
 
-fn dragBubble() gtk.WindowHandle {
+fn dragBubble() gtk.Button {
     const grip = gtk.NewImageFromIconName("list-drag-handle-symbolic")
-    const holder = gtk.NewBox(.Horizontal, 0)
-    holder.AddCssClass("singularity-hover-btn")
-    holder.AddCssClass("image-button")
-    holder.AddCssClass("singularity-window-control")
-    holder.SetSizeRequest(20, 20)
-    holder.SetValign(.Center)
-    holder.SetTooltipText("Drag Window")
-    holder.Append(grip)
-    const handle = gtk.NewWindowHandle()
-    handle.SetValign(.Center)
-    handle.SetChild(holder)
-    handle
+    grip.SetPixelSize(-1)
+    const button = gtk.NewButton()
+    button.AddCssClass("flat")
+    button.AddCssClass("singularity-hover-btn")
+    button.AddCssClass("image-button")
+    button.AddCssClass("singularity-window-control")
+    button.SetSizeRequest(20, 20)
+    button.SetValign(.Center)
+    button.SetTooltipText("Drag Window")
+    button.SetChild(grip)
+    const drag = gtk.NewGestureDrag()
+    const widget = button.Pointer()
+    const gesture = drag.Pointer()
+    const connected = drag.ConnectDragBegin(
+        fn(x f64, y f64) void capture(widget, gesture) {
+            beginMove(widget, gesture, x, y)
+        }
+    )
+    discard connected
+    button.AddController(drag)
+    button
+}
+
+fn beginMove(widget *void, gesture *void, x f64, y f64) void {
+    const native = gtk.WidgetFrom(widget, false).GetNative()
+    const surface = match native {
+        Some(found): found.GetSurface()
+        None: {
+            return
+        }
+    }
+    const device = gtk.GestureFrom(gesture, false).GetDevice()
+    match surface {
+        Some(shown): {
+            match device {
+                Some(pointer): {
+                    const toplevel = gdk.ToplevelFrom(shown.Pointer(), false)
+                    toplevel.BeginMove(pointer, 1, x, y, 0)
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
 }
 
 fn bubbleRow(bubbles gtk.Box, emitter Emitter, closeCode u64) gtk.Box {

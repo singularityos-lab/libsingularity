@@ -78,19 +78,24 @@ fn mixed(left rgb, right rgb, factor f64) rgb {
     }
 }
 
-fn readableAccent(hex String) String {
+fn readableAccent(hex String, dark bool) String {
     const color = parseHex(hex)
-    const surface = parseHex("#f6f5f4")
-    const black = parseHex("#000000")
+    var surface = parseHex("#f6f5f4")
+    var target = parseHex("#000000")
+    if dark {
+        surface = parseHex("#242424")
+        target = parseHex("#ffffff")
+    }
     var step = 0
     while step <= 20 {
-        const shade = mixed(color, black, reals.Of(i64.From(step)) / 20.0)
+        const shade = mixed(color, target, reals.Of(i64.From(step)) / 20.0)
         if contrast(shade, surface) >= 3.0 {
             if step == 0 return text.Copy(hex)
             return hexOf(shade)
         }
         step += 1
     }
+    if dark return "#ffffff"
     "#000000"
 }
 
@@ -115,12 +120,28 @@ fn byteDecimal(value f64) String {
     texts.FormatUnsigned(whole, 10)
 }
 
-fn accentCss(hex String) String {
+fn accentCss(hex String, dark bool) String {
     const foreground = foregroundFor(hex)
-    const base = parseHex("#f6f5f4")
+    var base = parseHex("#f6f5f4")
+    var toolbarBase = parseHex("#e8e8e8")
+    var toolbarAlpha = 0.85
+    if dark {
+        base = parseHex("#242424")
+        toolbarBase = parseHex("#1a1a1a")
+        toolbarAlpha = 0.75
+    }
     const tint = hexOf(mixed(base, parseHex(hex), 0.08))
-    const tinted = mixed(parseHex("#e8e8e8"), parseHex(hex), 0.05)
-    const toolbar = hexOf(mixed(base, tinted, 0.85))
+    const tinted = mixed(toolbarBase, parseHex(hex), 0.05)
+    const toolbar = hexOf(mixed(base, tinted, toolbarAlpha))
+    accentColors(hex, foreground, tint, toolbar) + accentRules(hex)
+}
+
+fn accentColors(
+    hex String,
+    foreground String,
+    tint String,
+    toolbar String
+) String {
     "@define-color accent_color " + hex + ";\n" +
         "@define-color accent_bg @accent_color;\n" +
         "@define-color accent_bg_color @accent_color;\n" +
@@ -138,134 +159,74 @@ fn accentCss(hex String) String {
         "@define-color theme_text_color @text_color;\n" +
         "@define-color theme_bg_color @window_bg;\n" +
         "@define-color theme_base_color @window_bg;\n" +
-        "selection { background-color: @accent_color; color: @accent_fg; }\n" +
+        "selection { background-color: @accent_color;" +
+        " color: @accent_fg; }\n" +
         ":selected { background-color: @accent_color; color: @accent_fg; }\n" +
-        ":focus { border-color: @accent_color; }\n" +
+        ":focus { border-color: @accent_color; }\n"
+}
+
+fn accentRules(hex String) String {
+    ".osd-pill { background-color: @surface_overlay;" +
+        " border: 1px solid alpha(@text_color, 0.12);" +
+        " border-radius: 999px; padding: 8px 16px;" +
+        " box-shadow: 0 4px 12px alpha(@shadow_color, 0.3);" +
+        " min-width: 200px; }\n" +
+        ".singularity-blur .osd-pill {" +
+        " background-color: rgba(30, 30, 30, 0.6); }\n" +
+        "levelbar block.filled { background-color: @accent_color; }\n" +
+        "progressbar trough { background-color: alpha(@text_color, 0.1);" +
+        " border-radius: 99px; min-height: 6px; border: none; }\n" +
+        "progressbar progress { background-color: @accent_color;" +
+        " background-image: none; border-radius: 99px;" +
+        " min-height: 6px; border: none; }\n" +
+        "progress { background-color: @accent_color;" +
+        " background-image: none; }\n" +
+        "highlight { background-color: @accent_color; }\n" +
+        "slider { background-color: @accent_color; }\n" +
+        ".workspace-preview.active .workspace-clipper { border-color: " +
+        alphaOf(hex, "0.40") + "; box-shadow: 0 0 0 1px " +
+        alphaOf(hex, "0.20") + ", 0 8px 32px rgba(0, 0, 0, 0.4); }\n" +
+        ".workspace-preview.selected .workspace-clipper { border-color: " +
+        hex + "; border-width: 2px; box-shadow: 0 0 0 1px " + hex +
+        ", 0 0 15px " + alphaOf(hex, "0.40") +
+        ", 0 8px 32px rgba(0, 0, 0, 0.6); }\n" + tokenRules(hex)
+}
+
+fn tokenRules(hex String) String {
+    ".workspace-button { color: " + hex + "; }\n" +
+        ".workspace-button:hover { background-color: " +
+        alphaOf(hex, "0.20") + "; }\n" +
+        ".search-result-row:active { background-color: " +
+        alphaOf(hex, "0.20") + "; }\n" +
+        ".app-switcher-item.selected { background-color: " +
+        alphaOf(hex, "0.28") + "; }\n" +
+        ".quick-setting-tile.state-partial { background-color: " +
+        alphaOf(hex, "0.25") + "; }\n" +
+        ".quick-setting-tile.state-partial:hover { background-color: " +
+        alphaOf(hex, "0.35") + "; }\n" +
+        ".quick-setting-group .quick-setting-tile.state-partial" +
+        " { background-color: " + alphaOf(hex, "0.25") + "; }\n" +
+        ".quick-setting-group .quick-setting-tile.state-partial" +
+        "~.quick-setting-nav-btn { background-color: " +
+        alphaOf(hex, "0.15") + "; }\n" +
+        ".media-player-card .accent-button:hover { background-color: " +
+        alphaOf(hex, "0.80") + "; }\n" +
         ".boxed-list > row:selected { background-color: " +
-        alphaOf(hex, "0.20") + "; }\n"
+        alphaOf(hex, "0.20") + "; }\n" +
+        "columnview row:selected { background-color: " +
+        alphaOf(hex, "0.20") + "; }\n" +
+        ".greeter-password-entry:focus { border-color: " +
+        alphaOf(hex, "0.80") + "; box-shadow: 0 0 0 2px " +
+        alphaOf(hex, "0.28") + "; }\n"
 }
 
 fn switchCss(hex String) String {
     "switch:checked { background-color: " + hex + "; border-color: " + hex +
+        "; }\n" + ".singularity switch:checked { background-color: " + hex +
+        "; border-color: " + hex + "; }\n" +
+        ".navigation-sidebar switch:checked { background-color: " + hex +
         "; }\n" + ".singularity listbox row:selected, " +
         ".singularity .boxed-list > row:selected { background-color: " +
         alphaOf(hex, "0.20") + "; }\n"
 }
 
-fn dataDirectories() texts.List {
-    var directories = texts.NewList()
-    const home = env.Get("XDG_DATA_HOME") else {
-        return directories
-    }
-    match home {
-        Some(value): directories.Append($value)
-        None: {}
-    }
-    const system = env.Get("XDG_DATA_DIRS") else {
-        return directories
-    }
-    var listed = "/usr/local/share:/usr/share"
-    match system {
-        Some(value): {
-            if value != "" {
-                listed = value
-            }
-        }
-        None: {}
-    }
-    const parts = texts.Split(listed, 58)
-    var index = 0
-    while index < parts.Len() {
-        directories.Append(parts.At(index))
-        index += 1
-    }
-    directories
-}
-
-// Finds a data file below the XDG data directories.
-//
-// Returns an empty String when no directory has it.
-fn FindData(relative String) String {
-    const directories = dataDirectories()
-    var index = 0
-    while index < directories.Len() {
-        const path = directories.At(index) + "/" + relative
-        index += 1
-        const present = fs.Exists(path) else {
-            continue
-        }
-        if present return path
-    }
-    ""
-}
-
-fn readStyle(name String) String {
-    const path = FindData("singularity/style/" + name)
-    if path == "" return ""
-    const body = fs.ReadTextSync(path, 16777216) else {
-        return ""
-    }
-    body
-}
-
-fn addProvider(css String, priority u32) void {
-    if css == "" return
-    const provider = gtk.NewCssProvider()
-    provider.LoadFromString(css)
-    const display = gdk.DisplayGetDefault()
-    match display {
-        Some(screen): gtk.StyleContextAddProviderForDisplay(
-            screen,
-            provider,
-            priority
-        )
-        None: {}
-    }
-}
-
-// Loads the shared Singularity look: colours, structure and accent.
-fn LoadTheme() void {
-    const accent = readableAccent(defaultAccent())
-    const colors = readStyle("style.light.css")
-    const structure = texts.Replace(
-        texts.Replace(readStyle("style.css"), "/* @button-defaults */", ""),
-        "/* @singularity-button */",
-        ""
-    )
-    const accented = accentCss(accent)
-    const base = colors + "\n" + accented + "\n" +
-        readStyle("button-defaults.css") + "\n" +
-        readStyle("singularity-button.css")
-    addProvider(base, 599)
-    addProvider(colors + "\n" + structure + "\n" + accented, 800)
-    addProvider(switchCss(accent) + avatarCss(), 801)
-}
-
-// Loads an application style sheet above the shared theme.
-fn LoadStyle(path String) void {
-    const body = fs.ReadTextSync(path, 16777216) else {
-        return
-    }
-    addProvider(body, 801)
-}
-
-fn avatarCss() String {
-    ".singularity-avatar { border-radius: 9999px; color: #ffffff;" +
-        " font-weight: 800; font-size: 13px; }\n" +
-        ".singularity-avatar-large { font-size: 42px; }\n" +
-        ".singularity-avatar-0 { background-color: #3584e4; }\n" +
-        ".singularity-avatar-1 { background-color: #2190a4; }\n" +
-        ".singularity-avatar-2 { background-color: #3a944a; }\n" +
-        ".singularity-avatar-3 { background-color: #c88800; }\n" +
-        ".singularity-avatar-4 { background-color: #ed5b00; }\n" +
-        ".singularity-avatar-5 { background-color: #e62d42; }\n" +
-        ".singularity-avatar-6 { background-color: #d56199; }\n" +
-        ".singularity-avatar-7 { background-color: #9141ac; }\n" +
-        ".singularity-avatar-8 { background-color: #6f8396; }\n" +
-        ".singularity-avatar-9 { background-color: #986a44; }\n"
-}
-
-// Loads application style rules above the shared theme.
-fn LoadCss(css String) void {
-    addProvider(css, 802)
-}

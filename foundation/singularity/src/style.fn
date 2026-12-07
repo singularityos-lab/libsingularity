@@ -1,0 +1,651 @@
+package singularity
+
+import reals
+import std.env
+import std.fs
+import std.text
+import sit.glib
+import sit.gobject
+import sit.gio
+import sit.gdk
+import sit.gtk
+import texts
+
+extern c fn nativeEmbeddedStyle(
+    which i32
+) *const u8 as singularity_embedded_style
+
+struct providers {
+    base *void
+    accent *void
+    toggles *void
+    contrast *void
+    scale *void
+    user *void
+    variant *void
+}
+
+struct look {
+    dark bool
+    accent String
+    named String
+    contrast bool
+    scale f64
+    theme String
+    icons String
+}
+
+fn desktopSchema() String {
+    "dev.sinty.desktop"
+}
+
+fn interfaceSchema() String {
+    "org.gnome.desktop.interface"
+}
+
+fn contrastSchema() String {
+    "org.gnome.desktop.a11y.interface"
+}
+
+fn shellTheme() String {
+    "SingularityShell"
+}
+
+fn brandIcons() String {
+    "Singularity"
+}
+
+fn embedded(which i32) String {
+    // SAFETY: the embedded style sheets are static NUL-terminated strings.
+    unsafe {
+        return glib.TextFromPointer(nativeEmbeddedStyle(which))
+    }
+}
+
+fn styleSheet(name String, which i32) String {
+    const path = FindData("singularity/style/" + name)
+    if path == "" return embedded(which)
+    const body = fs.ReadTextSync(path, 16777216) else {
+        return embedded(which)
+    }
+    body
+}
+
+fn dataDirectories() texts.List {
+    var directories = texts.NewList()
+    const home = env.Get("XDG_DATA_HOME") else {
+        return directories
+    }
+    match home {
+        Some(value): directories.Append($value)
+        None: {}
+    }
+    const system = env.Get("XDG_DATA_DIRS") else {
+        return directories
+    }
+    var listed = "/usr/local/share:/usr/share"
+    match system {
+        Some(value): {
+            if value != "" {
+                listed = value
+            }
+        }
+        None: {}
+    }
+    const parts = texts.Split(listed, 58)
+    var index = 0
+    while index < parts.Len() {
+        directories.Append(parts.At(index))
+        index += 1
+    }
+    directories
+}
+
+// Finds a data file below the XDG data directories.
+//
+// Returns an empty String when no directory has it.
+fn FindData(relative String) String {
+    const directories = dataDirectories()
+    var index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/" + relative
+        index += 1
+        if exists(path) return path
+    }
+    ""
+}
+
+fn exists(path String) bool {
+    const present = fs.Exists(path) else {
+        return false
+    }
+    present
+}
+
+fn homeDirectory() String {
+    const found = env.Get("HOME") else {
+        return ""
+    }
+    match found {
+        Some(value): {
+            return value
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn hasKey(schema String, key String) bool {
+    gio.SchemaHasKey(schema, key)
+}
+
+fn readString(schema String, key String, fallback String) String {
+    if !hasKey(schema, key) return text.Copy(fallback)
+    gio.NewSettings(schema).GetString(key)
+}
+
+fn readBool(schema String, key String) bool {
+    if !hasKey(schema, key) return false
+    gio.NewSettings(schema).GetBoolean(key)
+}
+
+fn readDouble(schema String, key String, fallback f64) f64 {
+    if !hasKey(schema, key) return fallback
+    gio.NewSettings(schema).GetDouble(key)
+}
+
+fn parseMinutes(value String, fallback i32) i32 {
+    const parts = texts.Split(value, 58)
+    if parts.Len() != 2 return fallback
+    const hour = texts.ParseUnsigned(texts.Trim(parts.At(0)), 10, 8) else {
+        return fallback
+    }
+    const minute = texts.ParseUnsigned(texts.Trim(parts.At(1)), 10, 8) else {
+        return fallback
+    }
+    if hour > 23 || minute > 59 return fallback
+    const total = i32.From(hour * 60 + minute) else {
+        return fallback
+    }
+    total
+}
+
+fn windowBounds(fromKey String, toKey String) texts.List {
+    var bounds = texts.NewList()
+    bounds.Append(readString(desktopSchema(), fromKey, "19:00"))
+    bounds.Append(readString(desktopSchema(), toKey, "07:00"))
+    bounds
+}
+
+fn inWindow(fromKey String, toKey String, now i32) bool {
+    const bounds = windowBounds(fromKey, toKey)
+    const start = parseMinutes(bounds.At(0), 19 * 60)
+    const finish = parseMinutes(bounds.At(1), 7 * 60)
+    if start == finish return false
+    if start < finish return now >= start && now < finish
+    now >= start || now < finish
+}
+
+fn minutesToEdge(fromKey String, toKey String, now i32) i32 {
+    const bounds = windowBounds(fromKey, toKey)
+    const start = parseMinutes(bounds.At(0), 19 * 60)
+    const finish = parseMinutes(bounds.At(1), 7 * 60)
+    var toStart = (start - now + 1440) % 1440
+    var toFinish = (finish - now + 1440) % 1440
+    if toStart == 0 {
+        toStart = 1440
+    }
+    if toFinish == 0 {
+        toFinish = 1440
+    }
+    if toStart < toFinish return toStart
+    toFinish
+}
+
+fn followsNightLight() bool {
+    readBool(desktopSchema(), "night-light-dark-theme") &&
+        readBool(desktopSchema(), "night-light-enabled") &&
+        readBool(desktopSchema(), "night-light-adaptive")
+}
+
+fn followsSun() bool {
+    readString(desktopSchema(), "night-light-schedule", "") ==
+        "sunset-sunrise"
+}
+
+fn nightFromKey() String {
+    if followsSun() return "night-light-sun-from"
+    "night-light-adaptive-from"
+}
+
+fn nightToKey() String {
+    if followsSun() return "night-light-sun-to"
+    "night-light-adaptive-to"
+}
+
+fn desktopMode() String {
+    readString(desktopSchema(), "theme-mode", "dual")
+}
+
+fn appDark() bool {
+    if !hasKey(desktopSchema(), "") {
+        return readString(interfaceSchema(), "color-scheme", "") ==
+            "prefer-dark"
+    }
+    const mode = desktopMode()
+    if mode == "dark" return true
+    const now = glib.LocalClock().Minutes
+    const adaptive = readBool(desktopSchema(), "theme-adaptive") &&
+        inWindow("theme-adaptive-from", "theme-adaptive-to", now)
+    if adaptive return true
+    followsNightLight() && inWindow(nightFromKey(), nightToKey(), now)
+}
+
+fn nextEdgeSeconds() u32 {
+    if !hasKey(desktopSchema(), "") return 0
+    if desktopMode() == "dark" return 0
+    const adaptive = readBool(desktopSchema(), "theme-adaptive")
+    const night = followsNightLight()
+    if !adaptive && !night return 0
+    const clock = glib.LocalClock()
+    var wait = 1440
+    if adaptive {
+        wait = minutesToEdge(
+            "theme-adaptive-from",
+            "theme-adaptive-to",
+            clock.Minutes
+        )
+    }
+    if night {
+        const edge = minutesToEdge(nightFromKey(), nightToKey(), clock.Minutes)
+        if edge < wait {
+            wait = edge
+        }
+    }
+    const seconds = u32.From(wait * 60 - clock.Seconds + 2) else {
+        return 60
+    }
+    seconds
+}
+
+fn accentNames() texts.List {
+    texts.Split("blue,teal,green,yellow,orange,red,pink,purple,slate", 44)
+}
+
+fn accentHexes() texts.List {
+    texts.Split(
+        "#3584e4,#2190a4,#3a944a,#e5a50a,#e66100,#e01b24,#d56199,#9141ac," +
+        "#787878",
+        44
+    )
+}
+
+fn namedHex(name String) String {
+    const position = accentNames().Find(name)
+    if position < 0 return "#3584e4"
+    accentHexes().At(position)
+}
+
+fn isHex(value String) bool {
+    text.StartsWith(value, "#") && text.ByteLen(value) >= 7
+}
+
+fn configuredAccent() String {
+    if !hasKey(desktopSchema(), "") {
+        return readString(interfaceSchema(), "accent-color", "blue")
+    }
+    const name = readString(desktopSchema(), "accent-color", "blue")
+    if name != "custom" && name != "wallpaper" return name
+    const custom = readString(desktopSchema(), "custom-accent-color", "")
+    if isHex(custom) return custom
+    "#3584e4"
+}
+
+fn accentHex(configured String) String {
+    if isHex(configured) return texts.Slice(configured, 0, 7)
+    namedHex(configured)
+}
+
+fn nearestAccent(hex String) String {
+    const color = parseHex(hex)
+    const names = accentNames()
+    const hexes = accentHexes()
+    var best = "blue"
+    var distance = 1000000.0
+    var index = 0
+    while index < names.Len() {
+        const candidate = parseHex(hexes.At(index))
+        const red = color.red - candidate.red
+        const green = color.green - candidate.green
+        const blue = color.blue - candidate.blue
+        const total = red * red + green * green + blue * blue
+        if total < distance {
+            distance = total
+            best = names.At(index)
+        }
+        index += 1
+    }
+    best
+}
+
+fn highContrast() bool {
+    readBool(contrastSchema(), "high-contrast") ||
+        readBool(desktopSchema(), "high-contrast")
+}
+
+fn textScale() f64 {
+    var factor = readDouble(interfaceSchema(), "text-scaling-factor", 1.0)
+    if readBool(desktopSchema(), "large-text") && factor < 1.4 {
+        factor = 1.4
+    }
+    if factor < 0.5 return 0.5
+    if factor > 3.0 return 3.0
+    factor
+}
+
+fn currentLook() look {
+    const configured = configuredAccent()
+    const hex = accentHex(configured)
+    var named = text.Copy(configured)
+    if accentNames().Find(configured) < 0 {
+        named = nearestAccent(hex)
+    }
+    var icons = readString(desktopSchema(), "icon-theme", "")
+    if icons == "" {
+        icons = brandIcons()
+    }
+    look {
+        dark = appDark()
+        accent = hex
+        named = named
+        contrast = highContrast()
+        scale = textScale()
+        theme = readString(desktopSchema(), "singularity-theme", "")
+        icons = icons
+    }
+}
+
+fn themeDirectory(name String) String {
+    if name == "" return ""
+    const home = homeDirectory()
+    var candidates = texts.NewList()
+    candidates.Append(home + "/.local/share/themes/" + name)
+    candidates.Append(home + "/.themes/" + name)
+    candidates.Append("/usr/local/share/themes/" + name)
+    candidates.Append("/usr/share/themes/" + name)
+    var index = 0
+    while index < candidates.Len() {
+        const candidate = candidates.At(index)
+        index += 1
+        if exists(candidate + "/singularity/style.css") return candidate
+    }
+    ""
+}
+
+fn readFile(path String) String {
+    if path == "" return ""
+    if !exists(path) return ""
+    const body = fs.ReadTextSync(path, 16777216) else {
+        return ""
+    }
+    body
+}
+
+fn userThemeCss(name String) String {
+    const directory = themeDirectory(name)
+    if directory == "" return ""
+    readFile(directory + "/singularity/style.css")
+}
+
+fn userVariantCss(name String, dark bool) String {
+    const directory = themeDirectory(name)
+    if directory == "" return ""
+    var variant = "style-light.css"
+    if dark {
+        variant = "style-dark.css"
+    }
+    readFile(directory + "/singularity/" + variant)
+}
+
+fn newProvider(priority u32) *void {
+    const provider = gtk.NewCssProvider()
+    const display = gdk.DisplayGetDefault()
+    match display {
+        Some(screen): gtk.StyleContextAddProviderForDisplay(
+            screen,
+            provider,
+            priority
+        )
+        None: {}
+    }
+    gobject.Ref(provider.Pointer())
+}
+
+fn loadInto(pointer *void, css String) void {
+    gtk.CssProviderFrom(pointer, false).LoadFromString(css)
+}
+
+fn structureCss() String {
+    texts.Replace(
+        texts.Replace(
+            styleSheet("style.css", 0),
+            "/* @button-defaults */",
+            ""
+        ),
+        "/* @singularity-button */",
+        ""
+    )
+}
+
+fn applyLook(slots providers, state look) void {
+    const readable = readableAccent(state.accent, state.dark)
+    var colors = styleSheet("style.light.css", 1)
+    if state.dark {
+        colors = styleSheet("style.dark.css", 2)
+    }
+    const accented = accentCss(readable, state.dark)
+    loadInto(
+        slots.base,
+        colors + "\n" + accented + "\n" +
+        styleSheet("button-defaults.css", 3) + "\n" +
+        styleSheet("singularity-button.css", 4)
+    )
+    loadInto(slots.accent, colors + "\n" + structureCss() + "\n" + accented)
+    loadInto(slots.toggles, switchCss(readable) + avatarCss())
+    var contrastCss = ""
+    if state.contrast {
+        contrastCss = styleSheet("high-contrast.css", 5)
+    }
+    loadInto(slots.contrast, contrastCss)
+    loadInto(slots.scale, scaledFontCss(structureCss(), state.scale))
+    loadInto(slots.user, userThemeCss(state.theme))
+    loadInto(slots.variant, userVariantCss(state.theme, state.dark))
+    applyToolkit(state)
+}
+
+fn iconThemeName(state look) String {
+    if state.icons != brandIcons() return text.Copy(state.icons)
+    const variant = brandIcons() + "-" + state.named
+    if FindData("icons/" + variant + "/index.theme") != "" return variant
+    text.Copy(state.icons)
+}
+
+fn applyToolkit(state look) void {
+    const found = gtk.SettingsGetDefault()
+    match found {
+        Some(settings): applySettings(settings.Pointer(), state)
+        None: {}
+    }
+}
+
+fn applySettings(pointer *void, state look) void {
+    if gobject.GetStringProperty(pointer, "gtk-theme-name") != shellTheme() {
+        gobject.SetStringProperty(pointer, "gtk-theme-name", shellTheme())
+    }
+    const icons = iconThemeName(state)
+    const installed = FindData("icons/" + icons + "/index.theme") != ""
+    const current = gobject.GetStringProperty(pointer, "gtk-icon-theme-name")
+    if installed && current != icons {
+        gobject.SetStringProperty(pointer, "gtk-icon-theme-name", icons)
+    }
+    gobject.SetBoolProperty(
+        pointer,
+        "gtk-application-prefer-dark-theme",
+        state.dark
+    )
+    gobject.SetStringProperty(
+        pointer,
+        "gtk-font-name",
+        "Inter " + fontPoints(state.scale)
+    )
+    if gtk.SettingsHasProperty("gtk-icon-dark") {
+        gobject.SetBoolProperty(pointer, "gtk-icon-dark", state.dark)
+    }
+    if gtk.SettingsHasProperty("gtk-icon-accent") {
+        var accent = text.Copy(state.accent)
+        if state.named == "blue" {
+            accent = ""
+        }
+        gobject.SetStringProperty(pointer, "gtk-icon-accent", accent)
+    }
+}
+
+fn fontPoints(scale f64) String {
+    const points = u64.From(reals.Whole(10.0 * scale + 0.5)) else {
+        return "10"
+    }
+    texts.FormatUnsigned(points, 10)
+}
+
+fn watch(schema String, keys String, slots providers) void {
+    if !hasKey(schema, "") return
+    const settings = gio.NewSettings(schema)
+    const pointer = gobject.Ref(settings.Pointer())
+    const names = texts.Split(keys, 44)
+    var index = 0
+    while index < names.Len() {
+        const key = names.At(index)
+        index += 1
+        if !hasKey(schema, key) continue
+        const connected = gobject.ConnectNotice(
+            pointer,
+            "changed::" + key,
+            fn() void capture(slots) {
+                applyLook(slots, currentLook())
+            }
+        )
+        discard connected
+    }
+}
+
+fn guardToolkit(slots providers) void {
+    const found = gtk.SettingsGetDefault()
+    match found {
+        Some(settings): {
+            const pointer = settings.Pointer()
+            const themeGuard = gobject.ConnectNotice(
+                pointer,
+                "notify::gtk-theme-name",
+                fn() void capture(slots) {
+                    applyToolkit(currentLook())
+                }
+            )
+            discard themeGuard
+            const iconGuard = gobject.ConnectNotice(
+                pointer,
+                "notify::gtk-icon-theme-name",
+                fn() void capture(slots) {
+                    applyToolkit(currentLook())
+                }
+            )
+            discard iconGuard
+        }
+        None: {}
+    }
+}
+
+fn scheduleEdge(slots providers) void {
+    const seconds = nextEdgeSeconds()
+    if seconds == 0 return
+    const source = glib.TimeoutAddFull(
+        0,
+        seconds * 1000,
+        fn() bool capture(slots) {
+            applyLook(slots, currentLook())
+            scheduleEdge(slots)
+            false
+        }
+    )
+    discard source
+}
+
+// Loads the shared Singularity look and keeps it in step with the system.
+//
+// The style sheets are built into the program; a copy below the XDG data
+// directories in singularity/style overrides the built-in one.
+fn LoadTheme() void {
+    const slots = providers {
+        base = newProvider(599)
+        accent = newProvider(800)
+        toggles = newProvider(801)
+        contrast = newProvider(805)
+        scale = newProvider(805)
+        user = newProvider(803)
+        variant = newProvider(804)
+    }
+    applyLook(slots, currentLook())
+    watch(
+        desktopSchema(),
+        "theme-mode,theme-adaptive,theme-adaptive-from,theme-adaptive-to," +
+        "night-light-enabled,night-light-adaptive," +
+        "night-light-adaptive-from,night-light-adaptive-to," +
+        "night-light-dark-theme,night-light-schedule," +
+        "night-light-sun-from,night-light-sun-to,accent-color," +
+        "custom-accent-color,singularity-theme,icon-theme," +
+        "high-contrast,large-text",
+        slots
+    )
+    watch(
+        interfaceSchema(),
+        "color-scheme,accent-color,text-scaling-factor",
+        slots
+    )
+    watch(contrastSchema(), "high-contrast", slots)
+    guardToolkit(slots)
+    scheduleEdge(slots)
+}
+
+// Loads an application style sheet above the shared theme.
+fn LoadStyle(path String) void {
+    const body = fs.ReadTextSync(path, 16777216) else {
+        return
+    }
+    addProvider(body, 801)
+}
+
+// Loads application style rules above the shared theme.
+fn LoadCss(css String) void {
+    addProvider(css, 802)
+}
+
+fn addProvider(css String, priority u32) void {
+    if css == "" return
+    loadInto(newProvider(priority), css)
+}
+
+fn avatarCss() String {
+    ".singularity-avatar { border-radius: 9999px; color: #ffffff;" +
+        " font-weight: 800; font-size: 13px; }\n" +
+        ".singularity-avatar-large { font-size: 42px; }\n" +
+        ".singularity-avatar-0 { background-color: #3584e4; }\n" +
+        ".singularity-avatar-1 { background-color: #2190a4; }\n" +
+        ".singularity-avatar-2 { background-color: #3a944a; }\n" +
+        ".singularity-avatar-3 { background-color: #c88800; }\n" +
+        ".singularity-avatar-4 { background-color: #ed5b00; }\n" +
+        ".singularity-avatar-5 { background-color: #e62d42; }\n" +
+        ".singularity-avatar-6 { background-color: #d56199; }\n" +
+        ".singularity-avatar-7 { background-color: #9141ac; }\n" +
+        ".singularity-avatar-8 { background-color: #6f8396; }\n" +
+        ".singularity-avatar-9 { background-color: #986a44; }\n"
+}
