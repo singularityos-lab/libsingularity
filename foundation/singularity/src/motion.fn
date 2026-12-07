@@ -987,7 +987,7 @@ fn cancelOn(instance *void, property String) void {
 // Animates a property to a value along a curve, replacing an animation
 // already running on it. Opacity shortens under reduced motion; other
 // properties jump.
-fn Tween<T transferable Animatable>(
+fn Tween<T Animatable>(
     $target T,
     property String,
     to f64,
@@ -1020,7 +1020,7 @@ fn Tween<T transferable Animatable>(
 
 // Sends a property towards a value with a spring, keeping the velocity of
 // an animation already running on it.
-fn SpringTo<T transferable Animatable>(
+fn SpringTo<T Animatable>(
     $target T,
     property String,
     to f64,
@@ -1088,7 +1088,7 @@ fn TweenColor(
 ) Animation {
     const animation = NewCurveAnimation(0.0, 1.0, milliseconds, curve)
     animation.SetReducedMode(.Shorten)
-    animation.Drive(widget)
+    animation.Drive(gtk.WidgetFrom(widget.Pointer(), false))
     animation.OnValue(fn(value f64) void capture(from, to, $apply) {
         apply(MixColor(from, to, value))
     })
@@ -1116,7 +1116,7 @@ fn TweenSize(
         fromHeight = widget.GetHeight()
     }
     const animation = NewCurveAnimation(0.0, 1.0, milliseconds, curve)
-    animation.Drive(widget)
+    animation.Drive(gtk.WidgetFrom(widget.Pointer(), false))
     animation.OnValue(
         fn(progress f64) void capture(
             pointer,

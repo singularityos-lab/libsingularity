@@ -1,0 +1,737 @@
+package singularity
+
+import sit.gtk
+
+extern c fn transformScale(
+    transform *void,
+    x f32,
+    y f32
+) *void as gsk_transform_scale
+
+extern c fn computeBounds(
+    widget *void,
+    target *void,
+    bounds *f32
+) i32 as gtk_widget_compute_bounds
+
+extern c fn queueAllocateNative(widget *void) void as gtk_widget_queue_allocate
+
+export c var motionBinType usize as singularity_motion_bin_type = 0
+
+fn binTranslateX() usize {
+    0
+}
+
+fn binTranslateY() usize {
+    1
+}
+
+fn binScaleX() usize {
+    2
+}
+
+fn binScaleY() usize {
+    3
+}
+
+fn binSquash() usize {
+    4
+}
+
+fn binOriginX() usize {
+    5
+}
+
+fn binOriginY() usize {
+    6
+}
+
+fn binTransformInput() usize {
+    7
+}
+
+fn motionBinKind() usize {
+    // SAFETY: the type is registered once on the main thread.
+    unsafe {
+        if motionBinType == 0 {
+            motionBinType = registerCustomType(
+                cString("SingularityMotionBin"),
+                cString("motionbin")
+            )
+        }
+        return motionBinType
+    }
+}
+
+fn binIdentity(widget *void) bool {
+    customNumber(widget, binTranslateX()) == 0.0 &&
+        customNumber(widget, binTranslateY()) == 0.0 &&
+        customNumber(widget, binScaleX()) == 1.0 &&
+        customNumber(widget, binScaleY()) == 1.0 &&
+        customNumber(widget, binSquash()) == 0.0
+}
+
+fn binTransform(widget *void, width i32, height i32) *void {
+    const originX = FloatOfInt(width) * customNumber(widget, binOriginX())
+    const originY = FloatOfInt(height) * customNumber(widget, binOriginY())
+    const squash = customNumber(widget, binSquash())
+    const scaleX = customNumber(widget, binScaleX()) * (1.0 + squash * 0.5)
+    const scaleY = customNumber(widget, binScaleY()) * (1.0 - squash)
+    const origin [2]f32 = [
+        narrowFloat(originX + customNumber(widget, binTranslateX())),
+        narrowFloat(originY + customNumber(widget, binTranslateY()))
+    ]
+    const back [2]f32 = [narrowFloat(0.0 - originX), narrowFloat(0.0 - originY)]
+    // SAFETY: each GSK call consumes the transform it is given.
+    unsafe {
+        var transform = nativeTransformTranslate(
+            null<*void>(),
+            addressOf(origin[0])
+        )
+        transform = transformScale(
+            transform,
+            narrowFloat(scaleX),
+            narrowFloat(scaleY)
+        )
+        return nativeTransformTranslate(transform, addressOf(back[0]))
+    }
+}
+
+fn binChanged(widget *void) void {
+    if customNumber(widget, binTransformInput()) != 0.0 {
+        // SAFETY: the widget is a live motion bin.
+        unsafe {
+            queueAllocateNative(widget)
+        }
+        return
+    }
+    gtk.WidgetFrom(widget, false).QueueDraw()
+}
+
+fn binDraw(widget *void, snapshot Snapshot, width i32, height i32) void {
+    if customNumber(widget, binTransformInput()) != 0.0 || binIdentity(widget) {
+        snapshot.Children()
+        return
+    }
+    const originX = FloatOfInt(width) * customNumber(widget, binOriginX())
+    const originY = FloatOfInt(height) * customNumber(widget, binOriginY())
+    const squash = customNumber(widget, binSquash())
+    snapshot.Save()
+    snapshot.Translate(
+        originX + customNumber(widget, binTranslateX()),
+        originY + customNumber(widget, binTranslateY())
+    )
+    snapshot.Scale(
+        customNumber(widget, binScaleX()) * (1.0 + squash * 0.5),
+        customNumber(widget, binScaleY()) * (1.0 - squash)
+    )
+    snapshot.Translate(0.0 - originX, 0.0 - originY)
+    snapshot.Children()
+    snapshot.Restore()
+}
+
+fn binAllocate(widget *void, width i32, height i32, baseline i32) void {
+    var transform = nullPointer()
+    if customNumber(
+        widget,
+        binTransformInput()
+    ) != 0.0 && !binIdentity(widget) {
+        transform = binTransform(widget, width, height)
+    }
+    // SAFETY: the widget is live while GTK allocates it.
+    unsafe {
+        const child = nativeFirstChild(widget)
+        if isNull(child) || nativeWidgetVisible(child) == 0 return
+        nativeWidgetAllocate(child, width, height, baseline, transform)
+    }
+}
+
+// Holds a widget that moves, scales and squashes its child while it
+// draws, without changing its layout; animations drive it through the
+// Animatable properties translate-x, translate-y, scale, scale-x,
+// scale-y, squash, origin-x, origin-y and opacity.
+struct MotionBin implements Animatable {
+    // Holds the widget.
+    Widget gtk.Widget
+
+    // Replaces the child.
+    fn SetChild(self, child gtk.IsWidget) void {
+        self.ClearChild()
+        // SAFETY: both widgets are live and the child has no parent.
+        unsafe {
+            nativeSetParent(child.Pointer(), self.Widget.Pointer())
+        }
+        self.Widget.QueueResize()
+    }
+
+    // Removes the child.
+    fn ClearChild(self) void {
+        // SAFETY: the first child belongs to this widget.
+        unsafe {
+            const child = nativeFirstChild(self.Widget.Pointer())
+            if !isNull(child) {
+                nativeUnparent(child)
+            }
+        }
+    }
+
+    // Returns the child, if any.
+    fn Child(self) Option<gtk.Widget> {
+        self.Widget.GetFirstChild()
+    }
+
+    // Moves the child horizontally, in pixels.
+    fn SetTranslateX(self, value f64) void {
+        self.set(binTranslateX(), value)
+    }
+
+    // Moves the child vertically, in pixels.
+    fn SetTranslateY(self, value f64) void {
+        self.set(binTranslateY(), value)
+    }
+
+    // Scales the child in both directions.
+    fn SetScale(self, value f64) void {
+        setCustomNumber(self.Widget.Pointer(), binScaleX(), value)
+        self.set(binScaleY(), value)
+    }
+
+    // Scales the child horizontally.
+    fn SetScaleX(self, value f64) void {
+        self.set(binScaleX(), value)
+    }
+
+    // Scales the child vertically.
+    fn SetScaleY(self, value f64) void {
+        self.set(binScaleY(), value)
+    }
+
+    // Squashes the child: positive widens and flattens it.
+    fn SetSquash(self, value f64) void {
+        self.set(binSquash(), value)
+    }
+
+    // Sets the horizontal origin of the scale, from 0 to 1.
+    fn SetOriginX(self, value f64) void {
+        self.set(binOriginX(), value)
+    }
+
+    // Sets the vertical origin of the scale, from 0 to 1.
+    fn SetOriginY(self, value f64) void {
+        self.set(binOriginY(), value)
+    }
+
+    // Returns the horizontal move.
+    fn TranslateX(self) f64 {
+        customNumber(self.Widget.Pointer(), binTranslateX())
+    }
+
+    // Returns the vertical move.
+    fn TranslateY(self) f64 {
+        customNumber(self.Widget.Pointer(), binTranslateY())
+    }
+
+    // Returns the horizontal scale.
+    fn ScaleX(self) f64 {
+        customNumber(self.Widget.Pointer(), binScaleX())
+    }
+
+    // Returns the vertical scale.
+    fn ScaleY(self) f64 {
+        customNumber(self.Widget.Pointer(), binScaleY())
+    }
+
+    // Returns the squash.
+    fn Squash(self) f64 {
+        customNumber(self.Widget.Pointer(), binSquash())
+    }
+
+    // Tells whether the child is drawn where it is laid out.
+    fn IsIdentity(self) bool {
+        binIdentity(self.Widget.Pointer())
+    }
+
+    // Moves the child for input too, by allocating it with the transform
+    // instead of only drawing it there.
+    fn SetTransformInput(self, enabled bool) void {
+        var flag = 0.0
+        if enabled {
+            flag = 1.0
+        }
+        setCustomNumber(self.Widget.Pointer(), binTransformInput(), flag)
+        // SAFETY: the widget is a live motion bin.
+        unsafe {
+            queueAllocateNative(self.Widget.Pointer())
+        }
+    }
+
+    // Tells whether the transform applies to input too.
+    fn TransformInput(self) bool {
+        customNumber(self.Widget.Pointer(), binTransformInput()) != 0.0
+    }
+
+    // Puts the child back where it is laid out.
+    fn ResetTransform(self) void {
+        const widget = self.Widget.Pointer()
+        setCustomNumber(widget, binTranslateX(), 0.0)
+        setCustomNumber(widget, binTranslateY(), 0.0)
+        setCustomNumber(widget, binScaleX(), 1.0)
+        setCustomNumber(widget, binScaleY(), 1.0)
+        setCustomNumber(widget, binSquash(), 0.0)
+        binChanged(widget)
+    }
+
+    fn set(self, slot usize, value f64) void {
+        const widget = self.Widget.Pointer()
+        if customNumber(widget, slot) == value return
+        setCustomNumber(widget, slot, value)
+        binChanged(widget)
+    }
+
+    // Returns the object the animation of a property is remembered on.
+    //
+    // SAFETY: the pointer is valid while the bin is alive.
+    fn AnimatedObject(self) *void {
+        self.Widget.Pointer()
+    }
+
+    // Returns the widget whose frame clock drives the animation.
+    //
+    // SAFETY: the pointer is valid while the bin is alive.
+    fn ClockWidget(self) *void {
+        self.Widget.Pointer()
+    }
+
+    // Reads a transform property, or the opacity.
+    fn ReadNumber(self, property String) f64 {
+        const widget = self.Widget.Pointer()
+        const slot = binSlot(property)
+        if slot < 8 return customNumber(widget, slot)
+        readProperty(widget, property)
+    }
+
+    // Writes a transform property, or the opacity.
+    fn WriteNumber(self, property String, value f64) void {
+        if property == "scale" {
+            self.SetScale(value)
+            return
+        }
+        const slot = binSlot(property)
+        if slot < 8 {
+            self.set(slot, value)
+            return
+        }
+        writeProperty(self.Widget.Pointer(), property, value)
+    }
+}
+
+fn binSlot(property String) usize {
+    if property == "translate-x" return binTranslateX()
+    if property == "translate-y" return binTranslateY()
+    if property == "scale" || property == "scale-x" return binScaleX()
+    if property == "scale-y" return binScaleY()
+    if property == "squash" return binSquash()
+    if property == "origin-x" return binOriginX()
+    if property == "origin-y" return binOriginY()
+    8
+}
+
+fn wrapBin(widget *void) MotionBin {
+    const custom = CustomWidget { Widget = gtk.WidgetFrom(widget, false) }
+    custom.OnDraw(
+        fn(snapshot Snapshot, width i32, height i32) void capture(widget)
+        {
+            binDraw(widget, snapshot, width, height)
+        })
+    custom.OnAllocate(
+        fn(width i32, height i32, baseline i32) void capture(widget)
+        {
+            binAllocate(widget, width, height, baseline)
+        })
+    MotionBin { Widget = gtk.WidgetFrom(widget, false) }
+}
+
+// Creates a motion bin around a child.
+fn NewMotionBin(child gtk.IsWidget) MotionBin {
+    const bin = NewEmptyMotionBin()
+    bin.SetChild(gtk.WidgetFrom(child.Pointer(), false))
+    bin
+}
+
+// Creates a motion bin with no child.
+fn NewEmptyMotionBin() MotionBin {
+    const custom = newCustomOfType(motionBinKind(), "")
+    const widget = custom.Widget.Pointer()
+    setCustomNumber(widget, binScaleX(), 1.0)
+    setCustomNumber(widget, binScaleY(), 1.0)
+    setCustomNumber(widget, binOriginX(), 0.5)
+    setCustomNumber(widget, binOriginY(), 0.5)
+    wrapBin(widget)
+}
+
+// Returns the motion bin a widget is, or the one around it.
+fn MotionBinFor(widget gtk.IsWidget) Option<MotionBin> {
+    const pointer = widget.Pointer()
+    if isInstanceOf(pointer, motionBinKind()) {
+        return .Some(MotionBin { Widget = gtk.WidgetFrom(pointer, false) })
+    }
+    const parent = widget.GetParent()
+    match parent {
+        Some(found): {
+            if isInstanceOf(found.Pointer(), motionBinKind()) {
+                return .Some(
+                    MotionBin { Widget = gtk.WidgetFrom(
+                        found.Pointer(),
+                        false
+                    ) }
+                )
+            }
+            return .None
+        }
+        None: {
+            return .None
+        }
+    }
+}
+
+// Holds a rectangle in widget coordinates.
+struct Bounds {
+    // Holds the left edge.
+    X f64
+    // Holds the top edge.
+    Y f64
+    // Holds the width.
+    Width f64
+    // Holds the height.
+    Height f64
+}
+
+// Measures where a widget is drawn relative to another widget.
+fn WidgetBounds(widget gtk.IsWidget, relative gtk.IsWidget) Option<Bounds> {
+    var area [4]f32 = [0.0, 0.0, 0.0, 0.0]
+    // SAFETY: both widgets are live and the array is a graphene_rect_t.
+    unsafe {
+        const found = computeBounds(
+            widget.Pointer(),
+            relative.Pointer(),
+            addressOf(area[0])
+        )
+        if found == 0 return .None
+    }
+    .Some(
+        Bounds {
+        X = f64.From(area[0])
+        Y = f64.From(area[1])
+        Width = f64.From(area[2])
+        Height = f64.From(area[3])
+    }
+    )
+}
+
+// Holds the move and scale that turn one rectangle into another.
+struct MorphTransform {
+    // Holds the horizontal move.
+    TranslateX f64
+    // Holds the vertical move.
+    TranslateY f64
+    // Holds the horizontal scale.
+    ScaleX f64
+    // Holds the vertical scale.
+    ScaleY f64
+}
+
+// Returns the transform that draws a rectangle laid out at to where from
+// is.
+fn MorphBetween(from Bounds, to Bounds) MorphTransform {
+    var scaleX = 1.0
+    var scaleY = 1.0
+    if to.Width > 0.0 {
+        scaleX = from.Width / to.Width
+    }
+    if to.Height > 0.0 {
+        scaleY = from.Height / to.Height
+    }
+    MorphTransform {
+        TranslateX = from.X - to.X
+        TranslateY = from.Y - to.Y
+        ScaleX = scaleX
+        ScaleY = scaleY
+    }
+}
+
+// Fades a widget in; a motion bin around it also slides or grows it with
+// the preset.
+fn Reveal(widget gtk.IsWidget, preset Preset, delay u32) AnimationGroup {
+    const group = NewAnimationGroup(.Parallel)
+    const reduce = MotionReduced()
+    const found = MotionBinFor(gtk.WidgetFrom(widget.Pointer(), false))
+    match found {
+        Some(bin): {
+            bin.Widget.SetOpacity(0.0)
+            if !reduce {
+                revealBin(group, bin.Widget.Pointer(), preset)
+            }
+            group.Add(
+                Tween(
+                    WidgetProperties(bin.Widget),
+                    "opacity",
+                    1.0,
+                    DurationMs(.Medium),
+                    .Enter
+                )
+            )
+        }
+        None: {
+            widget.SetOpacity(0.0)
+            group.Add(
+                Tween(
+                    WidgetProperties(gtk.WidgetFrom(widget.Pointer(), false)),
+                    "opacity",
+                    1.0,
+                    DurationMs(.Medium),
+                    .Enter
+                )
+            )
+        }
+    }
+    group.SetDelay(delay)
+    group.Play()
+    group
+}
+
+fn revealBin(group AnimationGroup, widget *void, preset Preset) void {
+    const bin = MotionBin { Widget = gtk.WidgetFrom(widget, false) }
+    match preset {
+        FadeSlide: {
+            bin.SetTranslateY(SlideDistance())
+            group.Add(
+                Tween($bin, "translate-y", 0.0, DurationMs(.Medium), .Enter)
+            )
+        }
+        ScaleFade: {
+            bin.SetScale(EnterScale())
+            group.Add(Tween($bin, "scale", 1.0, DurationMs(.Medium), .Enter))
+        }
+        Fade: {}
+    }
+}
+
+// Fades a widget out; a motion bin around it also slides or shrinks it
+// with the preset.
+fn Conceal(widget gtk.IsWidget, preset Preset, delay u32) AnimationGroup {
+    const group = NewAnimationGroup(.Parallel)
+    const exit = DurationExitMs(.Medium)
+    const found = MotionBinFor(gtk.WidgetFrom(widget.Pointer(), false))
+    match found {
+        Some(bin): {
+            if !MotionReduced() {
+                concealBin(group, bin.Widget.Pointer(), preset, exit)
+            }
+            group.Add(
+                Tween(WidgetProperties(bin.Widget), "opacity", 0.0, exit, .Exit)
+            )
+        }
+        None: {
+            group.Add(
+                Tween(
+                    WidgetProperties(gtk.WidgetFrom(widget.Pointer(), false)),
+                    "opacity",
+                    0.0,
+                    exit,
+                    .Exit
+                )
+            )
+        }
+    }
+    group.SetDelay(delay)
+    group.Play()
+    group
+}
+
+fn concealBin(
+    group AnimationGroup,
+    widget *void,
+    preset Preset,
+    exit u32
+) void {
+    const bin = MotionBin { Widget = gtk.WidgetFrom(widget, false) }
+    match preset {
+        FadeSlide: {
+            group.Add(
+                Tween($bin, "translate-y", SlideDistance() * 0.5, exit, .Exit)
+            )
+        }
+        ScaleFade: {
+            group.Add(Tween($bin, "scale", ExitScale(), exit, .Exit))
+        }
+        Fade: {}
+    }
+}
+
+// Reveals widgets one after the other with a stagger.
+fn Cascade(
+    widgets [gtk.Widget],
+    preset Preset,
+    step u32,
+    cap u32
+) AnimationGroup {
+    const group = NewAnimationGroup(.Parallel)
+    var index u32 = 0
+    for widget in widgets {
+        group.AddGroup(Reveal(widget, preset, StaggerDelay(index, step, cap)))
+        index = index + 1
+    }
+    group.Play()
+    group
+}
+
+// Fades one widget out and another in; the first is hidden at the end.
+fn Crossfade(from gtk.IsWidget, to gtk.IsWidget) AnimationGroup {
+    const group = NewAnimationGroup(.Parallel)
+    to.SetOpacity(0.0)
+    to.SetVisible(true)
+    const leaving = Tween(
+        WidgetProperties(gtk.WidgetFrom(from.Pointer(), false)),
+        "opacity",
+        0.0,
+        DurationMs(.Small),
+        .Exit
+    )
+    const pointer = from.Pointer()
+    leaving.OnDone(fn() void capture(pointer) {
+        const shown = gtk.WidgetFrom(pointer, false)
+        shown.SetVisible(false)
+        shown.SetOpacity(1.0)
+    })
+    group.Add($leaving)
+    group.Add(
+        Tween(
+            WidgetProperties(gtk.WidgetFrom(to.Pointer(), false)),
+            "opacity",
+            1.0,
+            DurationMs(.Medium),
+            .Enter
+        )
+    )
+    group.Play()
+    group
+}
+
+// Morphs a motion bin from a rectangle into its place, or from its place
+// into the rectangle when towards is set; a spring drives the arrival.
+fn Morph(
+    bin MotionBin,
+    rect Bounds,
+    relative gtk.IsWidget,
+    towards bool,
+    spring bool
+) AnimationGroup {
+    const group = NewAnimationGroup(.Parallel)
+    var measured = Option<Bounds>.None
+    if !MotionReduced() {
+        measured = WidgetBounds(
+            bin.Widget,
+            gtk.WidgetFrom(relative.Pointer(), false)
+        )
+    }
+    match measured {
+        Some(bounds): {
+            morphMeasured(
+                group,
+                bin.Widget.Pointer(),
+                MorphBetween(rect, bounds),
+                towards,
+                spring
+            )
+        }
+        None: {
+            morphFade(group, bin.Widget.Pointer(), towards)
+        }
+    }
+    group.Play()
+    group
+}
+
+fn morphFade(group AnimationGroup, widget *void, towards bool) void {
+    const shown = gtk.WidgetFrom(widget, false)
+    if towards {
+        group.Add(
+            Tween(
+                WidgetProperties(shown),
+                "opacity",
+                0.0,
+                DurationMs(.Small),
+                .Linear
+            )
+        )
+        return
+    }
+    shown.SetOpacity(0.0)
+    group.Add(
+        Tween(
+            WidgetProperties(shown),
+            "opacity",
+            1.0,
+            DurationMs(.Small),
+            .Linear
+        )
+    )
+}
+
+fn morphMeasured(
+    group AnimationGroup,
+    widget *void,
+    transform MorphTransform,
+    towards bool,
+    spring bool
+) void {
+    const bin = MotionBin { Widget = gtk.WidgetFrom(widget, false) }
+    bin.SetOriginX(0.0)
+    bin.SetOriginY(0.0)
+    var targets [4]f64 = [
+        transform.TranslateX,
+        transform.TranslateY,
+        transform.ScaleX,
+        transform.ScaleY
+    ]
+    if !towards {
+        bin.SetTranslateX(transform.TranslateX)
+        bin.SetTranslateY(transform.TranslateY)
+        bin.SetScaleX(transform.ScaleX)
+        bin.SetScaleY(transform.ScaleY)
+        targets = [0.0, 0.0, 1.0, 1.0]
+    }
+    const names [4]String = ["translate-x", "translate-y", "scale-x", "scale-y"]
+    var index usize = 0
+    while index < 4 {
+        const target = MotionBin { Widget = gtk.WidgetFrom(widget, false) }
+        if spring && !towards {
+            group.Add(
+                SpringTo($target, names[index], targets[index], .Gentle, .None)
+            )
+            index = index + 1
+            continue
+        }
+        group.Add(
+            Tween(
+                $target,
+                names[index],
+                targets[index],
+                DurationMs(.Large),
+                .Standard
+            )
+        )
+        index = index + 1
+    }
+    if towards {
+        group.Add(
+            Tween(
+                WidgetProperties(bin.Widget),
+                "opacity",
+                0.0,
+                DurationMs(.Large),
+                .Exit
+            )
+        )
+    }
+}
