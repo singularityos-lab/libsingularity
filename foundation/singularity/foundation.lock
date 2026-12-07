@@ -3,15 +3,17 @@ root singularity 0.1.0
 target linux
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
 package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022d3e924a61ce1508f84edf24 path ../../src
-package sit.gdk 0.1.0 sha256:b65324c2fdae4eed8ed803c8f4ff310482b29439a51daff4cb530b5c1a1f60c1 path ../../../sit/foundation/gdk
-package sit.gio 0.1.0 sha256:1f0c7fa5c51aed449ad5da57cbdb890cc8566ea7dffd008b7ef0197f9c7296b4 path ../../../sit/foundation/gio
-package sit.glib 0.1.0 sha256:257073d28b9dd509398a4609bc5bc8c0ce0dcf44d43cbb90f8497b23ad63f663 path ../../../sit/foundation/glib
-package sit.gobject 0.1.0 sha256:211b01fa60857dcb1879db6ccf3b48e5dfda4851608c5a8f41152aa58a0c2606 path ../../../sit/foundation/gobject
-package sit.gtk 0.1.0 sha256:6ba64254546cdf6b499803e7c2d41a277cfe6bb2599ab5cc63806d11dcc5bd85 path ../../../sit/foundation/gtk
+package sit.cairo 0.1.0 sha256:d8c60cbee85a23fcc3a8f419e9dd2fd1b3e63d9f8c450ff89f0b462e664eb6c6 path ../../../sit/foundation/cairo
+package sit.gdk 0.1.0 sha256:4def29aafbe1e40a4efed712e87c69490325ceed5fcabebda0478fb006d29032 path ../../../sit/foundation/gdk
+package sit.gio 0.1.0 sha256:4ac256d63d14365dcf1b9d561ad52f822b622e603c9d8a99a05b072e501e5a5c path ../../../sit/foundation/gio
+package sit.glib 0.1.0 sha256:e197bb7073f8b994d7fdf606b5efc29195b16627280c9691e2aee81603a19035 path ../../../sit/foundation/glib
+package sit.gobject 0.1.0 sha256:822527a22379d4538b5ca77e00111535a2882aac180af8046b6e529dd6b521f6 path ../../../sit/foundation/gobject
+package sit.gtk 0.1.0 sha256:f47bbe31d8b2b604ba8205ff0f4ff53da10e2f7741b2e4589eb1b8465ea21d6f path ../../../sit/foundation/gtk
 package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../../sit/foundation/pango
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
 edge singularity reals
 edge singularity singularity.style
+edge singularity sit.cairo
 edge singularity sit.gdk
 edge singularity sit.gio
 edge singularity sit.glib
@@ -19,6 +21,7 @@ edge singularity sit.gobject
 edge singularity sit.gtk
 edge singularity sit.pango
 edge singularity texts
+edge sit.cairo sit.glib
 edge sit.gdk sit.gio
 edge sit.gdk sit.glib
 edge sit.gdk sit.gobject
