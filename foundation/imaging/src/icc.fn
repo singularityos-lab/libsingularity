@@ -83,13 +83,13 @@ fn intentCode(value RenderingIntent) i32 {
     }
 }
 
-// Returns the English name of a rendering intent shown to people.
+// Returns the translated name of a rendering intent shown to people.
 fn RenderingIntentLabel(value RenderingIntent) String {
     match value {
-        Perceptual: "Perceptual"
-        RelativeColorimetric: "Relative Colorimetric"
-        Saturation: "Saturation"
-        AbsoluteColorimetric: "Absolute Colorimetric"
+        Perceptual: tr("Perceptual")
+        RelativeColorimetric: tr("Relative Colorimetric")
+        Saturation: tr("Saturation")
+        AbsoluteColorimetric: tr("Absolute Colorimetric")
     }
 }
 
@@ -455,15 +455,16 @@ fn BuiltinProfile(id String) Option<IccProfile> {
     .None
 }
 
-// Returns the English name of a built in profile shown to people.
+// Returns the name of a built in profile shown to people, translated
+// where it has words.
 fn BuiltinProfileLabel(id String) String {
     if id == "srgb" return "sRGB"
-    if id == "linear-srgb" return "Linear sRGB"
+    if id == "linear-srgb" return tr("Linear sRGB")
     if id == "display-p3" return "Display P3"
     if id == "adobe-rgb" return "Adobe RGB (1998)"
     if id == "prophoto" return "ProPhoto RGB"
     if id == "rec2020" return "Rec. 2020"
-    if id == "linear-rec2020" return "Linear Rec. 2020"
+    if id == "linear-rec2020" return tr("Linear Rec. 2020")
     text.Copy(id)
 }
 

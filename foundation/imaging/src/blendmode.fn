@@ -181,36 +181,36 @@ fn BlendModeKey(mode BlendMode) String {
     }
 }
 
-// Returns the English name of a blend mode shown to people.
+// Returns the translated name of a blend mode shown to people.
 fn BlendModeLabel(mode BlendMode) String {
     match mode {
-        Normal: "Normal"
-        Dissolve: "Dissolve"
-        Darken: "Darken"
-        Multiply: "Multiply"
-        ColorBurn: "Color Burn"
-        LinearBurn: "Linear Burn"
-        DarkerColor: "Darker Color"
-        Lighten: "Lighten"
-        Screen: "Screen"
-        ColorDodge: "Color Dodge"
-        LinearDodge: "Linear Dodge"
-        LighterColor: "Lighter Color"
-        Overlay: "Overlay"
-        SoftLight: "Soft Light"
-        HardLight: "Hard Light"
-        VividLight: "Vivid Light"
-        LinearLight: "Linear Light"
-        PinLight: "Pin Light"
-        HardMix: "Hard Mix"
-        Difference: "Difference"
-        Exclusion: "Exclusion"
-        Subtract: "Subtract"
-        Divide: "Divide"
-        Hue: "Hue"
-        Saturation: "Saturation"
-        Color: "Color"
-        Luminosity: "Luminosity"
+        Normal: tr("Normal")
+        Dissolve: tr("Dissolve")
+        Darken: tr("Darken")
+        Multiply: tr("Multiply")
+        ColorBurn: tr("Color Burn")
+        LinearBurn: tr("Linear Burn")
+        DarkerColor: tr("Darker Color")
+        Lighten: tr("Lighten")
+        Screen: tr("Screen")
+        ColorDodge: tr("Color Dodge")
+        LinearDodge: tr("Linear Dodge")
+        LighterColor: tr("Lighter Color")
+        Overlay: tr("Overlay")
+        SoftLight: tr("Soft Light")
+        HardLight: tr("Hard Light")
+        VividLight: tr("Vivid Light")
+        LinearLight: tr("Linear Light")
+        PinLight: tr("Pin Light")
+        HardMix: tr("Hard Mix")
+        Difference: tr("Difference")
+        Exclusion: tr("Exclusion")
+        Subtract: tr("Subtract")
+        Divide: tr("Divide")
+        Hue: tr("Hue")
+        Saturation: tr("Saturation")
+        Color: tr("Color")
+        Luminosity: tr("Luminosity")
     }
 }
 
