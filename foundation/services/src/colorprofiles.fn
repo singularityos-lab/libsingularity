@@ -1,0 +1,563 @@
+package singularity.services
+
+import std.collections
+import std.text
+import sit.gio
+import sit.glib
+import singularity
+import singularity.system
+import texts
+
+fn colorManager() String {
+    "org.freedesktop.ColorManager"
+}
+
+fn colorManagerPath() String {
+    "/org/freedesktop/ColorManager"
+}
+
+fn colorProfileInterface() String {
+    "org.freedesktop.ColorManager.Profile"
+}
+
+fn colorDeviceInterface() String {
+    "org.freedesktop.ColorManager.Device"
+}
+
+fn outputProfilesKey() String {
+    "output-color-profiles"
+}
+
+// Returns the profile remembered for a display in the desktop settings,
+// or an empty text.
+fn StoredColorProfile(displayKey String) String {
+    const schema = desktopSchema()
+    if !gio.SchemaHasKey(schema, outputProfilesKey()) return ""
+    const settings = gio.NewSettings(schema)
+    const pointer = gio.SettingsValue(settings, outputProfilesKey())
+    var stored = singularity.VariantTuple0()
+    match singularity.VariantFromFull(pointer) {
+        Some(value): {
+            stored = value
+        }
+        None: {
+            return ""
+        }
+    }
+    var found = ""
+    var index = 0
+    while index < stored.Len() {
+        const entry = stored.At(index)
+        index += 1
+        if entry.At(0).Text() == displayKey {
+            found = entry.At(1).Text()
+        }
+    }
+    found
+}
+
+// Remembers the profile of a display in the desktop settings; an empty
+// path forgets it.
+fn StoreColorProfile(displayKey String, path String) void {
+    const schema = desktopSchema()
+    if !gio.SchemaHasKey(schema, outputProfilesKey()) return
+    const settings = gio.NewSettings(schema)
+    var builder = singularity.NewVariantBuilder("a{ss}")
+    const pointer = gio.SettingsValue(settings, outputProfilesKey())
+    match singularity.VariantFromFull(pointer) {
+        Some(stored): {
+            var index = 0
+            while index < stored.Len() {
+                const entry = stored.At(index)
+                index += 1
+                if entry.At(0).Text() != displayKey {
+                    builder.Add(entry)
+                }
+            }
+        }
+        None: {}
+    }
+    if path != "" {
+        builder.Add(textPair(displayKey, path))
+    }
+    const value = builder.End()
+    discard gio.SetSettingsValue(settings, outputProfilesKey(), value.Pointer())
+}
+
+// Tells whether colord runs or can be started on the system bus.
+fn ColordAvailable(bus singularity.Bus) bool {
+    if bus.HasOwner(colorManager()) return true
+    const reply = bus.CallSync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListActivatableNames",
+        singularity.VariantTuple0(),
+        2000
+    ) else {
+        return false
+    }
+    namesHold(reply, colorManager())
+}
+
+// Names where color profiles are kept.
+enum ColorBackend {
+    // Profiles are plain files and assignments live in the settings.
+    Files
+    // colord keeps profiles and devices.
+    Colord
+}
+
+// Picks the backend from singularity/color.conf, Backend in [Profiles]:
+// files, colord or auto.
+fn ChooseColorBackend(bus singularity.Bus) ColorBackend {
+    const choice = system.ColorConfigValue("Profiles", "Backend", "auto")
+    if choice == "files" return .Files
+    if choice == "colord" || ColordAvailable(bus) return .Colord
+    .Files
+}
+
+// Returns the calibration command from singularity/color.conf, Command in
+// [Calibrate], when its program is installed; else an empty text.
+fn CalibrateCommand() String {
+    const command = system.ColorConfigValue("Calibrate", "Command", "auto")
+    if command == "auto" {
+        if system.FindProgram("displaycal") != "" return "displaycal"
+        return ""
+    }
+    if command == "" return ""
+    const words = ShellWords(command)
+    if words.Len() == 0 return ""
+    if system.FindProgram(words.At(0)) == "" return ""
+    command
+}
+
+fn colordCall(
+    bus singularity.Bus,
+    path String,
+    iface String,
+    method String,
+    parameters singularity.Variant
+) Option<singularity.Variant> {
+    const reply = bus.CallSync(
+        colorManager(),
+        path,
+        iface,
+        method,
+        parameters,
+        10000
+    ) else {
+        return .None
+    }
+    .Some(reply)
+}
+
+fn colordProperty(
+    bus singularity.Bus,
+    path String,
+    iface String,
+    name String
+) Option<singularity.Variant> {
+    const parameters = singularity.VariantTuple2(
+        singularity.VariantText(iface),
+        singularity.VariantText(name)
+    )
+    match colordCall(bus, path, propertiesInterface(), "Get", parameters) {
+        Some(reply): .Some(reply.At(0).Unboxed())
+        None: .None
+    }
+}
+
+fn colordText(
+    bus singularity.Bus,
+    path String,
+    iface String,
+    name String
+) String {
+    match colordProperty(bus, path, iface, name) {
+        Some(value): value.Text()
+        None: ""
+    }
+}
+
+fn colordProfile(
+    bus singularity.Bus,
+    profile String,
+    userDirectory String
+) Option<system.ColorProfile> {
+    const kind = colordProperty(bus, profile, colorProfileInterface(), "Kind")
+    match kind {
+        Some(value): {
+            if value.Text() != "display-device" return .None
+        }
+        None: {}
+    }
+    const file = colordText(bus, profile, colorProfileInterface(), "Filename")
+    if file == "" return .None
+    const name = system.BaseName(file)
+    var title = colordText(bus, profile, colorProfileInterface(), "Title")
+    if title == "" {
+        title = text.Copy(name)
+    }
+    if title == name {
+        match system.ReadColorProfile(file, false) {
+            Some(read): {
+                title = text.Copy(read.Title)
+            }
+            None: {}
+        }
+    }
+    .Some(
+        system.ColorProfile {
+            Path = text.Copy(file)
+            Title = title
+            User = text.StartsWith(file, userDirectory)
+        }
+    )
+}
+
+// Lists the display profiles colord knows plus those in the user
+// directory, sorted by title.
+fn ColordProfiles(
+    bus singularity.Bus
+) own collections.Queue<system.ColorProfile> {
+    var found = collections.NewQueue<system.ColorProfile>()
+    var seen = texts.NewList()
+    const userDirectory = system.UserProfileDirectory()
+    match colordCall(
+        bus,
+        colorManagerPath(),
+        colorManager(),
+        "GetProfiles",
+        singularity.VariantTuple0()
+    ) {
+        Some(reply): {
+            const paths = reply.At(0)
+            var index = 0
+            while index < paths.Len() {
+                const profile = paths.At(index).Text()
+                index += 1
+                match colordProfile(bus, profile, userDirectory) {
+                    Some(item): {
+                        if seen.Contains(item.Path) continue
+                        seen.Append(text.Copy(item.Path))
+                        found.Enqueue($item)
+                    }
+                    None: {}
+                }
+            }
+        }
+        None: {}
+    }
+    var directories = texts.NewList()
+    directories.Append(text.Copy(userDirectory))
+    var local = system.ScanColorProfiles(directories)
+    while true {
+        match local.Dequeue() {
+            Some(item): {
+                if !seen.Contains(item.Path) {
+                    found.Enqueue($item)
+                }
+            }
+            None: {
+                break
+            }
+        }
+    }
+    system.SortColorProfiles(&found)
+}
+
+// Lists the display profiles of a backend, sorted by title.
+fn ListColorProfiles(
+    bus singularity.Bus,
+    backend ColorBackend
+) own collections.Queue<system.ColorProfile> {
+    match backend {
+        Files: system.ScanColorProfiles(system.ProfileDirectories())
+        Colord: ColordProfiles(bus)
+    }
+}
+
+// Returns the colord device id of a display.
+fn ColordDeviceId(displayKey String) String {
+    var id = "singularity-"
+    var index u64 = 0
+    const length = text.ByteLen(displayKey)
+    while index < length {
+        const code = texts.ByteAt(displayKey, index)
+        if alphanumeric(code) {
+            id += texts.Slice(displayKey, index, index + 1)
+        } else {
+            id += "_"
+        }
+        index += 1
+    }
+    id
+}
+
+fn findObject(bus singularity.Bus, method String, argument String) String {
+    match colordCall(
+        bus,
+        colorManagerPath(),
+        colorManager(),
+        method,
+        singularity.VariantTuple1(singularity.VariantText(argument))
+    ) {
+        Some(reply): reply.At(0).Text()
+        None: ""
+    }
+}
+
+fn colordDevice(bus singularity.Bus, displayKey String) String {
+    findObject(bus, "FindDeviceById", ColordDeviceId(displayKey))
+}
+
+fn colordProfileObject(bus singularity.Bus, file String) String {
+    findObject(bus, "FindProfileByFilename", file)
+}
+
+// Returns the profile assigned to a display, or an empty text.
+fn AssignedColorProfile(
+    bus singularity.Bus,
+    backend ColorBackend,
+    displayKey String
+) String {
+    match backend {
+        Files: {
+            return StoredColorProfile(displayKey)
+        }
+        Colord: {}
+    }
+    const device = colordDevice(bus, displayKey)
+    if device == "" return StoredColorProfile(displayKey)
+    match colordProperty(bus, device, colorDeviceInterface(), "Profiles") {
+        Some(profiles): {
+            if profiles.Len() == 0 return ""
+            const first = profiles.At(0).Text()
+            colordText(bus, first, colorProfileInterface(), "Filename")
+        }
+        None: ""
+    }
+}
+
+// Hands a profile file to colord; returns an empty text or the error.
+fn RegisterColorProfile(bus singularity.Bus, path String) String {
+    if colordProfileObject(bus, path) != "" return ""
+    var properties = singularity.NewVariantBuilder("a{ss}")
+    properties.Add(textPair("Filename", path))
+    var tuple = singularity.NewVariantBuilder("r")
+    tuple.Add(singularity.VariantText("icc-" + glib.Md5Hex(path)))
+    tuple.Add(singularity.VariantText("disk"))
+    tuple.Add(singularity.VariantFrom(glib.VariantHandle(0)))
+    tuple.Add(properties.End())
+    const parameters = tuple.End()
+    const reply = gio.CallWithFileSync(
+        bus.Pointer(),
+        colorManager(),
+        colorManagerPath(),
+        colorManager(),
+        "CreateProfileWithFd",
+        parameters.Pointer(),
+        path,
+        10000
+    ) else error {
+        return error
+    }
+    discard singularity.VariantFromFull(reply)
+    ""
+}
+
+fn textPair(key String, value String) singularity.Variant {
+    var entry = singularity.NewVariantBuilder("{ss}")
+    entry.Add(singularity.VariantText(key))
+    entry.Add(singularity.VariantText(value))
+    entry.End()
+}
+
+fn ensureColordDevice(
+    bus singularity.Bus,
+    displayKey String,
+    vendor String,
+    model String,
+    serial String
+) String {
+    const existing = colordDevice(bus, displayKey)
+    if existing != "" return existing
+    var properties = singularity.NewVariantBuilder("a{ss}")
+    properties.Add(textPair("Kind", "display"))
+    properties.Add(textPair("Mode", "physical"))
+    properties.Add(textPair("Colorspace", "rgb"))
+    if vendor != "" {
+        properties.Add(textPair("Vendor", vendor))
+    }
+    if model != "" {
+        properties.Add(textPair("Model", model))
+    }
+    if serial != "" {
+        properties.Add(textPair("Serial", serial))
+    }
+    const parameters = singularity.VariantTuple3(
+        singularity.VariantText(ColordDeviceId(displayKey)),
+        singularity.VariantText("disk"),
+        properties.End()
+    )
+    match colordCall(
+        bus,
+        colorManagerPath(),
+        colorManager(),
+        "CreateDevice",
+        parameters
+    ) {
+        Some(reply): reply.At(0).Text()
+        None: ""
+    }
+}
+
+fn deviceCall(
+    bus singularity.Bus,
+    device String,
+    method String,
+    parameters singularity.Variant
+) bool {
+    match colordCall(bus, device, colorDeviceInterface(), method, parameters) {
+        Some(reply): true
+        None: false
+    }
+}
+
+fn attachedProfiles(bus singularity.Bus, device String) texts.List {
+    var attached = texts.NewList()
+    const iface = colorDeviceInterface()
+    match colordProperty(bus, device, iface, "Profiles") {
+        Some(current): {
+            var index = 0
+            while index < current.Len() {
+                attached.Append(current.At(index).Text())
+                index += 1
+            }
+        }
+        None: {}
+    }
+    attached
+}
+
+fn detachProfiles(
+    bus singularity.Bus,
+    device String,
+    attached texts.List
+) void {
+    var index = 0
+    while index < attached.Len() {
+        const item = singularity.VariantObjectPath(attached.At(index))
+        discard deviceCall(
+            bus,
+            device,
+            "RemoveProfile",
+            singularity.VariantTuple1(item)
+        )
+        index += 1
+    }
+}
+
+fn assignWithColord(
+    bus singularity.Bus,
+    displayKey String,
+    vendor String,
+    model String,
+    serial String,
+    path String
+) String {
+    const device = ensureColordDevice(bus, displayKey, vendor, model, serial)
+    if device == "" return "colord cannot create the display device"
+    const attached = attachedProfiles(bus, device)
+    if path == "" {
+        detachProfiles(bus, device, attached)
+        return ""
+    }
+    const known = colordProfileObject(bus, path)
+    if known == "" {
+        const problem = RegisterColorProfile(bus, path)
+        if problem != "" return problem
+    }
+    const profile = colordProfileObject(bus, path)
+    if profile == "" return "colord does not know " + path
+    makeDefaultProfile(bus, device, profile, !attached.Contains(profile))
+}
+
+fn makeDefaultProfile(
+    bus singularity.Bus,
+    device String,
+    profile String,
+    attach bool
+) String {
+    if attach {
+        const added = deviceCall(
+            bus,
+            device,
+            "AddProfile",
+            singularity.VariantTuple2(
+                singularity.VariantText("hard"),
+                singularity.VariantObjectPath(profile)
+            )
+        )
+        if !added return "colord cannot add the profile"
+    }
+    const made = deviceCall(
+        bus,
+        device,
+        "MakeProfileDefault",
+        singularity.VariantTuple1(singularity.VariantObjectPath(profile))
+    )
+    if !made return "colord cannot make the profile the default"
+    ""
+}
+
+// Assigns a profile to a display, an empty path removing it, and
+// remembers it in the settings; returns an empty text or the error.
+fn AssignColorProfile(
+    bus singularity.Bus,
+    backend ColorBackend,
+    displayKey String,
+    vendor String,
+    model String,
+    serial String,
+    path String
+) String {
+    match backend {
+        Files: {}
+        Colord: {
+            const problem = assignWithColord(
+                bus,
+                displayKey,
+                vendor,
+                model,
+                serial,
+                path
+            )
+            if problem != "" return problem
+        }
+    }
+    StoreColorProfile(displayKey, path)
+    ""
+}
+
+// Imports a profile file into the user directory and registers it with
+// the backend; nothing when the file is not a display profile.
+fn ImportColorProfile(
+    bus singularity.Bus,
+    backend ColorBackend,
+    source String
+) Option<system.ColorProfile> {
+    match system.ImportColorProfile(source) {
+        Some(imported): {
+            match backend {
+                Files: {}
+                Colord: {
+                    discard RegisterColorProfile(bus, imported.Path)
+                }
+            }
+            .Some(imported)
+        }
+        None: .None
+    }
+}

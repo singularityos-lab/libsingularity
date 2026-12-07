@@ -1,0 +1,386 @@
+package singularity.services
+
+import std.collections
+import std.text
+import sit.glib
+import singularity
+import texts
+
+// Returns the address of the accounts service manager.
+fn AccountsRemote() Remote {
+    NewRemote(
+        "org.freedesktop.Accounts",
+        "/org/freedesktop/Accounts",
+        "org.freedesktop.Accounts"
+    )
+}
+
+// Returns the address of one user object of the accounts service.
+fn AccountUserRemote(path String) Remote {
+    NewRemote(
+        "org.freedesktop.Accounts",
+        path,
+        "org.freedesktop.Accounts.User"
+    )
+}
+
+// Describes a user of the accounts service.
+struct AccountUser {
+    // Holds the object path of the user.
+    Path String
+    // Holds the login name.
+    UserName String
+    // Holds the full name.
+    RealName String
+    // Holds 0 for a standard user and 1 for an administrator.
+    AccountType i32
+    // Tells whether the user logs in without a password.
+    AutomaticLogin bool
+    // Holds the home directory.
+    HomeDirectory String
+    // Holds the login shell.
+    Shell String
+    // Holds the picture file.
+    IconFile String
+    // Tells whether the account is locked.
+    Locked bool
+    // Holds the user id.
+    Uid u64
+}
+
+fn accountUserOf(path String, values singularity.Variant) AccountUser {
+    AccountUser {
+        Path = text.Copy(path)
+        UserName = TextOf(values, "UserName", "")
+        RealName = TextOf(values, "RealName", "")
+        AccountType = Int32Of(values, "AccountType", 0)
+        AutomaticLogin = BoolOf(values, "AutomaticLogin", false)
+        HomeDirectory = TextOf(values, "HomeDirectory", "")
+        Shell = TextOf(values, "Shell", "")
+        IconFile = TextOf(values, "IconFile", "")
+        Locked = BoolOf(values, "Locked", false)
+        Uid = Uint64Of(values, "Uid", 0)
+    }
+}
+
+// Reads one user by object path; done gets nothing when it is gone.
+fn FetchAccountUser(
+    bus singularity.Bus,
+    path String,
+    $done fn(Option<AccountUser>) void
+) void {
+    const objectPath = text.Copy(path)
+    GetAllProperties(
+        bus,
+        AccountUserRemote(path),
+        fn(values Option<singularity.Variant>) void capture(
+            $done,
+            objectPath
+        ) {
+            match values {
+                Some(found): done(.Some(accountUserOf(objectPath, found)))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Lists the object paths of the cached users.
+fn ListAccountUsers(
+    bus singularity.Bus,
+    $done fn(texts.List) void
+) void {
+    CallMethod(
+        bus,
+        AccountsRemote(),
+        "ListCachedUsers",
+        singularity.VariantTuple0(),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): done(value.At(0).Strings())
+                None: done(texts.NewList())
+            }
+        }
+    )
+}
+
+fn pathCall(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant,
+    $done fn(String, String) void
+) void {
+    CallMethod(
+        bus,
+        AccountsRemote(),
+        method,
+        parameters,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            match reply {
+                Some(value): done(value.At(0).Text(), "")
+                None: done("", failure)
+            }
+        }
+    )
+}
+
+// Finds the object path of a user by login name.
+//
+// Done gets the path, or an empty path and the error.
+fn FindAccountUserByName(
+    bus singularity.Bus,
+    name String,
+    $done fn(String, String) void
+) void {
+    pathCall(
+        bus,
+        "FindUserByName",
+        singularity.VariantTuple1(singularity.VariantText(name)),
+        $done
+    )
+}
+
+// Finds the object path of a user by user id.
+fn FindAccountUserById(
+    bus singularity.Bus,
+    id i64,
+    $done fn(String, String) void
+) void {
+    pathCall(
+        bus,
+        "FindUserById",
+        singularity.VariantTuple1(singularity.VariantInt64(id)),
+        $done
+    )
+}
+
+// Creates a user; done gets its object path, or an empty path and the error.
+fn CreateAccountUser(
+    bus singularity.Bus,
+    name String,
+    fullName String,
+    accountType i32,
+    $done fn(String, String) void
+) void {
+    pathCall(
+        bus,
+        "CreateUser",
+        singularity.VariantTuple3(
+            singularity.VariantText(name),
+            singularity.VariantText(fullName),
+            singularity.VariantInt32(accountType)
+        ),
+        $done
+    )
+}
+
+// Deletes a user, and its files when asked.
+fn DeleteAccountUser(
+    bus singularity.Bus,
+    uid u64,
+    removeFiles bool,
+    $done fn(String) void
+) void {
+    const id = i64.From(uid) else {
+        done("invalid user id")
+        return
+    }
+    CallMethod(
+        bus,
+        AccountsRemote(),
+        "DeleteUser",
+        singularity.VariantTuple2(
+            singularity.VariantInt64(id),
+            singularity.VariantBool(removeFiles)
+        ),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}
+
+fn userCall(
+    bus singularity.Bus,
+    path String,
+    method String,
+    parameters singularity.Variant,
+    $done fn(String) void
+) void {
+    CallMethod(
+        bus,
+        AccountUserRemote(path),
+        method,
+        parameters,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}
+
+// Sets the full name of a user.
+fn SetAccountRealName(
+    bus singularity.Bus,
+    path String,
+    name String,
+    $done fn(String) void
+) void {
+    const value = singularity.VariantTuple1(singularity.VariantText(name))
+    userCall(bus, path, "SetRealName", value, $done)
+}
+
+// Sets the login name of a user.
+fn SetAccountUserName(
+    bus singularity.Bus,
+    path String,
+    name String,
+    $done fn(String) void
+) void {
+    const value = singularity.VariantTuple1(singularity.VariantText(name))
+    userCall(bus, path, "SetUserName", value, $done)
+}
+
+// Makes a user standard (0) or an administrator (1).
+fn SetAccountType(
+    bus singularity.Bus,
+    path String,
+    accountType i32,
+    $done fn(String) void
+) void {
+    const value = singularity.VariantTuple1(
+        singularity.VariantInt32(accountType)
+    )
+    userCall(bus, path, "SetAccountType", value, $done)
+}
+
+// Sets the password of a user with a hint.
+fn SetAccountPassword(
+    bus singularity.Bus,
+    path String,
+    password String,
+    hint String,
+    $done fn(String) void
+) void {
+    const value = singularity.VariantTuple2(
+        singularity.VariantText(password),
+        singularity.VariantText(hint)
+    )
+    userCall(bus, path, "SetPassword", value, $done)
+}
+
+// Locks or unlocks a user.
+fn SetAccountLocked(
+    bus singularity.Bus,
+    path String,
+    locked bool,
+    $done fn(String) void
+) void {
+    const value = singularity.VariantTuple1(singularity.VariantBool(locked))
+    userCall(bus, path, "SetLocked", value, $done)
+}
+
+// Turns automatic login of a user on or off.
+fn SetAccountAutomaticLogin(
+    bus singularity.Bus,
+    path String,
+    enabled bool,
+    $done fn(String) void
+) void {
+    const value = singularity.VariantTuple1(singularity.VariantBool(enabled))
+    userCall(bus, path, "SetAutomaticLogin", value, $done)
+}
+
+// Sets the picture file of a user.
+fn SetAccountIconFile(
+    bus singularity.Bus,
+    path String,
+    file String,
+    $done fn(String) void
+) void {
+    const value = singularity.VariantTuple1(singularity.VariantText(file))
+    userCall(bus, path, "SetIconFile", value, $done)
+}
+
+// Returns the login name of the process user.
+fn CurrentUserName() String {
+    glib.GetUserName()
+}
+
+// Stores a value of the current user under the com.singularity.Desktop
+// extension of the accounts service, where the greeter reads it.
+fn SetDesktopAccountString(
+    bus singularity.Bus,
+    key String,
+    value String,
+    $done fn(String) void
+) void {
+    const busCopy = bus
+    const name = text.Copy(key)
+    const stored = text.Copy(value)
+    FindAccountUserByName(
+        bus,
+        CurrentUserName(),
+        fn(path String, failure String) void capture(
+            $done,
+            busCopy,
+            name,
+            stored
+        ) {
+            if path == "" {
+                done(failure)
+                return
+            }
+            SetProperty(
+                busCopy,
+                NewRemote(
+                    "org.freedesktop.Accounts",
+                    path,
+                    "com.singularity.Desktop"
+                ),
+                name,
+                singularity.VariantText(stored),
+                fn(error String) void capture(done) {
+                    done(error)
+                }
+            )
+        }
+    )
+}
+
+// Reports users added to or deleted from the accounts service.
+//
+// The handler gets the object path and true for an added user.
+fn WatchAccountUsers(
+    bus singularity.Bus,
+    $changed fn(String, bool) void
+) [2]u32 {
+    const notify = $changed
+    [
+        WatchSignal(
+            bus,
+            AccountsRemote(),
+            "UserAdded",
+            fn(parameters singularity.Variant) void capture(notify) {
+                notify(parameters.At(0).Text(), true)
+            }
+        ),
+        WatchSignal(
+            bus,
+            AccountsRemote(),
+            "UserDeleted",
+            fn(parameters singularity.Variant) void capture(notify) {
+                notify(parameters.At(0).Text(), false)
+            }
+        )
+    ]
+}

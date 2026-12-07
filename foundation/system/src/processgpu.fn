@@ -1,0 +1,194 @@
+package singularity.system
+
+import std.collections
+import std.format
+import std.fs
+import std.text
+import sit.glib
+import reals
+import texts
+
+// Measures how busy each process keeps the GPU and how much GPU memory it
+// holds, from the DRM fdinfo files under a proc directory.
+struct ProcessGpuUsage {
+    // Holds the proc directory, /proc on the real machine.
+    ProcRoot String
+    previous TextMap
+    previousTime i64
+    busyByPid TextMap
+    memoryByPid TextMap
+    fds DrmFdIndex
+
+    // Returns the share of a GPU engine a process kept busy, in percent.
+    fn Busy(self, pid i32) f64 {
+        const key = format.I32(pid)
+        if !self.busyByPid.Has(key) return 0.0
+        const scanned = reals.Scan(self.busyByPid.Get(key))
+        scanned.Value
+    }
+
+    // Returns the GPU memory a process holds, in bytes.
+    fn Memory(self, pid i32) i64 {
+        const key = format.I32(pid)
+        if !self.memoryByPid.Has(key) return 0
+        leadingLong(self.memoryByPid.Get(key))
+    }
+
+    // Tells whether any process uses the GPU.
+    fn HasClients(self) bool {
+        self.memoryByPid.Len() > 0 || self.busyByPid.Len() > 0
+    }
+
+    // Reads every process again; call it on a timer.
+    fn Sample(&self) void {
+        self.SampleAt(glib.GetMonotonicTime() * 1000)
+    }
+
+    // Reads every process at a monotonic time in nanoseconds.
+    fn SampleAt(&self, now i64) void {
+        var elapsed i64 = 0
+        if self.previousTime > 0 {
+            elapsed = now - self.previousTime
+        }
+        if !isReadableDirectory(self.ProcRoot) return
+        var seen = texts.NewList()
+        var busy = NewTextMap()
+        var memory = NewTextMap()
+        var current = NewTextMap()
+        const pids = sortedPids(DirectoryNames(self.ProcRoot))
+        self.fds.Begin()
+        var index = 0
+        while index < pids.Len() {
+            const pid = pids.At(index)
+            index += 1
+            self.collect(pid, elapsed, &seen, &busy, &memory, &current)
+        }
+        self.fds.Finish()
+        self.previous = current
+        self.previousTime = now
+        self.busyByPid = busy
+        self.memoryByPid = memory
+    }
+
+    fn collect(
+        &self,
+        pid String,
+        elapsed i64,
+        &seen texts.List,
+        &busy TextMap,
+        &memory TextMap,
+        &current TextMap
+    ) void {
+        const base = text.Copy(self.ProcRoot) + "/" + pid
+        var found = texts.NewList()
+        match self.fds.Lookup(base + "/fd", pid) {
+            Some(list): {
+                found = list
+            }
+            None: {
+                return
+            }
+        }
+        var position = 0
+        while position < found.Len() {
+            const path = base + "/fdinfo/" + found.At(position)
+            position += 1
+            const contents = fs.ReadTextSync(path, 65536) else {
+                continue
+            }
+            const client = parseFdinfo(contents)
+            if client.Client == "" continue
+            const key = client.Device + "/" + client.Client
+            if seen.Contains(key) continue
+            seen.Append(text.Copy(key))
+            var bytes = client.Legacy
+            if client.Resident > 0 {
+                bytes = client.Resident
+            }
+            memory.Set(pid, format.I64(leadingLong(memory.Get(pid)) + bytes))
+            const peak = self.peakShare(key, client, elapsed, &current)
+            var sum = peak * 100.0
+            if busy.Has(pid) {
+                sum += reals.Scan(busy.Get(pid)).Value
+            }
+            busy.Set(pid, reals.Shortest(reals.Smaller(sum, 100.0)))
+        }
+    }
+
+    fn peakShare(
+        self,
+        key String,
+        client drmClient,
+        elapsed i64,
+        &current TextMap
+    ) f64 {
+        var peak = 0.0
+        var index = 0
+        while index < client.Engines.Len() {
+            const engine = client.Engines.KeyAt(index)
+            const counter = client.Engines.ValueAt(index)
+            index += 1
+            const engineKey = key + "/" + engine
+            current.Set(engineKey, counter)
+            if !self.previous.Has(engineKey) || elapsed <= 0 continue
+            const now = leadingLong(counter)
+            const before = leadingLong(self.previous.Get(engineKey))
+            if now < before continue
+            var capacity i64 = 1
+            if client.Capacities.Has(engine) {
+                const count = leadingLong(client.Capacities.Get(engine))
+                capacity = largerLong(count, 1)
+            }
+            const share = reals.Of(now - before) / reals.Of(elapsed) /
+                reals.Of(capacity)
+            peak = reals.Larger(peak, share)
+        }
+        peak
+    }
+}
+
+fn largerLong(left i64, right i64) i64 {
+    if left > right return left
+    right
+}
+
+fn sortedPids(names texts.List) texts.List {
+    var list = collections.NewList<i64>()
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if name == "" || !isDigitCode(texts.ByteAt(name, 0)) continue
+        list.PushFront(leadingLong(name))
+    }
+    var sorted = collections.Sort<i64>(
+        $list,
+        fn(left i64, right i64) i32 {
+            if left < right return -1
+            if left > right return 1
+            0
+        }
+    )
+    var pids = texts.NewList()
+    while true {
+        match sorted.PopFront() {
+            Some(pid): pids.Append(format.I64(pid))
+            None: {
+                break
+            }
+        }
+    }
+    pids
+}
+
+// Starts measuring processes under a proc directory.
+fn NewProcessGpuUsage(procRoot String) own ProcessGpuUsage {
+    own ProcessGpuUsage {
+        ProcRoot = text.Copy(procRoot)
+        previous = NewTextMap()
+        previousTime = 0
+        busyByPid = NewTextMap()
+        memoryByPid = NewTextMap()
+        fds = NewDrmFdIndex()
+    }
+}

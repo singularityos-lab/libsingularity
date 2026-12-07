@@ -1,0 +1,632 @@
+package singularity.services
+
+import std.collections
+import std.fs
+import std.text
+import sit.gio
+import sit.glib
+import singularity
+import singularity.system
+import keyfile
+import texts
+import xdg
+
+// Names a kind of access the privacy page lists.
+enum PrivacyCategory {
+    // Uses the camera.
+    Camera
+    // Uses the microphone.
+    Microphone
+    // Reads the location.
+    Location
+    // Takes screenshots.
+    Screenshot
+    // Records or shares the screen.
+    Screencast
+    // Runs in the background.
+    Background
+    // Starts at login.
+    Autostart
+    // Holds global shortcuts.
+    Shortcuts
+    // Sends notifications.
+    Notifications
+}
+
+methods PrivacyCategory {
+    // Returns the name the category is stored under.
+    fn Name(self) String {
+        match self {
+            Camera: "camera"
+            Microphone: "microphone"
+            Location: "location"
+            Screenshot: "screenshot"
+            Screencast: "screencast"
+            Background: "background"
+            Autostart: "autostart"
+            Shortcuts: "shortcuts"
+            Notifications: "notifications"
+        }
+    }
+
+    // Tells whether the grants live in the portal permission store.
+    fn NeedsStore(self) bool {
+        match self {
+            Autostart: false
+            Shortcuts: false
+            _: true
+        }
+    }
+}
+
+// Lists the categories in the order the privacy page shows them.
+fn PrivacyCategories() [9]PrivacyCategory {
+    [
+        .Camera,
+        .Microphone,
+        .Location,
+        .Screenshot,
+        .Screencast,
+        .Background,
+        .Autostart,
+        .Shortcuts,
+        .Notifications
+    ]
+}
+
+// Describes what one app was granted.
+struct Grant {
+    // Holds the category name.
+    Category String
+    // Holds the app id.
+    AppId String
+    // Holds what identifies the grant: store tokens joined by new lines,
+    // an autostart file or a shortcut id.
+    Key String
+    // Holds the shortcut description, or an empty text.
+    Description String
+    // Holds the shortcut accelerator, or an empty text.
+    Accelerator String
+    // Tells whether the grant can be switched on and off.
+    HasSwitch bool
+    // Tells whether the grant is on.
+    Active bool
+    // Holds how many saved sessions a screen cast grant restores.
+    Count i32
+    // Holds the wall clock time of the last use in microseconds, or 0.
+    LastUsed i64
+    // Holds the monotonic time of the last use the store keeps, or 0.
+    UsedMonotonic i64
+}
+
+fn newGrant(category String, appId String, key String) Grant {
+    Grant {
+        Category = text.Copy(category)
+        AppId = text.Copy(appId)
+        Key = text.Copy(key)
+        Description = ""
+        Accelerator = ""
+        HasSwitch = false
+        Active = false
+        Count = 0
+        LastUsed = 0
+        UsedMonotonic = 0
+    }
+}
+
+// Names the unit of a time since a use.
+enum AgoUnit {
+    // Not used, or the time is in the future.
+    Never
+    // Less than a minute ago.
+    JustNow
+    // Minutes ago.
+    Minutes
+    // Hours ago.
+    Hours
+    // Days ago.
+    Days
+}
+
+// Tells how long ago something was used, as a unit and an amount.
+struct Ago {
+    // Holds the unit.
+    Unit AgoUnit
+    // Holds the amount of units.
+    Amount i64
+}
+
+// Returns how long ago a use was, both times in microseconds.
+fn AgoOf(then i64, now i64) Ago {
+    if then <= 0 || then > now return Ago { Unit = .Never Amount = 0 }
+    const minutes = (now - then) / 60000000
+    if minutes < 1 return Ago { Unit = .JustNow Amount = 0 }
+    if minutes < 60 return Ago { Unit = .Minutes Amount = minutes }
+    const hours = minutes / 60
+    if hours < 24 return Ago { Unit = .Hours Amount = hours }
+    Ago { Unit = .Days Amount = hours / 24 }
+}
+
+fn storeTable(category PrivacyCategory) String {
+    match category {
+        Camera: PermissionTable.Devices.Name()
+        Microphone: PermissionTable.Devices.Name()
+        Location: PermissionTable.Location.Name()
+        Screenshot: PermissionTable.Screenshot.Name()
+        Background: PermissionTable.Background.Name()
+        Notifications: PermissionTable.Notifications.Name()
+        Screencast: PermissionTable.Screencast.Name()
+        _: ""
+    }
+}
+
+fn storeItem(category PrivacyCategory) String {
+    match category {
+        Camera: "camera"
+        Microphone: "microphone"
+        Location: "location"
+        Screenshot: "screenshot"
+        Background: "background"
+        Notifications: "notification"
+        _: ""
+    }
+}
+
+fn lookupSync(
+    bus singularity.Bus,
+    table String,
+    id String
+) own collections.Queue<PermissionEntry> {
+    const reply = bus.CallSync(
+        "org.freedesktop.impl.portal.PermissionStore",
+        "/org/freedesktop/impl/portal/PermissionStore",
+        "org.freedesktop.impl.portal.PermissionStore",
+        "Lookup",
+        singularity.VariantTuple2(
+            singularity.VariantText(table),
+            singularity.VariantText(id)
+        ),
+        5000
+    ) else {
+        return collections.NewQueue<PermissionEntry>()
+    }
+    ParsePermissions(reply.At(0))
+}
+
+fn listSync(bus singularity.Bus, table String) texts.List {
+    const reply = bus.CallSync(
+        "org.freedesktop.impl.portal.PermissionStore",
+        "/org/freedesktop/impl/portal/PermissionStore",
+        "org.freedesktop.impl.portal.PermissionStore",
+        "List",
+        singularity.VariantTuple1(singularity.VariantText(table)),
+        5000
+    ) else {
+        return texts.NewList()
+    }
+    reply.At(0).Strings()
+}
+
+fn storeGrants(
+    bus singularity.Bus,
+    category PrivacyCategory,
+    &found collections.Queue<Grant>
+) void {
+    var entries = lookupSync(bus, storeTable(category), storeItem(category))
+    const now = glib.GetMonotonicTime()
+    const wall = glib.GetRealTime()
+    while true {
+        match entries.Dequeue() {
+            Some(entry): {
+                var grant = newGrant(category.Name(), entry.AppId, "")
+                grant.HasSwitch = true
+                grant.Active = entry.Allowed()
+                if category.Name() == "location" && entry.Values.Len() > 1 {
+                    const used = parseLong(entry.Values.At(1))
+                    if used > 0 && used <= now {
+                        grant.UsedMonotonic = used
+                        grant.LastUsed = wall - (now - used)
+                    }
+                }
+                found.Enqueue($grant)
+            }
+            None: {
+                break
+            }
+        }
+    }
+}
+
+fn parseLong(value String) i64 {
+    const parsed = texts.ParseUnsigned(value, 10, 63) else {
+        return 0
+    }
+    const result = i64.From(parsed) else {
+        return 0
+    }
+    result
+}
+
+fn tokenGrants(
+    bus singularity.Bus,
+    category PrivacyCategory,
+    &found collections.Queue<Grant>
+) void {
+    const table = storeTable(category)
+    const ids = listSync(bus, table)
+    var apps = texts.NewList()
+    var tokens = texts.NewList()
+    var counts = collections.NewList<i32>()
+    var index = 0
+    while index < ids.Len() {
+        const id = ids.At(index)
+        index += 1
+        var entries = lookupSync(bus, table, id)
+        while true {
+            match entries.Dequeue() {
+                Some(entry): {
+                    const at = apps.Find(entry.AppId)
+                    if at < 0 {
+                        apps.Append(text.Copy(entry.AppId))
+                        tokens.Append(text.Copy(id))
+                        continue
+                    }
+                    tokens.Set(at, tokens.At(at) + "\n" + id)
+                }
+                None: {
+                    break
+                }
+            }
+        }
+    }
+    index = 0
+    while index < apps.Len() {
+        var grant = newGrant(category.Name(), apps.At(index), tokens.At(index))
+        grant.Count = texts.Split(tokens.At(index), 10).Len()
+        found.Enqueue($grant)
+        index += 1
+    }
+    discard counts
+}
+
+// Returns the directory of the user autostart entries.
+fn UserAutostartDirectory() String {
+    xdg.ConfigHome() + "/autostart"
+}
+
+// Returns the app an autostart entry was made for by a portal, or an
+// empty text.
+fn PortalAutostartApp(file keyfile.KeyFile) String {
+    const keys = ["X-XDP-Autostart", "X-Flatpak"]
+    for key in keys {
+        const value = file.String("Desktop Entry", key) else {
+            continue
+        }
+        const trimmed = texts.Trim(value)
+        if trimmed != "" return trimmed
+    }
+    ""
+}
+
+fn autostartGrants(directory String, &found collections.Queue<Grant>) void {
+    const names = system.DirectoryNames(directory)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if !text.EndsWith(name, ".desktop") continue
+        const path = directory + "/" + name
+        const file = keyfile.Open(path, keyfile.NoFlags()) else {
+            continue
+        }
+        const appId = PortalAutostartApp(file)
+        if appId == "" continue
+        found.Enqueue(newGrant("autostart", appId, path))
+    }
+}
+
+fn shortcutsKey() String {
+    "portal-global-shortcuts"
+}
+
+fn shortcutEntries() Option<singularity.Variant> {
+    const schema = desktopSchema()
+    if !gio.SchemaHasKey(schema, shortcutsKey()) return .None
+    const settings = gio.NewSettings(schema)
+    singularity.VariantFromFull(gio.SettingsValue(settings, shortcutsKey()))
+}
+
+fn shortcutGrants(&found collections.Queue<Grant>) void {
+    var entries = singularity.VariantTuple0()
+    match shortcutEntries() {
+        Some(found): {
+            entries = found
+        }
+        None: {
+            return
+        }
+    }
+    var index = 0
+    while index < entries.Len() {
+        const entry = entries.At(index)
+        index += 1
+        var grant = newGrant(
+            "shortcuts",
+            entry.At(0).Text(),
+            entry.At(1).Text()
+        )
+        grant.Description = entry.At(2).Text()
+        grant.Accelerator = entry.At(3).Text()
+        found.Enqueue($grant)
+    }
+}
+
+// Lists the grants of a category; store categories read the portal
+// permission store on the session bus.
+fn LoadGrants(
+    bus singularity.Bus,
+    category PrivacyCategory
+) own collections.Queue<Grant> {
+    var found = collections.NewQueue<Grant>()
+    match category {
+        Autostart: autostartGrants(UserAutostartDirectory(), &found)
+        Shortcuts: shortcutGrants(&found)
+        Screencast: tokenGrants(bus, category, &found)
+        _: storeGrants(bus, category, &found)
+    }
+    $found
+}
+
+// Switches a store grant on or off; done tells whether the store took it.
+fn SetGrantAllowed(
+    bus singularity.Bus,
+    category PrivacyCategory,
+    grant Grant,
+    allowed bool,
+    $done fn(bool) void
+) void {
+    if !category.NeedsStore() || category.Name() == "screencast" {
+        done(false)
+        return
+    }
+    var values = texts.NewList()
+    if category.Name() == "location" {
+        if allowed {
+            values.Append("EXACT")
+        } else {
+            values.Append("NONE")
+        }
+        values.Append("0")
+    } else {
+        if allowed {
+            values.Append("yes")
+        } else {
+            values.Append("no")
+        }
+    }
+    SetPermission(
+        bus,
+        storeTable(category),
+        storeItem(category),
+        grant.AppId,
+        values,
+        $done
+    )
+}
+
+fn removeShortcut(grant Grant) bool {
+    var entries = singularity.VariantTuple0()
+    match shortcutEntries() {
+        Some(found): {
+            entries = found
+        }
+        None: {
+            return false
+        }
+    }
+    var builder = singularity.NewVariantBuilder("a(ssss)")
+    var index = 0
+    while index < entries.Len() {
+        const entry = entries.At(index)
+        index += 1
+        const same = entry.At(0).Text() == grant.AppId &&
+            entry.At(1).Text() == grant.Key
+        if !same {
+            builder.Add(entry)
+        }
+    }
+    const value = builder.End()
+    const settings = gio.NewSettings(desktopSchema())
+    gio.SetSettingsValue(settings, shortcutsKey(), value.Pointer())
+}
+
+fn removeTokens(bus singularity.Bus, table String, grant Grant) bool {
+    const ids = texts.Split(grant.Key, 10)
+    var removed = true
+    var index = 0
+    while index < ids.Len() {
+        const id = ids.At(index)
+        index += 1
+        if id == "" continue
+        const reply = bus.CallSync(
+            "org.freedesktop.impl.portal.PermissionStore",
+            "/org/freedesktop/impl/portal/PermissionStore",
+            "org.freedesktop.impl.portal.PermissionStore",
+            "DeletePermission",
+            singularity.VariantTuple3(
+                singularity.VariantText(table),
+                singularity.VariantText(id),
+                singularity.VariantText(grant.AppId)
+            ),
+            5000
+        ) else {
+            removed = false
+            continue
+        }
+        discard reply
+    }
+    removed
+}
+
+// Takes a grant away; tells whether it is gone.
+fn RemoveGrant(
+    bus singularity.Bus,
+    category PrivacyCategory,
+    grant Grant
+) bool {
+    match category {
+        Autostart: {
+            fs.RemoveFile(grant.Key) else {
+                return false
+            }
+            true
+        }
+        Shortcuts: removeShortcut(grant)
+        Screencast: removeTokens(bus, storeTable(category), grant)
+        _: {
+            const reply = bus.CallSync(
+                "org.freedesktop.impl.portal.PermissionStore",
+                "/org/freedesktop/impl/portal/PermissionStore",
+                "org.freedesktop.impl.portal.PermissionStore",
+                "DeletePermission",
+                singularity.VariantTuple3(
+                    singularity.VariantText(storeTable(category)),
+                    singularity.VariantText(storeItem(category)),
+                    singularity.VariantText(grant.AppId)
+                ),
+                5000
+            ) else {
+                return false
+            }
+            discard reply
+            true
+        }
+    }
+}
+
+// Describes the last time an app used a kind of access.
+struct UsageEntry {
+    // Holds the app id.
+    AppId String
+    // Holds the category name.
+    Category String
+    // Holds the wall clock time in microseconds.
+    When i64
+}
+
+// Returns where privacy usage is recorded.
+fn PrivacyUsagePath() String {
+    xdg.StateHome() + "/singularity/privacy-usage.ini"
+}
+
+// Returns how long privacy usage is listed, a week in microseconds.
+fn PrivacyUsageWindow() i64 {
+    604800000000
+}
+
+fn storedUsage(file keyfile.KeyFile, appId String, category String) i64 {
+    const value = file.Int64(appId, category) else {
+        return 0
+    }
+    value
+}
+
+fn usageFile(path String) keyfile.KeyFile {
+    const file = keyfile.Open(path, keyfile.NoFlags()) else {
+        return keyfile.New()
+    }
+    file
+}
+
+// Records that an app used a kind of access at a time in microseconds,
+// 0 meaning now; earlier records do not replace later ones.
+fn RecordPrivacyUsage(
+    path String,
+    appId String,
+    category String,
+    when i64
+) bool {
+    if appId == "" || category == "" return false
+    var stamp = when
+    if stamp <= 0 {
+        stamp = glib.GetRealTime()
+    }
+    var file = usageFile(path)
+    if stamp <= storedUsage(file, appId, category) return false
+    file.SetInt64(appId, category, stamp) else {
+        return false
+    }
+    const directory = system.ParentPath(path)
+    discard system.EnsureDirectory(directory)
+    fs.WriteTextAtomic(path, file.Text(), 16777216) else {
+        return false
+    }
+    true
+}
+
+// Returns the last time an app used a kind of access, or 0.
+fn LastPrivacyUsage(path String, appId String, category String) i64 {
+    const file = usageFile(path)
+    const value = file.Int64(appId, category) else {
+        return 0
+    }
+    value
+}
+
+// Lists the uses within a window before now, newest first; now 0 means
+// the current time.
+fn RecentPrivacyUsage(
+    path String,
+    now i64,
+    window i64
+) own collections.Queue<UsageEntry> {
+    var current = now
+    if current <= 0 {
+        current = glib.GetRealTime()
+    }
+    const file = usageFile(path)
+    var list = collections.NewList<UsageEntry>()
+    const groups = file.Groups()
+    var index = 0
+    while index < groups.Len() {
+        const appId = groups.At(index)
+        index += 1
+        const keys = file.Keys(appId) else {
+            continue
+        }
+        var at = 0
+        while at < keys.Len() {
+            const category = keys.At(at)
+            at += 1
+            const when = file.Int64(appId, category) else {
+                continue
+            }
+            if current - when > window continue
+            list.PushFront(
+                UsageEntry {
+                    AppId = text.Copy(appId)
+                    Category = text.Copy(category)
+                    When = when
+                }
+            )
+        }
+    }
+    var sorted = collections.Sort<UsageEntry>(
+        $list,
+        fn(left UsageEntry, right UsageEntry) i32 {
+            if left.When > right.When return -1
+            if left.When < right.When return 1
+            0
+        }
+    )
+    var result = collections.NewQueue<UsageEntry>()
+    while true {
+        match sorted.PopFront() {
+            Some(entry): result.Enqueue($entry)
+            None: {
+                break
+            }
+        }
+    }
+    $result
+}

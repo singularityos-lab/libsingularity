@@ -1,0 +1,36 @@
+package singularity.services
+
+import singularity
+
+// Sets a backlight or LED level through the login session, which lets the
+// user write it without root.
+//
+// Subsystem is backlight or leds; done gets an empty text or the error.
+fn SetSessionBrightness(
+    bus singularity.Bus,
+    subsystem String,
+    name String,
+    level u32,
+    $done fn(String) void
+) void {
+    CallMethod(
+        bus,
+        NewRemote(
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1/session/auto",
+            "org.freedesktop.login1.Session"
+        ),
+        "SetBrightness",
+        singularity.VariantTuple3(
+            singularity.VariantText(subsystem),
+            singularity.VariantText(name),
+            singularity.VariantUint32(level)
+        ),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}

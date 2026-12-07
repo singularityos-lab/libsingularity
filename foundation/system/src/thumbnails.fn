@@ -1,0 +1,118 @@
+package singularity.system
+
+import std.text
+import sit.glib
+import xdg
+
+// Names the thumbnail sizes of the freedesktop cache.
+enum ThumbnailSize {
+    // Up to 128 pixels.
+    Normal
+    // Up to 256 pixels.
+    Large
+    // Up to 512 pixels.
+    ExtraLarge
+    // Up to 1024 pixels.
+    Huge
+}
+
+methods ThumbnailSize {
+    // Returns the longest side in pixels.
+    fn Pixels(self) i32 {
+        match self {
+            Normal: 128
+            Large: 256
+            ExtraLarge: 512
+            Huge: 1024
+        }
+    }
+
+    // Returns the cache folder name.
+    fn Folder(self) String {
+        match self {
+            Normal: "normal"
+            Large: "large"
+            ExtraLarge: "x-large"
+            Huge: "xx-large"
+        }
+    }
+}
+
+// Returns the smallest size that holds a number of pixels.
+fn ThumbnailSizeFor(pixels i32) ThumbnailSize {
+    if pixels <= 128 return .Normal
+    if pixels <= 256 return .Large
+    if pixels <= 512 return .ExtraLarge
+    .Huge
+}
+
+// Returns the size at a position from smallest, 0 to 3.
+fn ThumbnailSizeAt(index i32) ThumbnailSize {
+    if index <= 0 return .Normal
+    if index == 1 return .Large
+    if index == 2 return .ExtraLarge
+    .Huge
+}
+
+// Returns the position of a size from smallest.
+fn ThumbnailSizeIndex(size ThumbnailSize) i32 {
+    match size {
+        Normal: 0
+        Large: 1
+        ExtraLarge: 2
+        Huge: 3
+    }
+}
+
+// Returns the thumbnail cache directory.
+fn ThumbnailRoot() String {
+    xdg.CacheHome() + "/thumbnails"
+}
+
+// Returns the file name of the thumbnail of an address.
+fn ThumbnailFileName(uri String) String {
+    glib.Md5Hex(uri) + ".png"
+}
+
+// Returns where the thumbnail of an address at a size lives.
+fn ThumbnailPath(uri String, size ThumbnailSize) String {
+    ThumbnailRoot() + "/" + size.Folder() + "/" + ThumbnailFileName(uri)
+}
+
+// Returns where an app marks that it failed to thumbnail an address.
+fn ThumbnailFailurePath(app String, uri String) String {
+    ThumbnailRoot() + "/fail/" + app + "/" + ThumbnailFileName(uri)
+}
+
+// Holds a width and a height in pixels.
+struct PixelSize {
+    // Holds the width.
+    Width i32
+    // Holds the height.
+    Height i32
+}
+
+fn roundedSide(side i32, pixels i32, longest i32) i32 {
+    const scaled = (side * pixels * 2 + longest) / (longest * 2)
+    if scaled < 1 return 1
+    scaled
+}
+
+// Returns an image size shrunk so its longest side fits in pixels; images
+// already small enough keep their size.
+fn ThumbnailScale(width i32, height i32, pixels i32) PixelSize {
+    var longest = width
+    if height > longest {
+        longest = height
+    }
+    if longest <= pixels return PixelSize { Width = width Height = height }
+    PixelSize {
+        Width = roundedSide(width, pixels, longest)
+        Height = roundedSide(height, pixels, longest)
+    }
+}
+
+// Tells whether a file of a MIME type can be shown as an image preview.
+fn CanPreviewImage(mime String) bool {
+    text.StartsWith(mime, "image/") || mime == "application/vnd.sinty.iride"
+}

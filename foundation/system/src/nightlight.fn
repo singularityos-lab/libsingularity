@@ -1,0 +1,76 @@
+package singularity.system
+
+import reals
+import texts
+
+// Returns the warmest colour temperature night light goes to, in kelvin.
+fn NightLightTemperatureMin() i32 {
+    1000
+}
+
+// Returns the neutral colour temperature, where night light is off.
+fn NightLightTemperatureMax() i32 {
+    6500
+}
+
+// Returns the colour temperature night light starts with.
+fn NightLightTemperatureDefault() i32 {
+    4000
+}
+
+// Keeps a colour temperature inside the night light range.
+fn ClampNightLightTemperature(kelvin i32) i32 {
+    if kelvin < NightLightTemperatureMin() return NightLightTemperatureMin()
+    if kelvin > NightLightTemperatureMax() return NightLightTemperatureMax()
+    kelvin
+}
+
+// Parses an HH:MM time into minutes after midnight, or a fallback.
+fn ParseClockMinutes(clock String, fallback i32) i32 {
+    const parts = texts.Split(clock, 58)
+    if parts.Len() != 2 return fallback
+    const hour = leadingInt(parts.At(0))
+    const minute = leadingInt(parts.At(1))
+    const valid = hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59
+    if !valid return fallback
+    hour * 60 + minute
+}
+
+// Tells whether a minute of the day falls in a night from one minute to
+// another, which may wrap past midnight.
+fn IsNightAt(from i32, to i32, now i32) bool {
+    if from == to return false
+    if from < to return now >= from && now < to
+    now >= from || now < to
+}
+
+fn untilMinute(target i32, now i32) i32 {
+    const distance = (target - now + 1440) % 1440
+    if distance == 0 return 1440
+    distance
+}
+
+// Returns the seconds until night light must look again: the next start
+// or end of the night, or midnight, plus two seconds of slack.
+fn SecondsUntilNightBoundary(from i32, to i32, now i32, second i32) i32 {
+    var wait = 1440 - now
+    if from != to {
+        const start = untilMinute(from, now)
+        const end = untilMinute(to, now)
+        if start < wait {
+            wait = start
+        }
+        if end < wait {
+            wait = end
+        }
+    }
+    wait * 60 - second + 2
+}
+
+// Returns the temperature shown a fraction of the way between two, as a
+// transition draws it.
+fn NightLightStep(start i32, target i32, progress f64) i32 {
+    const span = realInt(target - start)
+    const eased = reals.Clamped(progress, 0.0, 1.0)
+    start + intOf(reals.Whole(reals.Rounded(span * eased)))
+}

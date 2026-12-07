@@ -1,0 +1,86 @@
+package singularity.services
+
+import singularity
+import singularity.system
+import texts
+
+// Returns the address of systemd-localed on the system bus.
+fn LocaleRemote() Remote {
+    NewRemote(
+        "org.freedesktop.locale1",
+        "/org/freedesktop/locale1",
+        "org.freedesktop.locale1"
+    )
+}
+
+// Reads the system locale settings, such as LANG=it_IT.UTF-8.
+fn ReadLocale(bus singularity.Bus, $done fn(texts.List) void) void {
+    GetProperty(
+        bus,
+        LocaleRemote(),
+        "Locale",
+        fn(value Option<singularity.Variant>) void capture($done) {
+            match value {
+                Some(found): {
+                    if !found.Is("as") {
+                        done(texts.NewList())
+                        return
+                    }
+                    done(found.Strings())
+                }
+                None: done(texts.NewList())
+            }
+        }
+    )
+}
+
+// Reports changes of the system locale settings.
+fn WatchLocale(bus singularity.Bus, $changed fn() void) u32 {
+    WatchProperties(
+        bus,
+        LocaleRemote(),
+        fn(values singularity.Variant, names texts.List) void capture(
+            $changed
+        ) {
+            const set = values.Lookup("Locale")
+            match set {
+                Some(found): {
+                    discard found
+                    changed()
+                }
+                None: {
+                    if names.Contains("Locale") {
+                        changed()
+                    }
+                }
+            }
+        }
+    )
+}
+
+// Sets locale settings, keeping the current ones they do not replace.
+//
+// Done gets an empty text or the error.
+fn UpdateLocale(
+    bus singularity.Bus,
+    settings texts.List,
+    current texts.List,
+    $done fn(String) void
+) void {
+    const merged = system.MergeLocale(settings, current)
+    CallMethod(
+        bus,
+        LocaleRemote(),
+        "SetLocale",
+        singularity.VariantTuple2(
+            singularity.VariantStrings(merged),
+            singularity.VariantBool(true)
+        ),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}

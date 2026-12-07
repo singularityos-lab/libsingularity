@@ -1,0 +1,306 @@
+package singularity.services
+
+import std.collections
+import std.text
+import sit.glib
+import singularity
+import singularity.system
+import keyfile
+import texts
+import xdg
+
+// Returns the address of the background apps monitor of the portal.
+fn BackgroundMonitorRemote() Remote {
+    NewRemote(
+        "org.freedesktop.background.Monitor",
+        "/org/freedesktop/background/monitor",
+        "org.freedesktop.background.Monitor"
+    )
+}
+
+// Describes an app running in the background.
+struct BackgroundApp {
+    // Holds the app id.
+    AppId String
+    // Holds the sandbox instance id.
+    Instance String
+    // Holds what the app says it does.
+    Message String
+}
+
+// Reads the apps of an aa{sv} BackgroundApps value, skipping those
+// without an app id.
+fn ParseBackgroundApps(
+    list singularity.Variant
+) own collections.Queue<BackgroundApp> {
+    var found = collections.NewQueue<BackgroundApp>()
+    if !list.Is("aa{sv}") return $found
+    var index = 0
+    while index < list.Len() {
+        const entry = list.At(index)
+        index += 1
+        const appId = TextOf(entry, "app_id", "")
+        if appId == "" continue
+        found.Enqueue(
+            BackgroundApp {
+                AppId = appId
+                Instance = TextOf(entry, "instance", "")
+                Message = TextOf(entry, "message", "")
+            }
+        )
+    }
+    $found
+}
+
+// Reads the apps running in the background; done gets nothing when the
+// monitor does not answer.
+fn ReadBackgroundApps(
+    bus singularity.Bus,
+    $done fn($Option<own collections.Queue<BackgroundApp>>) void
+) void {
+    GetProperty(
+        bus,
+        BackgroundMonitorRemote(),
+        "BackgroundApps",
+        fn(value Option<singularity.Variant>) void capture($done) {
+            match value {
+                Some(list): done(.Some(ParseBackgroundApps(list)))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Reports changes of the background apps and of the monitor itself.
+fn WatchBackgroundApps(bus singularity.Bus, $changed fn() void) [2]u32 {
+    const notify = $changed
+    [
+        WatchProperties(
+            bus,
+            BackgroundMonitorRemote(),
+            fn(values singularity.Variant, names texts.List) void capture(
+                notify
+            ) {
+                discard values
+                discard names
+                notify()
+            }
+        ),
+        bus.WatchName(
+            "org.freedesktop.background.Monitor",
+            fn(present bool) void capture(notify) {
+                discard present
+                notify()
+            }
+        )
+    ]
+}
+
+// Returns the command that stops a background app, from the [Stop] group
+// of singularity/background-apps.conf, with {instance} and {app_id}.
+fn BackgroundStopTemplate() String {
+    var directories = texts.NewList()
+    directories.Append(xdg.ConfigHome())
+    const shared = xdg.ConfigDirectories()
+    var index = 0
+    while index < shared.Len() {
+        directories.Append(shared.At(index))
+        index += 1
+    }
+    index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/singularity/background-apps.conf"
+        index += 1
+        const file = keyfile.Open(path, keyfile.NoFlags()) else {
+            continue
+        }
+        const command = file.String("Stop", "Command") else {
+            continue
+        }
+        return texts.Trim(command)
+    }
+    "flatpak kill {instance}"
+}
+
+struct shellScan {
+    Words texts.List
+    Word String
+    Started bool
+    Quote u64
+
+    fn quoted(&self, line String, index u64) u64 {
+        const code = texts.ByteAt(line, index)
+        const length = text.ByteLen(line)
+        if code == self.Quote {
+            self.Quote = 0
+            return index + 1
+        }
+        if self.Quote == 34 && code == 92 && index + 1 < length {
+            self.Word += texts.Slice(line, index + 1, index + 2)
+            return index + 2
+        }
+        self.Word += texts.Slice(line, index, index + 1)
+        index + 1
+    }
+
+    fn finish(&self) void {
+        if !self.Started return
+        const word = text.Copy(self.Word)
+        self.Words.Append($word)
+        self.Word = ""
+        self.Started = false
+    }
+
+    fn plain(&self, line String, index u64) u64 {
+        const code = texts.ByteAt(line, index)
+        if code == 39 || code == 34 {
+            self.Quote = code
+            self.Started = true
+            return index + 1
+        }
+        if code == 92 && index + 1 < text.ByteLen(line) {
+            self.Word += texts.Slice(line, index + 1, index + 2)
+            self.Started = true
+            return index + 2
+        }
+        if texts.Blank(code) {
+            self.finish()
+            return index + 1
+        }
+        self.Word += texts.Slice(line, index, index + 1)
+        self.Started = true
+        index + 1
+    }
+}
+
+// Splits a command line into words as a shell does, honouring single and
+// double quotes and backslashes; returns an empty list when unbalanced.
+fn ShellWords(line String) texts.List {
+    var scan = shellScan {
+        Words = texts.NewList()
+        Word = ""
+        Started = false
+        Quote = 0
+    }
+    var index u64 = 0
+    while index < text.ByteLen(line) {
+        var next = index + 1
+        if scan.Quote != 0 {
+            next = scan.quoted(line, index)
+        } else {
+            next = scan.plain(line, index)
+        }
+        index = next
+    }
+    if scan.Quote != 0 return texts.NewList()
+    scan.finish()
+    system.CopyTexts(scan.Words)
+}
+
+// Returns the stop command of an app as program and arguments.
+fn BackgroundStopArguments(template String, app BackgroundApp) texts.List {
+    const words = ShellWords(template)
+    var filled = texts.NewList()
+    var index = 0
+    while index < words.Len() {
+        const word = texts.Replace(words.At(index), "{instance}", app.Instance)
+        filled.Append(texts.Replace(word, "{app_id}", app.AppId))
+        index += 1
+    }
+    filled
+}
+
+// Asks an app to quit through its quit action; done tells whether it
+// answered.
+fn QuitApp(bus singularity.Bus, appId String, $done fn(bool) void) void {
+    if !text.Contains(appId, ".") {
+        done(false)
+        return
+    }
+    const path = "/" + texts.Replace(texts.Replace(appId, ".", "/"), "-", "_")
+    var parameters = singularity.NewVariantBuilder("(sava{sv})")
+    parameters.Add(singularity.VariantText("quit"))
+    var targets = singularity.NewVariantBuilder("av")
+    parameters.Add(targets.End())
+    var platform = singularity.NewVariantBuilder("a{sv}")
+    parameters.Add(platform.End())
+    bus.Call(
+        appId,
+        path,
+        "org.freedesktop.Application",
+        "ActivateAction",
+        parameters.End(),
+        3000,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): {
+                    discard value
+                    done(true)
+                }
+                None: done(false)
+            }
+        }
+    )
+}
+
+// Stops a background app: its quit action first, then the stop command.
+//
+// Done tells whether the app was stopped.
+fn StopBackgroundApp(
+    bus singularity.Bus,
+    app BackgroundApp,
+    $done fn(bool) void
+) void {
+    const instance = text.Copy(app.Instance)
+    const appId = text.Copy(app.AppId)
+    QuitApp(
+        bus,
+        app.AppId,
+        fn(quit bool) void capture($done, instance, appId) {
+            if quit {
+                done(true)
+                return
+            }
+            const named = BackgroundApp {
+                AppId = text.Copy(appId)
+                Instance = text.Copy(instance)
+                Message = ""
+            }
+            const command = BackgroundStopArguments(
+                BackgroundStopTemplate(),
+                named
+            )
+            if command.Len() == 0 {
+                done(false)
+                return
+            }
+            runCommand(
+                command,
+                fn(status i32) void capture(done) {
+                    done(status == 0)
+                }
+            )
+        }
+    )
+}
+
+fn runCommand(command texts.List, $exited fn(i32) void) void {
+    var words = collections.NewQueue<String>()
+    var index = 0
+    while index < command.Len() {
+        words.Enqueue(text.Copy(command.At(index)))
+        index += 1
+    }
+    const started = glib.SpawnWatched($words, $exited)
+    match started {
+        Ok(pid): {
+            discard pid
+        }
+        Err(problem): {
+            discard problem
+        }
+    }
+}

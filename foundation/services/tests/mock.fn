@@ -62,3 +62,15 @@ fn method(name String, inputs String) String {
     }
     "<method name=\"" + name + "\">" + arguments + "</method>"
 }
+
+fn methodOut(name String, inputs String, output String) String {
+    var arguments = ""
+    var index u64 = 0
+    while index < text.ByteLen(inputs) {
+        const kind = texts.Slice(inputs, index, index + 1)
+        arguments += "<arg type=\"" + kind + "\" direction=\"in\"/>"
+        index += 1
+    }
+    arguments += "<arg type=\"" + output + "\" direction=\"out\"/>"
+    "<method name=\"" + name + "\">" + arguments + "</method>"
+}

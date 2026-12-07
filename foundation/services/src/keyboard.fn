@@ -1,0 +1,102 @@
+package singularity.services
+
+import std.text
+import sit.gio
+import singularity
+import singularity.system
+import texts
+
+fn sourcesSchema() String {
+    "org.gnome.desktop.input-sources"
+}
+
+// Returns the keyboard layout in use, such as it or us+intl.
+fn CurrentKeyboardLayout() String {
+    const schema = desktopSchema()
+    var layout = ""
+    var variant = ""
+    if gio.SchemaHasKey(schema, "xkb-layout") {
+        const settings = gio.NewSettings(schema)
+        layout = settings.GetString("xkb-layout")
+        variant = SettingText(schema, "xkb-variant", "")
+    }
+    const found = system.EffectiveKeyboardLayout(layout, variant)
+    if found.After == "" return text.Copy(found.Before)
+    found.Before + "+" + found.After
+}
+
+fn inputSources() Option<singularity.Variant> {
+    if !gio.SchemaHasKey(sourcesSchema(), "sources") return .None
+    const settings = gio.NewSettings(sourcesSchema())
+    singularity.VariantFromFull(gio.SettingsValue(settings, "sources"))
+}
+
+// Lists the configured layouts, the one in use first when it is missing.
+fn ConfiguredKeyboardLayouts() texts.List {
+    var found = texts.NewList()
+    match inputSources() {
+        Some(sources): {
+            var index = 0
+            while index < sources.Len() {
+                const pair = sources.At(index)
+                index += 1
+                const id = pair.At(1).Text()
+                if pair.At(0).Text() == "xkb" && id != "" {
+                    found.Append($id)
+                }
+            }
+        }
+        None: {}
+    }
+    const active = CurrentKeyboardLayout()
+    if found.Contains(active) return found
+    var withActive = texts.NewList()
+    withActive.Append(text.Copy(active))
+    var index = 0
+    while index < found.Len() {
+        withActive.Append(text.Copy(found.At(index)))
+        index += 1
+    }
+    withActive
+}
+
+// Returns the layout after the one in use, wrapping around.
+fn NextKeyboardLayout() String {
+    system.NextLayout(ConfiguredKeyboardLayouts(), CurrentKeyboardLayout())
+}
+
+// Makes a layout the one in use and the first input source.
+fn SelectKeyboardLayout(id String) void {
+    match inputSources() {
+        Some(sources): {
+            var builder = singularity.NewVariantBuilder("a(ss)")
+            builder.Add(
+                singularity.VariantTuple2(
+                    singularity.VariantText("xkb"),
+                    singularity.VariantText(id)
+                )
+            )
+            var index = 0
+            while index < sources.Len() {
+                const pair = sources.At(index)
+                index += 1
+                const same = pair.At(
+                    0
+                ).Text() == "xkb" && pair.At(1).Text() == id
+                if !same {
+                    builder.Add(pair)
+                }
+            }
+            const value = builder.End()
+            const settings = gio.NewSettings(sourcesSchema())
+            discard gio.SetSettingsValue(settings, "sources", value.Pointer())
+        }
+        None: {}
+    }
+    const schema = desktopSchema()
+    if !gio.SchemaHasKey(schema, "xkb-layout") return
+    const parts = system.SplitLayoutId(id)
+    const settings = gio.NewSettings(schema)
+    discard settings.SetString("xkb-layout", parts.Before)
+    discard settings.SetString("xkb-variant", parts.After)
+}

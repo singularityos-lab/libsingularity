@@ -1,0 +1,103 @@
+package singularity.services
+
+import std.collections
+import std.text
+import singularity
+import texts
+
+// Names what an app was allowed for a device such as camera, microphone
+// or speakers.
+enum DeviceAnswer {
+    // Was allowed.
+    Allowed
+    // Was refused.
+    Refused
+    // Was never asked, or the store does not answer.
+    Unknown
+}
+
+// Reads what an app was allowed for a device of the permission store.
+fn ReadDeviceAccess(
+    bus singularity.Bus,
+    appId String,
+    device String,
+    $done fn(DeviceAnswer) void
+) void {
+    const wanted = text.Copy(appId)
+    storeCall(
+        bus,
+        "Lookup",
+        singularity.VariantTuple2(
+            singularity.VariantText(PermissionTable.Devices.Name()),
+            singularity.VariantText(device)
+        ),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done,
+            wanted
+        ) {
+            discard failure
+            match reply {
+                Some(value): done(DeviceAnswerOf(value.At(0), wanted))
+                None: done(.Unknown)
+            }
+        }
+    )
+}
+
+// Reads what an app was allowed in an a{sas} permissions value.
+fn DeviceAnswerOf(permissions singularity.Variant, appId String) DeviceAnswer {
+    if !permissions.Is("a{sas}") return .Unknown
+    var index = 0
+    while index < permissions.Len() {
+        const pair = permissions.At(index)
+        index += 1
+        if pair.At(0).Text() != appId continue
+        const values = pair.At(1).Strings()
+        if values.Len() == 0 continue
+        if values.At(0) == "yes" return .Allowed
+        if values.At(0) == "no" return .Refused
+    }
+    .Unknown
+}
+
+// Remembers whether an app may use a device.
+fn RememberDeviceAccess(
+    bus singularity.Bus,
+    appId String,
+    device String,
+    allowed bool,
+    $done fn(bool) void
+) void {
+    var values = texts.NewList()
+    if allowed {
+        values.Append("yes")
+    } else {
+        values.Append("no")
+    }
+    SetPermission(
+        bus,
+        PermissionTable.Devices.Name(),
+        device,
+        appId,
+        values,
+        $done
+    )
+}
+
+// Reports changes of the grants of a device.
+fn WatchDeviceAccess(
+    bus singularity.Bus,
+    device String,
+    $changed fn() void
+) u32 {
+    const wanted = text.Copy(device)
+    WatchPermissions(
+        bus,
+        fn(table String, id String) void capture($changed, wanted) {
+            if table == PermissionTable.Devices.Name() && id == wanted {
+                changed()
+            }
+        }
+    )
+}
+

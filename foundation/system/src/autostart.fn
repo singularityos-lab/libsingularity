@@ -1,0 +1,538 @@
+package singularity.system
+
+import std.collections
+import std.fs
+import std.text
+import sit.gio
+import keyfile
+import texts
+import xdg
+
+// Returns the desktop name autostart entries are matched against.
+fn AutostartDesktopName() String {
+    "Singularity"
+}
+
+// Returns the autostart directory of software installed under /opt/local.
+fn PrefixAutostartDirectory() String {
+    "/opt/local/etc/xdg/autostart"
+}
+
+// Lists the autostart directories of the system configuration, leaving out
+// the prefix one.
+fn DefaultAutostartSystemDirectories() texts.List {
+    var found = texts.NewList()
+    const directories = xdg.ConfigDirectories()
+    var index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/autostart"
+        index += 1
+        if path == PrefixAutostartDirectory() || found.Contains(path) continue
+        found.Append($path)
+    }
+    found
+}
+
+// Finds a program on PATH, or returns an empty text.
+fn FindProgram(program String) String {
+    if text.Contains(program, "/") {
+        if executable(program) return text.Copy(program)
+        return ""
+    }
+    const directories = texts.Split(environment("PATH"), 58)
+    var index = 0
+    while index < directories.Len() {
+        const candidate = directories.At(index) + "/" + program
+        index += 1
+        if directories.At(index - 1) == "" continue
+        if executable(candidate) return candidate
+    }
+    ""
+}
+
+fn executable(path String) bool {
+    const regular = fs.IsExecutable(path) else {
+        return false
+    }
+    regular
+}
+
+fn desktopGroup() String {
+    "Desktop Entry"
+}
+
+fn entryText(file keyfile.KeyFile, key String) String {
+    const value = file.String(desktopGroup(), key) else {
+        return ""
+    }
+    value
+}
+
+fn entryFlag(file keyfile.KeyFile, key String, fallback bool) bool {
+    if !file.HasKey(desktopGroup(), key) return fallback
+    const value = file.Boolean(desktopGroup(), key) else {
+        return fallback
+    }
+    value
+}
+
+fn entryList(file keyfile.KeyFile, key String) texts.List {
+    const value = file.StringList(desktopGroup(), key) else {
+        return texts.NewList()
+    }
+    value
+}
+
+// Tells whether a desktop entry file sets Hidden.
+fn AutostartHidden(path String) bool {
+    const file = keyfile.Open(path, keyfile.NoFlags()) else {
+        return false
+    }
+    entryFlag(file, "Hidden", false)
+}
+
+fn currentDesktops(desktop String) texts.List {
+    var names = text.Copy(desktop)
+    if names == "" {
+        names = environment("XDG_CURRENT_DESKTOP")
+    }
+    if texts.Trim(names) == "" {
+        var only = texts.NewList()
+        only.Append(AutostartDesktopName())
+        return only
+    }
+    texts.Split(names, 58)
+}
+
+fn anyIn(names texts.List, current texts.List) bool {
+    var index = 0
+    while index < names.Len() {
+        if current.Contains(names.At(index)) return true
+        index += 1
+    }
+    false
+}
+
+// Tells whether an autostart entry should launch on a desktop.
+//
+// System entries must name Singularity in OnlyShowIn; an empty desktop
+// means XDG_CURRENT_DESKTOP.
+fn AutostartEntryLaunches(
+    path String,
+    requireOnlyShowIn bool,
+    desktop String
+) bool {
+    const file = keyfile.Open(path, keyfile.NoFlags()) else {
+        return false
+    }
+    const kind = entryText(file, "Type")
+    if file.HasKey(desktopGroup(), "Type") && kind != "Application" {
+        return false
+    }
+    if entryFlag(file, "Hidden", false) return false
+    if !entryFlag(file, "X-GNOME-Autostart-enabled", true) return false
+    if texts.Trim(entryText(file, "Exec")) == "" return false
+    const tryExec = texts.Trim(entryText(file, "TryExec"))
+    if tryExec != "" && FindProgram(tryExec) == "" return false
+    shownHere(file, requireOnlyShowIn, currentDesktops(desktop))
+}
+
+fn shownHere(
+    file keyfile.KeyFile,
+    requireOnlyShowIn bool,
+    current texts.List
+) bool {
+    const only = entryList(file, "OnlyShowIn")
+    const hasOnly = file.HasKey(desktopGroup(), "OnlyShowIn")
+    if hasOnly && !anyIn(only, current) return false
+    if requireOnlyShowIn {
+        if !hasOnly || !only.Contains(AutostartDesktopName()) return false
+    }
+    if anyIn(entryList(file, "NotShowIn"), current) return false
+    const condition = entryText(file, "X-GNOME-AutostartCondition")
+    if condition != "" && !AutostartConditionMet(condition) return false
+    true
+}
+
+// Tells whether an X-GNOME-AutostartCondition holds: if-exists,
+// unless-exists or a boolean gsettings key.
+fn AutostartConditionMet(condition String) bool {
+    const words = texts.Fields(condition)
+    if words.Len() < 2 return false
+    const kind = texts.Lower(words.At(0))
+    if kind == "if-exists" || kind == "unless-exists" {
+        var file = text.Copy(words.At(1))
+        var index = 2
+        while index < words.Len() {
+            file += " " + words.At(index)
+            index += 1
+        }
+        if !text.StartsWith(file, "/") {
+            file = xdg.ConfigHome() + "/" + file
+        }
+        const found = fs.Exists(file) else {
+            return kind == "unless-exists"
+        }
+        if kind == "if-exists" return found
+        return !found
+    }
+    if kind != "gsettings" || words.Len() != 3 return false
+    const schema = words.At(1)
+    const key = words.At(2)
+    if gio.SchemaKeyType(schema, key) != "b" return false
+    gio.NewSettings(schema).GetBoolean(key)
+}
+
+// Names where an autostart entry comes from.
+enum AutostartKind {
+    // Lives in the user autostart directory.
+    User
+    // Lives in the /opt/local prefix.
+    Prefix
+    // Lives in a system directory.
+    System
+}
+
+// Holds an autostart entry file and where it comes from.
+struct AutostartEntry {
+    // Holds the path of the file.
+    Path String
+    // Holds where it comes from.
+    Kind AutostartKind
+}
+
+// Reads and changes the autostart entries of the user, over the entries
+// of the system.
+struct Autostart {
+    // Holds the user autostart directory.
+    Directory String
+    prefixDirectories texts.List
+    systemDirectories texts.List
+
+    // Lists the entries that launch at login on a desktop.
+    fn LaunchableEntries(self, desktop String) texts.List {
+        var found = texts.NewList()
+        var entries = self.effectiveEntries()
+        while true {
+            match entries.Dequeue() {
+                Some(entry): {
+                    if launches(entry, desktop) {
+                        found.Append(text.Copy(entry.Path))
+                    }
+                }
+                None: {
+                    break
+                }
+            }
+        }
+        found
+    }
+
+    // Lists the entries Settings shows.
+    fn VisibleEntries(self) texts.List {
+        var found = texts.NewList()
+        var entries = self.effectiveEntries()
+        while true {
+            match entries.Dequeue() {
+                Some(entry): {
+                    if visible(entry) {
+                        found.Append(text.Copy(entry.Path))
+                    }
+                }
+                None: {
+                    break
+                }
+            }
+        }
+        found
+    }
+
+    // Tells whether a path lies outside the user directory.
+    fn IsSystemEntry(self, path String) bool {
+        ParentPath(path) != self.Directory
+    }
+
+    // Lists the desktop files of the user directory in name order.
+    fn Entries(self) texts.List {
+        var found = texts.NewList()
+        const names = sortedTexts(DirectoryNames(self.Directory))
+        var index = 0
+        while index < names.Len() {
+            if text.EndsWith(names.At(index), ".desktop") {
+                found.Append(self.Directory + "/" + names.At(index))
+            }
+            index += 1
+        }
+        found
+    }
+
+    // Tells whether an app id starts at login.
+    fn Contains(self, desktopId String) bool {
+        const path = self.Directory + "/" + desktopId
+        if exists(path) return !AutostartHidden(path)
+        const system = self.systemEntryNamed(desktopId)
+        if system == "" return false
+        const prefix = self.prefixDirectories.Contains(ParentPath(system))
+        AutostartEntryLaunches(system, !prefix, "")
+    }
+
+    // Makes an app start at login from its desktop file; tells whether the
+    // entry was written.
+    fn AddApp(
+        self,
+        desktopId String,
+        sourcePath String,
+        name String,
+        command String,
+        icon String
+    ) bool {
+        var file = keyfile.New()
+        if sourcePath != "" {
+            const flags = keyfile.Flags {
+                KeepComments = true
+                KeepTranslations = true
+            }
+            const opened = keyfile.Open(sourcePath, flags)
+            match opened {
+                Ok(found): {
+                    file = found
+                }
+                Err(problem): {
+                    file = minimalEntry(name, command, icon)
+                }
+            }
+        } else {
+            file = minimalEntry(name, command, icon)
+        }
+        self.write(desktopId, $file)
+    }
+
+    // Makes a command start at login; tells whether the entry was written.
+    fn AddCommand(self, command String) bool {
+        const program = texts.Fields(command)
+        var named = ""
+        if program.Len() > 0 {
+            named = texts.Replace(BaseName(program.At(0)), "/", "_")
+        }
+        if named == "" {
+            named = "command"
+        }
+        const file = minimalEntry(named, command, "")
+        self.write("custom-" + named + ".desktop", $file)
+    }
+
+    // Stops an entry from starting at login, hiding a system entry behind
+    // a user one; tells whether it worked.
+    fn Remove(self, path String) bool {
+        const name = BaseName(path)
+        const system = self.systemEntryNamed(name)
+        if self.IsSystemEntry(path) {
+            if system == path return self.hide(name)
+            return false
+        }
+        if system != "" return self.hide(name)
+        fs.RemoveFile(path) else {
+            return false
+        }
+        true
+    }
+
+    fn write(self, name String, $file keyfile.KeyFile) bool {
+        var entry = $file
+        const key = "X-GNOME-Autostart-enabled"
+        entry.SetBoolean(desktopGroup(), key, true) else {
+            return false
+        }
+        self.save(name, entry)
+    }
+
+    fn save(self, name String, file keyfile.KeyFile) bool {
+        if !EnsureDirectory(self.Directory) return false
+        const path = self.Directory + "/" + name
+        fs.WriteTextAtomic(path, file.Text(), 1048576) else {
+            return false
+        }
+        true
+    }
+
+    fn hide(self, name String) bool {
+        var file = minimalEntry(name, "true", "")
+        file.SetBoolean(desktopGroup(), "Hidden", true) else {
+            return false
+        }
+        self.save(name, file)
+    }
+
+    fn systemEntryNamed(self, name String) String {
+        var index = 0
+        while index < self.prefixDirectories.Len() {
+            const path = self.prefixDirectories.At(index) + "/" + name
+            index += 1
+            if exists(path) return path
+        }
+        index = 0
+        while index < self.systemDirectories.Len() {
+            const path = self.systemDirectories.At(index) + "/" + name
+            index += 1
+            if exists(path) return path
+        }
+        ""
+    }
+
+    fn effectiveEntries(self) own collections.Queue<AutostartEntry> {
+        var seen = texts.NewList()
+        var list = collections.NewList<AutostartEntry>()
+        addEntries(self.Directory, .User, &seen, &list)
+        var index = 0
+        while index < self.prefixDirectories.Len() {
+            addEntries(self.prefixDirectories.At(index), .Prefix, &seen, &list)
+            index += 1
+        }
+        index = 0
+        while index < self.systemDirectories.Len() {
+            addEntries(self.systemDirectories.At(index), .System, &seen, &list)
+            index += 1
+        }
+        var sorted = collections.Sort<AutostartEntry>(
+            $list,
+            fn(left AutostartEntry, right AutostartEntry) i32 {
+                text.Compare(BaseName(left.Path), BaseName(right.Path))
+            }
+        )
+        var entries = collections.NewQueue<AutostartEntry>()
+        while true {
+            match sorted.PopFront() {
+                Some(entry): entries.Enqueue($entry)
+                None: {
+                    break
+                }
+            }
+        }
+        $entries
+    }
+}
+
+fn launches(entry AutostartEntry, desktop String) bool {
+    match entry.Kind {
+        User: AutostartEntryLaunches(entry.Path, false, desktop)
+        Prefix: AutostartEntryLaunches(entry.Path, false, desktop)
+        System: AutostartEntryLaunches(entry.Path, true, desktop)
+    }
+}
+
+fn visible(entry AutostartEntry) bool {
+    match entry.Kind {
+        User: !AutostartHidden(entry.Path)
+        Prefix: AutostartEntryLaunches(entry.Path, false, "")
+        System: AutostartEntryLaunches(entry.Path, true, "")
+    }
+}
+
+fn addEntries(
+    directory String,
+    kind AutostartKind,
+    &seen texts.List,
+    &list collections.List<AutostartEntry>
+) void {
+    const names = DirectoryNames(directory)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if !text.EndsWith(name, ".desktop") || seen.Contains(name) continue
+        seen.Append(text.Copy(name))
+        list.PushFront(
+            AutostartEntry { Path = directory + "/" + name Kind = kind }
+        )
+    }
+}
+
+fn minimalEntry(name String, command String, icon String) keyfile.KeyFile {
+    var file = keyfile.New()
+    const group = desktopGroup()
+    file.SetString(group, "Type", "Application") else {
+        return file
+    }
+    file.SetString(group, "Name", name) else {
+        return file
+    }
+    file.SetString(group, "Exec", command) else {
+        return file
+    }
+    file.SetBoolean(group, "Terminal", false) else {
+        return file
+    }
+    if icon != "" {
+        file.SetString(group, "Icon", icon) else {
+            return file
+        }
+    }
+    file
+}
+
+// Creates a directory and its parents; tells whether it exists after.
+fn EnsureDirectory(path String) bool {
+    if exists(path) return true
+    const parent = ParentPath(path)
+    if parent != "" && parent != path && !EnsureDirectory(parent) return false
+    fs.CreateDirectory(path) else {
+        return exists(path)
+    }
+    true
+}
+
+// Returns the last part of a path.
+fn BaseName(path String) String {
+    const length = text.ByteLen(path)
+    var start u64 = 0
+    var index u64 = 0
+    while index < length {
+        if texts.ByteAt(path, index) == 47 {
+            start = index + 1
+        }
+        index += 1
+    }
+    texts.Slice(path, start, length)
+}
+
+// Returns the directory part of a path, or an empty text.
+fn ParentPath(path String) String {
+    const length = text.ByteLen(path)
+    var last u64 = 0
+    var found = false
+    var index u64 = 0
+    while index < length {
+        if texts.ByteAt(path, index) == 47 {
+            last = index
+            found = true
+        }
+        index += 1
+    }
+    if !found return ""
+    if last == 0 return "/"
+    texts.Slice(path, 0, last)
+}
+
+// Returns autostart over the user directory and the system ones.
+fn NewAutostart() Autostart {
+    var prefix = texts.NewList()
+    prefix.Append(PrefixAutostartDirectory())
+    Autostart {
+        Directory = xdg.ConfigHome() + "/autostart"
+        prefixDirectories = prefix
+        systemDirectories = DefaultAutostartSystemDirectories()
+    }
+}
+
+// Returns autostart over chosen directories, as tests use.
+fn AutostartWith(
+    userDirectory String,
+    prefixDirectories texts.List,
+    systemDirectories texts.List
+) Autostart {
+    Autostart {
+        Directory = text.Copy(userDirectory)
+        prefixDirectories = CopyTexts(prefixDirectories)
+        systemDirectories = CopyTexts(systemDirectories)
+    }
+}

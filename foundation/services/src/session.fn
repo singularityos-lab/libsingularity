@@ -1,0 +1,188 @@
+package singularity.services
+
+import std.collections
+
+import std.text
+import sit.glib
+import singularity
+import singularity.system
+
+// Locks, ends and powers off the session of the user.
+//
+// Keep it for the life of the session: the lock screen it starts reports
+// its end into it.
+struct Session {
+    session singularity.Bus
+    system singularity.Bus
+    lockscreen glib.Cell
+    // Holds the process id of the running lock screen, or 0.
+    LockscreenPid i32
+
+    // Tells whether the Singularity lock screen this session started runs.
+    fn Locked(self) bool {
+        self.lockscreen.Get() != 0
+    }
+
+    // Drops the quick unlock and locks the screen, so only the password
+    // opens it again.
+    fn Lockdown(&self) bool {
+        const disarmed = system.QuickUnlockLockdown()
+        self.LockScreen()
+        disarmed
+    }
+
+    // Locks the screen with the Singularity lock screen, else the login
+    // manager, the screen saver or a known external locker; tells whether
+    // one of them took it.
+    fn LockScreen(&self) bool {
+        if self.Locked() return true
+        const lockscreen = system.FindSingularityProgram(
+            "singularity-lockscreen"
+        )
+        if lockscreen != "" {
+            const flag = self.lockscreen.Ref()
+            var command = collections.NewQueue<String>()
+            command.Enqueue(text.Copy(lockscreen))
+            const started = glib.SpawnWatched(
+                $command,
+                fn(status i32) void capture(flag) {
+                    discard status
+                    flag.Set(0)
+                }
+            )
+            match started {
+                Ok(pid): {
+                    self.lockscreen.Ref().Set(1)
+                    self.LockscreenPid = pid
+                    return true
+                }
+                Err(problem): {}
+            }
+        }
+        const locked = self.system.CallSync(
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1/session/auto",
+            "org.freedesktop.login1.Session",
+            "Lock",
+            singularity.VariantTuple0(),
+            5000
+        )
+        match locked {
+            Ok(reply): {
+                return true
+            }
+            Err(problem): {}
+        }
+        const saver = self.session.CallSync(
+            "org.freedesktop.ScreenSaver",
+            "/org/freedesktop/ScreenSaver",
+            "org.freedesktop.ScreenSaver",
+            "Lock",
+            singularity.VariantTuple0(),
+            5000
+        )
+        match saver {
+            Ok(reply): {
+                return true
+            }
+            Err(problem): {}
+        }
+        externalLocker()
+    }
+
+    // Ends the session through the login manager.
+    fn Logout(self) String {
+        const ended = self.system.CallSync(
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1/session/self",
+            "org.freedesktop.login1.Session",
+            "Terminate",
+            singularity.VariantTuple0(),
+            5000
+        )
+        match ended {
+            Ok(reply): ""
+            Err(problem): problem
+        }
+    }
+
+    // Powers the machine off: through the session broker on Sinty OS,
+    // else the login manager. Returns an empty text or the error.
+    fn Shutdown(self) String {
+        self.power("PowerOff")
+    }
+
+    // Restarts the machine, as Shutdown does.
+    fn Reboot(self) String {
+        self.power("Reboot")
+    }
+
+    fn power(self, method String) String {
+        if system.IsSintyOs() {
+            const broker = self.session.CallSync(
+                "dev.sinty.ush.Broker",
+                "/dev/sinty/ush/Broker",
+                "dev.sinty.ush.Broker1",
+                method,
+                singularity.VariantTuple0(),
+                5000
+            )
+            match broker {
+                Ok(reply): {
+                    return ""
+                }
+                Err(problem): {
+                    return problem
+                }
+            }
+        }
+        const done = self.system.CallSync(
+            "org.freedesktop.login1",
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+            method,
+            singularity.VariantTuple1(singularity.VariantBool(true)),
+            5000
+        )
+        match done {
+            Ok(reply): ""
+            Err(problem): problem
+        }
+    }
+}
+
+fn externalLocker() bool {
+    const lockers = ["swaylock", "gtklock", "hyprlock", "waylock"]
+    for locker in lockers {
+        const found = system.FindProgram(locker)
+        if found == "" continue
+        var command = collections.NewQueue<String>()
+        command.Enqueue(text.Copy(found))
+        const started = glib.SpawnWatched(
+            $command,
+            fn(status i32) void {
+                discard status
+            }
+        )
+        match started {
+            Ok(pid): {
+                return true
+            }
+            Err(problem): {}
+        }
+    }
+    false
+}
+
+// Returns the session of the user over its session and system buses.
+fn NewSession(
+    session singularity.Bus,
+    systemBus singularity.Bus
+) own Session {
+    own Session {
+        session = session
+        system = systemBus
+        lockscreen = glib.NewCell()
+        LockscreenPid = 0
+    }
+}

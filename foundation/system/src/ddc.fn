@@ -17,8 +17,6 @@ extern c fn writeFile(
 
 extern c fn control(descriptor i32, request u64, ...) i32 as ioctl
 
-extern c fn sleepMicroseconds(microseconds u64) void as g_usleep
-
 // Returns the VCP code of the brightness feature.
 fn VcpBrightness() u8 {
     16
@@ -103,7 +101,7 @@ struct Ddc {
         unsafe {
             const sent = writeFile(descriptor, addressOf(request[0]), 5)
             if sent == 5 {
-                sleepMicroseconds(40000)
+                glib.Usleep(40000)
                 const got = readFile(descriptor, addressOf(reply[0]), 11)
                 if got == 11 {
                     result = DecodeVcpReply(reply, code)
@@ -124,7 +122,7 @@ struct Ddc {
         unsafe {
             sent = writeFile(descriptor, addressOf(request[0]), 7)
             discard closeFile(descriptor)
-            sleepMicroseconds(50000)
+            glib.Usleep(50000)
         }
         sent == 7
     }

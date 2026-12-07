@@ -1,0 +1,101 @@
+package singularity.system
+
+import std.text
+import reals
+import texts
+
+// Describes the keyboard backlight LED of the machine.
+struct KeyboardBacklight {
+    // Holds the LED name under /sys/class/leds.
+    Name String
+    // Holds the LED directory.
+    Path String
+    // Holds the top raw level, at least 1.
+    MaxBrightness i32
+    // Holds the raw level last read or set.
+    RawLevel i32
+
+    // Counts the steps, off included.
+    fn Levels(self) i32 {
+        self.MaxBrightness + 1
+    }
+
+    // Returns the brightness in percent.
+    fn Percent(self) f64 {
+        realInt(self.RawLevel) * 100.0 / realInt(self.MaxBrightness)
+    }
+
+    // Reads the level again; tells whether it moved.
+    fn Read(&self) bool {
+        const raw = lineOr(self.Path + "/brightness", "")
+        if raw == "" return false
+        var level = leadingInt(raw)
+        if level < 0 {
+            level = 0
+        }
+        if level > self.MaxBrightness {
+            level = self.MaxBrightness
+        }
+        const moved = level != self.RawLevel
+        self.RawLevel = level
+        moved
+    }
+
+    // Returns the raw level of a brightness in percent.
+    fn RawFor(self, percent f64) i32 {
+        const clamped = reals.Clamped(percent, 0.0, 100.0)
+        const top = realInt(self.MaxBrightness)
+        const raw = intOf(reals.Whole(clamped / 100.0 * top))
+        if raw < 0 return 0
+        if raw > self.MaxBrightness return self.MaxBrightness
+        raw
+    }
+
+    // Returns the percent one step up or down from now.
+    fn Step(self, up bool) f64 {
+        const step = 100.0 / realInt(self.MaxBrightness)
+        if up return reals.Clamped(self.Percent() + step, 0.0, 100.0)
+        reals.Clamped(self.Percent() - step, 0.0, 100.0)
+    }
+
+    // Returns the percent of the next level, wrapping from full to off.
+    fn NextLevel(self) f64 {
+        const next = (self.RawLevel + 1) % self.Levels()
+        realInt(next) * 100.0 / realInt(self.MaxBrightness)
+    }
+
+    // Returns the file the kernel marks when the firmware changes the
+    // level, for a caller to watch.
+    fn HardwareChangePath(self) String {
+        self.Path + "/brightness_hw_changed"
+    }
+}
+
+// Finds the keyboard backlight of a leds directory such as
+// /sys/class/leds.
+fn FindKeyboardBacklight(directory String) Option<KeyboardBacklight> {
+    const names = DirectoryNames(directory)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        const keyboard = text.Contains(texts.Lower(name), "keyboard")
+        if !text.Contains(name, "kbd_backlight") && !keyboard continue
+        const path = directory + "/" + name
+        const raw = lineOr(path + "/max_brightness", "")
+        if raw == "" return .None
+        var top = leadingInt(raw)
+        if top <= 0 {
+            top = 1
+        }
+        var light = KeyboardBacklight {
+            Name = text.Copy(name)
+            Path = path
+            MaxBrightness = top
+            RawLevel = 0
+        }
+        discard light.Read()
+        return .Some(light)
+    }
+    .None
+}

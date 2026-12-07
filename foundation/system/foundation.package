@@ -12,3 +12,7 @@ dependency texts ^0.1.13 registry foundation
 dependency sit.glib 0.1.0 path ../../../sit/foundation/glib
 native_link sinty-system-core
 native_link m
+dependency keyfile ^0.1.0 registry foundation
+dependency xdg ^0.1.1 registry foundation
+dependency sit.gio 0.1.0 path ../../../sit/foundation/gio
+dependency singularity.collections 0.1.0 path ../collections

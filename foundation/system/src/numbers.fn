@@ -1,5 +1,8 @@
 package singularity.system
 
+import reals
+import sit.glib
+
 fn unsignedOf(value i64) u64 {
     const converted = u64.From(value) else {
         return 0
@@ -14,9 +17,13 @@ fn intOf(value i64) i32 {
     converted
 }
 
-extern c fn zeroedBytes(size usize) *u8 as g_malloc0
+fn zeroedBytes(size usize) *u8 {
+    glib.ZeroedMemory(size)
+}
 
-extern c fn releaseBytes(memory *void) void as g_free
+fn releaseBytes(memory *void) void {
+    glib.FreeMemory(memory)
+}
 
 fn signedOf(value u64) i64 {
     const converted = i64.From(value) else {
@@ -37,4 +44,23 @@ fn sizeOf(value i32) usize {
         return 0
     }
     converted
+}
+
+fn atLeastZero(value i64) i64 {
+    if value < 0 return 0
+    value
+}
+
+fn largerInt(left i32, right i32) i32 {
+    if left > right return left
+    right
+}
+
+fn absInt(value i32) i32 {
+    if value < 0 return -value
+    value
+}
+
+fn realInt(value i32) f64 {
+    reals.Of(i64.From(value))
 }

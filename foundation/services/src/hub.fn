@@ -1,0 +1,536 @@
+package singularity.services
+
+import std.collections
+import std.text
+import sit.glib
+import singularity
+import texts
+
+// Returns the action name apps install to receive hub actions.
+fn HubActionName() String {
+    "hub-action"
+}
+
+// Names what a hub item is.
+enum HubItemKind {
+    // A mail.
+    Email
+    // A text message.
+    TextMessage
+    // A chat message.
+    Chat
+    // A call.
+    Call
+    // A missed call.
+    MissedCall
+    // A voicemail.
+    Voicemail
+    // A calendar invitation.
+    Invite
+    // A social update.
+    Social
+    // Any other notification.
+    Notification
+}
+
+fn hubKinds() String {
+    "email=0;text=1;chat=2;call=3;missed-call=4;voicemail=5;" +
+        "invite=6;social=7;notification=8"
+}
+
+methods HubItemKind {
+    // Returns the key used on the bus.
+    fn Key(self) String {
+        match self {
+            Email: "email"
+            TextMessage: "text"
+            Chat: "chat"
+            Call: "call"
+            MissedCall: "missed-call"
+            Voicemail: "voicemail"
+            Invite: "invite"
+            Social: "social"
+            Notification: "notification"
+        }
+    }
+
+    // Returns the app that opens the item, or an empty text.
+    fn AppId(self) String {
+        match self {
+            Email: "dev.sinty.lettere"
+            TextMessage: "dev.sinty.messages"
+            Chat: "dev.sinty.messages"
+            Call: "dev.sinty.phone"
+            MissedCall: "dev.sinty.phone"
+            Voicemail: "dev.sinty.phone"
+            Invite: "dev.sinty.calendar"
+            Social: "dev.sinty.contacts"
+            Notification: ""
+        }
+    }
+
+    // Returns the icon of the item.
+    fn IconName(self, unread bool) String {
+        match self {
+            Email: {
+                if unread return "mail-unread-symbolic"
+                return "mail-read-symbolic"
+            }
+            TextMessage: "mail-message-new-symbolic"
+            Chat: "mail-message-new-symbolic"
+            Call: "call-incoming-symbolic"
+            MissedCall: "call-missed-symbolic"
+            Voicemail: "call-start-symbolic"
+            Invite: "x-office-calendar-symbolic"
+            Social: "system-users-symbolic"
+            Notification: "preferences-system-notifications-symbolic"
+        }
+    }
+}
+
+// Reads an item kind key; unknown keys are notifications.
+fn HubItemKindOf(key String) HubItemKind {
+    const code = pairLookupIn(hubKinds(), key)
+    if code == "0" return .Email
+    if code == "1" return .TextMessage
+    if code == "2" return .Chat
+    if code == "3" return .Call
+    hubItemKindOfRest(key)
+}
+
+fn hubItemKindOfRest(key String) HubItemKind {
+    const code = pairLookupIn(hubKinds(), key)
+    if code == "4" return .MissedCall
+    if code == "5" return .Voicemail
+    if code == "6" return .Invite
+    if code == "7" return .Social
+    .Notification
+}
+
+fn pairLookupIn(table String, key String) String {
+    const pairs = texts.Split(table, 59)
+    var index = 0
+    while index < pairs.Len() {
+        const halves = texts.Cut(pairs.At(index), "=")
+        index += 1
+        if halves.Found && halves.Before == key return text.Copy(halves.After)
+    }
+    ""
+}
+
+// Names what an account feeds into the hub.
+enum HubAccountKind {
+    // Notifications.
+    Notifications
+    // Messaging.
+    Messaging
+    // Text messages.
+    TextMessages
+    // Mail.
+    Email
+    // Social updates.
+    Social
+    // Calls.
+    Calls
+    // Voicemail.
+    Voicemail
+}
+
+methods HubAccountKind {
+    // Returns the key used on the bus.
+    fn Key(self) String {
+        match self {
+            Notifications: "notifications"
+            Messaging: "messaging"
+            TextMessages: "text"
+            Email: "email"
+            Social: "social"
+            Calls: "calls"
+            Voicemail: "voicemail"
+        }
+    }
+}
+
+// Reads an account kind key; unknown keys are voicemail.
+fn HubAccountKindOf(key String) HubAccountKind {
+    if key == "notifications" return .Notifications
+    if key == "messaging" return .Messaging
+    if key == "text" return .TextMessages
+    if key == "email" return .Email
+    if key == "social" return .Social
+    if key == "calls" return .Calls
+    .Voicemail
+}
+
+// Describes an account that feeds the hub.
+struct HubAccount {
+    // Holds the account id.
+    Id String
+    // Holds the name shown.
+    Name String
+    // Holds a second line, such as the address.
+    Detail String
+    // Holds the icon.
+    IconName String
+    // Tells what the account feeds.
+    Kind HubAccountKind
+    // Holds the app behind the account.
+    AppId String
+
+    // Returns the account as an a{sv} dictionary.
+    fn ToVariant(self) singularity.Variant {
+        var entries = singularity.NewVariantBuilder("a{sv}")
+        entries.AddEntry("id", singularity.VariantText(self.Id))
+        entries.AddEntry("name", singularity.VariantText(self.Name))
+        entries.AddEntry("detail", singularity.VariantText(self.Detail))
+        entries.AddEntry("icon", singularity.VariantText(self.IconName))
+        entries.AddEntry("kind", singularity.VariantText(self.Kind.Key()))
+        entries.AddEntry("app", singularity.VariantText(self.AppId))
+        entries.End()
+    }
+}
+
+// Reads an account from an a{sv} dictionary; none without an id.
+fn HubAccountOf(value singularity.Variant) Option<HubAccount> {
+    if !value.Is("a{sv}") return .None
+    const id = value.LookupText("id", "")
+    if id == "" return .None
+    .Some(
+        HubAccount {
+            Id = id
+            Name = value.LookupText("name", "")
+            Detail = value.LookupText("detail", "")
+            IconName = value.LookupText("icon", "mail-unread-symbolic")
+            Kind = HubAccountKindOf(value.LookupText("kind", ""))
+            AppId = value.LookupText("app", "")
+        }
+    )
+}
+
+// Describes one item in the hub.
+struct HubItem {
+    // Holds the item id within its account.
+    Id String
+    // Holds the account id.
+    Account String
+    // Tells what the item is.
+    Kind HubItemKind
+    // Holds the sender.
+    Sender String
+    // Holds the subject.
+    Subject String
+    // Holds a short preview.
+    Preview String
+    // Holds the time in seconds since 1970.
+    Timestamp i64
+    // Tells whether it was not read yet.
+    Unread bool
+    // Tells whether it is important.
+    Priority bool
+    // Tells whether it is flagged.
+    Flagged bool
+    // Tells whether it carries files.
+    Attachment bool
+    // Counts the grouped items, at least 1.
+    Count i32
+    // Holds the app that opens it.
+    AppId String
+    // Holds what the app opens.
+    Target String
+    // Holds an icon.
+    Icon String
+    // Holds the plain body.
+    Body String
+    // Holds the body as markup.
+    Markup String
+    // Holds attached file addresses.
+    Files texts.List
+    // Holds encoded actions, see HubAction.
+    Actions texts.List
+
+    // Returns the key that tells items apart across accounts.
+    fn Key(self) String {
+        self.Account + "\n" + self.Id
+    }
+
+    // Returns the item as an a{sv} dictionary.
+    fn ToVariant(self) singularity.Variant {
+        var entries = singularity.NewVariantBuilder("a{sv}")
+        entries.AddEntry("id", singularity.VariantText(self.Id))
+        entries.AddEntry("account", singularity.VariantText(self.Account))
+        entries.AddEntry("kind", singularity.VariantText(self.Kind.Key()))
+        entries.AddEntry("sender", singularity.VariantText(self.Sender))
+        entries.AddEntry("subject", singularity.VariantText(self.Subject))
+        entries.AddEntry("preview", singularity.VariantText(self.Preview))
+        entries.AddEntry("time", singularity.VariantInt64(self.Timestamp))
+        entries.AddEntry("unread", singularity.VariantBool(self.Unread))
+        entries.AddEntry("priority", singularity.VariantBool(self.Priority))
+        entries.AddEntry("flagged", singularity.VariantBool(self.Flagged))
+        const attachment = singularity.VariantBool(self.Attachment)
+        entries.AddEntry("attachment", attachment)
+        entries.AddEntry("count", singularity.VariantInt32(self.Count))
+        entries.AddEntry("app", singularity.VariantText(self.AppId))
+        entries.AddEntry("target", singularity.VariantText(self.Target))
+        entries.AddEntry("icon", singularity.VariantText(self.Icon))
+        entries.AddEntry("body", singularity.VariantText(self.Body))
+        entries.AddEntry("markup", singularity.VariantText(self.Markup))
+        entries.AddEntry("files", singularity.VariantStrings(self.Files))
+        entries.AddEntry("actions", singularity.VariantStrings(self.Actions))
+        entries.End()
+    }
+}
+
+// Returns a new unread item.
+fn NewHubItem(account String, id String, kind HubItemKind) HubItem {
+    HubItem {
+        Id = text.Copy(id)
+        Account = text.Copy(account)
+        Kind = kind
+        Sender = ""
+        Subject = ""
+        Preview = ""
+        Timestamp = glib.GetRealTime() / 1000000
+        Unread = true
+        Priority = false
+        Flagged = false
+        Attachment = false
+        Count = 1
+        AppId = ""
+        Target = ""
+        Icon = ""
+        Body = ""
+        Markup = ""
+        Files = texts.NewList()
+        Actions = texts.NewList()
+    }
+}
+
+fn lookupTexts(value singularity.Variant, key String) texts.List {
+    match value.Lookup(key) {
+        Some(found): {
+            if found.Is("as") return found.Strings()
+            var list = texts.NewList()
+            if !found.Is("av") return list
+            var index = 0
+            while index < found.Len() {
+                const inner = found.At(index).Unboxed()
+                index += 1
+                if inner.Is("s") {
+                    list.Append(inner.Text())
+                }
+            }
+            list
+        }
+        None: texts.NewList()
+    }
+}
+
+fn lookupTime(value singularity.Variant) i64 {
+    match value.Lookup("time") {
+        Some(found): {
+            if found.Is("x") return found.Int64()
+            return glib.GetRealTime() / 1000000
+        }
+        None: glib.GetRealTime() / 1000000
+    }
+}
+
+fn lookupCount(value singularity.Variant) i32 {
+    match value.Lookup("count") {
+        Some(found): {
+            if !found.Is("i") return 1
+            if found.Int32() < 1 return 1
+            found.Int32()
+        }
+        None: 1
+    }
+}
+
+// Reads an item from an a{sv} dictionary; none without id or account.
+fn HubItemOf(value singularity.Variant) Option<HubItem> {
+    if !value.Is("a{sv}") return .None
+    const id = value.LookupText("id", "")
+    const account = value.LookupText("account", "")
+    if id == "" || account == "" return .None
+    const kind = HubItemKindOf(value.LookupText("kind", ""))
+    var item = NewHubItem(account, id, kind)
+    item.Sender = value.LookupText("sender", "")
+    item.Subject = value.LookupText("subject", "")
+    item.Preview = value.LookupText("preview", "")
+    item.Timestamp = lookupTime(value)
+    item.Unread = value.LookupBool("unread", true)
+    item.Priority = value.LookupBool("priority", false)
+    item.Flagged = value.LookupBool("flagged", false)
+    item.Attachment = value.LookupBool("attachment", false)
+    item.Count = lookupCount(value)
+    item.AppId = value.LookupText("app", "")
+    item.Target = value.LookupText("target", "")
+    item.Icon = value.LookupText("icon", "")
+    item.Body = value.LookupText("body", "")
+    item.Markup = value.LookupText("markup", "")
+    item.Files = lookupTexts(value, "files")
+    item.Actions = lookupTexts(value, "actions")
+    .Some(item)
+}
+
+// Describes an action offered on an item.
+struct HubAction {
+    // Holds the action id passed back to the app.
+    Id String
+    // Holds the label; empty for the default actions, which the interface
+    // names from the id.
+    Label String
+    // Holds the icon.
+    IconName String
+
+    // Returns the action as id, label and icon separated by tabs.
+    fn Encode(self) String {
+        self.Id + "\t" + self.Label + "\t" + self.IconName
+    }
+}
+
+// Reads an encoded action; none without an id and a label field.
+fn HubActionOf(spec String) Option<HubAction> {
+    const parts = texts.Split(spec, 9)
+    if parts.Len() < 2 || parts.At(0) == "" return .None
+    var icon = ""
+    if parts.Len() > 2 {
+        icon = parts.At(2)
+    }
+    .Some(
+        HubAction {
+            Id = parts.At(0)
+            Label = parts.At(1)
+            IconName = icon
+        }
+    )
+}
+
+fn hubAction(id String, icon String) HubAction {
+    HubAction { Id = text.Copy(id) Label = "" IconName = text.Copy(icon) }
+}
+
+// Returns the actions an item kind offers when its app names none: reply,
+// reply-all, forward, call, message, accept or decline.
+fn DefaultHubActions(kind HubItemKind) own collections.Queue<HubAction> {
+    var list = collections.NewQueue<HubAction>()
+    match kind {
+        Email: {
+            list.Enqueue(hubAction("reply", "mail-reply-sender-symbolic"))
+            list.Enqueue(hubAction("reply-all", "mail-reply-all-symbolic"))
+            list.Enqueue(hubAction("forward", "mail-forward-symbolic"))
+        }
+        TextMessage: {
+            list.Enqueue(hubAction("reply", "mail-reply-sender-symbolic"))
+        }
+        Chat: {
+            list.Enqueue(hubAction("reply", "mail-reply-sender-symbolic"))
+        }
+        Invite: {
+            list.Enqueue(hubAction("accept", "object-select-symbolic"))
+            list.Enqueue(hubAction("decline", "window-close-symbolic"))
+        }
+        Notification: {}
+        Social: {}
+        _: {
+            list.Enqueue(hubAction("call", "call-start-symbolic"))
+            list.Enqueue(hubAction("message", "mail-message-new-symbolic"))
+        }
+    }
+    $list
+}
+
+fn hubSend(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant
+) void {
+    if !bus.HasOwner("dev.sinty.Hub") return
+    bus.Call(
+        "dev.sinty.Hub",
+        "/dev/sinty/Hub",
+        "dev.sinty.Hub1",
+        method,
+        parameters,
+        5000,
+        fn(reply Option<singularity.Variant>, failure String) void {
+            discard reply
+            discard failure
+        }
+    )
+}
+
+// Registers an account with the hub, when the hub runs.
+fn RegisterHubAccount(bus singularity.Bus, account HubAccount) void {
+    hubSend(
+        bus,
+        "RegisterAccount",
+        singularity.VariantTuple1(account.ToVariant())
+    )
+}
+
+// Publishes an item to the hub, when the hub runs.
+fn PublishHubItem(bus singularity.Bus, item HubItem) void {
+    hubSend(bus, "Publish", singularity.VariantTuple1(item.ToVariant()))
+}
+
+// Withdraws an item from the hub, when the hub runs.
+fn WithdrawHubItem(bus singularity.Bus, account String, id String) void {
+    hubSend(
+        bus,
+        "Withdraw",
+        singularity.VariantTuple2(
+            singularity.VariantText(account),
+            singularity.VariantText(id)
+        )
+    )
+}
+
+// Returns the bus name and object path of an app id.
+fn HubAppAddress(appId String) texts.List {
+    var name = text.Copy(appId)
+    if text.EndsWith(appId, ".desktop") {
+        name = texts.Slice(appId, 0, text.ByteLen(appId) - 8)
+    }
+    const path = "/" + texts.Replace(texts.Replace(name, ".", "/"), "-", "_")
+    var address = texts.NewList()
+    address.Append($name)
+    address.Append($path)
+    address
+}
+
+// Sends an item action to the app that owns the item, through its
+// hub-action application action.
+fn DeliverHubAction(
+    bus singularity.Bus,
+    appId String,
+    account String,
+    id String,
+    actionName String
+) void {
+    const address = HubAppAddress(appId)
+    const parameter = singularity.VariantTuple3(
+        singularity.VariantText(account),
+        singularity.VariantText(id),
+        singularity.VariantText(actionName)
+    )
+    var boxed = singularity.NewVariantBuilder("av")
+    boxed.Add(singularity.VariantBoxed(parameter))
+    var platform = singularity.NewVariantBuilder("a{sv}")
+    bus.Call(
+        address.At(0),
+        address.At(1),
+        "org.freedesktop.Application",
+        "ActivateAction",
+        singularity.VariantTuple3(
+            singularity.VariantText(HubActionName()),
+            boxed.End(),
+            platform.End()
+        ),
+        25000,
+        fn(reply Option<singularity.Variant>, failure String) void {
+            discard reply
+            discard failure
+        }
+    )
+}

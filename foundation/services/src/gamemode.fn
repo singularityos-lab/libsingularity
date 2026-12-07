@@ -1,0 +1,238 @@
+package singularity.services
+
+import std.process
+import std.text
+import singularity
+import singularity.system
+import texts
+
+// Drives game mode: Feral GameMode on the session bus when it runs, else a
+// held performance profile of the power profiles daemon.
+struct GameMode {
+    session singularity.Bus
+    system singularity.Bus
+    // Tells whether game mode can be turned on.
+    Available bool
+    // Tells whether game mode is on, by this desktop or another client.
+    Active bool
+    // Tells whether this desktop asked for game mode.
+    Requested bool
+    // Tells whether another client holds game mode.
+    HeldElsewhere bool
+    feral bool
+    profilesName String
+    registeredPid i32
+    hold u32
+    clients i32
+
+    // Finds a GameMode daemon or a power profiles daemon; tells whether
+    // the state changed.
+    fn Probe(&self) bool {
+        const feral = "com.feralinteractive.GameMode"
+        self.feral = self.session.HasOwner(feral) ||
+            activatableOn(self.session, feral)
+        self.Available = self.feral
+        if self.feral {
+            self.ReadClients()
+            return true
+        }
+        var index usize = 0
+        while index < 2 {
+            const backend = PowerProfilesBackend(index)
+            const name = text.Copy(backend.Name)
+            index += 1
+            if self.system.HasOwner(name) || activatableOn(self.system, name) {
+                self.profilesName = text.Copy(name)
+                self.Available = true
+                return true
+            }
+        }
+        true
+    }
+
+    // Reads how many clients hold Feral GameMode; tells whether the state
+    // changed.
+    fn ReadClients(&self) bool {
+        self.clients = 0
+        if self.feral {
+            const reply = self.session.CallSync(
+                "com.feralinteractive.GameMode",
+                "/com/feralinteractive/GameMode",
+                "org.freedesktop.DBus.Properties",
+                "Get",
+                singularity.VariantTuple2(
+                    singularity.VariantText("com.feralinteractive.GameMode"),
+                    singularity.VariantText("ClientCount")
+                ),
+                2000
+            )
+            match reply {
+                Ok(value): {
+                    const count = value.At(0).Unboxed()
+                    if count.Is("i") {
+                        self.clients = count.Int32()
+                    }
+                }
+                Err(problem): {}
+            }
+        }
+        self.update()
+    }
+
+    fn update(&self) bool {
+        var mine = 0
+        if self.registeredPid >= 0 {
+            mine = 1
+        }
+        const before = self.Active
+        const asked = self.Requested
+        const elsewhere = self.HeldElsewhere
+        self.Requested = self.registeredPid >= 0 || self.hold != 0
+        self.HeldElsewhere = self.clients > mine
+        self.Active = self.Requested || self.HeldElsewhere
+        const moved = before != self.Active || asked != self.Requested
+        moved || elsewhere != self.HeldElsewhere
+    }
+
+    // Follows a full screen app when automatic game mode is on.
+    fn OnFullscreenApp(&self, appId String, fullscreen bool) bool {
+        const automatic = SettingBool(
+            "dev.sinty.desktop",
+            "gamemode-auto",
+            false
+        )
+        if !automatic || !self.Available return false
+        if fullscreen return self.Activate(appId)
+        self.Deactivate()
+    }
+
+    // Turns game mode on; tells whether the state changed.
+    fn Activate(&self, reason String) bool {
+        if self.Requested return false
+        if self.feral {
+            const pid = intOfId(process.CurrentID())
+            const reply = self.session.CallSync(
+                "com.feralinteractive.GameMode",
+                "/com/feralinteractive/GameMode",
+                "com.feralinteractive.GameMode",
+                "RegisterGameByPID",
+                singularity.VariantTuple2(
+                    singularity.VariantInt32(pid),
+                    singularity.VariantInt32(pid)
+                ),
+                1000
+            ) else {
+                return false
+            }
+            discard reply
+            self.registeredPid = pid
+            if self.clients < 1 {
+                self.clients = 1
+            }
+            return self.update()
+        }
+        if self.profilesName == "" return false
+        var why = text.Copy(reason)
+        if why == "" {
+            why = "dev.sinty.desktop"
+        }
+        const name = text.Copy(self.profilesName)
+        const reply = self.system.CallSync(
+            name,
+            "/" + texts.Replace(name, ".", "/"),
+            name,
+            "HoldProfile",
+            singularity.VariantTuple3(
+                singularity.VariantText("performance"),
+                singularity.VariantText("Game Mode"),
+                singularity.VariantText(why)
+            ),
+            2000
+        ) else {
+            return false
+        }
+        self.hold = reply.At(0).Uint32()
+        self.update()
+    }
+
+    // Turns game mode off; tells whether the state changed.
+    fn Deactivate(&self) bool {
+        if !self.Requested return false
+        if self.feral && self.registeredPid >= 0 {
+            const pid = self.registeredPid
+            // GameMode forgets games that exit; a failed call is harmless.
+            discard self.session.CallSync(
+                "com.feralinteractive.GameMode",
+                "/com/feralinteractive/GameMode",
+                "com.feralinteractive.GameMode",
+                "UnregisterGameByPID",
+                singularity.VariantTuple2(
+                    singularity.VariantInt32(pid),
+                    singularity.VariantInt32(pid)
+                ),
+                1000
+            )
+            self.registeredPid = -1
+            if self.clients > 0 {
+                self.clients -= 1
+            }
+        }
+        if self.profilesName != "" && self.hold != 0 {
+            const name = text.Copy(self.profilesName)
+            // A hold the daemon already released needs no second release.
+            discard self.system.CallSync(
+                name,
+                "/" + texts.Replace(name, ".", "/"),
+                name,
+                "ReleaseProfile",
+                singularity.VariantTuple1(singularity.VariantUint32(self.hold)),
+                2000
+            )
+            self.hold = 0
+        }
+        self.update()
+    }
+}
+
+fn activatableOn(bus singularity.Bus, name String) bool {
+    const reply = bus.CallSync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListActivatableNames",
+        singularity.VariantTuple0(),
+        2000
+    ) else {
+        return false
+    }
+    reply.At(0).Strings().Contains(name)
+}
+
+// Returns game mode over a session and a system bus, probed once.
+fn NewGameMode(
+    session singularity.Bus,
+    systemBus singularity.Bus
+) GameMode {
+    var mode = GameMode {
+        session = session
+        system = systemBus
+        Available = false
+        Active = false
+        Requested = false
+        HeldElsewhere = false
+        feral = false
+        profilesName = ""
+        registeredPid = -1
+        hold = 0
+        clients = 0
+    }
+    discard mode.Probe()
+    mode
+}
+
+fn intOfId(value u64) i32 {
+    const converted = i32.From(value) else {
+        return -1
+    }
+    converted
+}

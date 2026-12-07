@@ -1,0 +1,352 @@
+package singularity.system
+
+import std.collections
+import std.format
+import std.fs
+import std.parse
+import std.text
+import reals
+import texts
+
+// Names what a sensor measures.
+enum SensorKind {
+    // Measures a processor die.
+    Cpu
+    // Measures a graphics die.
+    Gpu
+    // Measures something not recognised.
+    System
+    // Measures a neural accelerator.
+    Npu
+    // Measures a video engine.
+    Vpu
+    // Measures memory.
+    Memory
+    // Measures a drive.
+    Storage
+    // Measures a network adapter.
+    Network
+    // Measures the board.
+    Board
+}
+
+methods SensorKind {
+    // Tells whether two kinds are the same.
+    fn Same(self, other SensorKind) bool {
+        self.code() == other.code()
+    }
+
+    fn code(self) i32 {
+        match self {
+            Cpu: 0
+            Gpu: 1
+            System: 2
+            Npu: 3
+            Vpu: 4
+            Memory: 5
+            Storage: 6
+            Network: 7
+            Board: 8
+        }
+    }
+}
+
+// Tells how close a sensor is to the temperature the hardware acts on.
+enum Severity {
+    // Has plenty of margin.
+    Normal
+    // Is warm but not yet notable.
+    Warm
+    // Is close to the limit.
+    Hot
+    // Is at or past the limit.
+    Critical
+}
+
+// Returns room temperature, the floor a heat bar is drawn from.
+fn AmbientMillidegrees() i32 {
+    20000
+}
+
+// Returns the margin at or above which a sensor is unremarkable.
+fn NormalMarginMillidegrees() i32 {
+    25000
+}
+
+// Returns the margin at or above which a sensor is warm but not notable.
+fn WarmMarginMillidegrees() i32 {
+    12000
+}
+
+// Returns the limit assumed for a kind of sensor that reports none.
+fn FallbackLimit(kind SensorKind) i32 {
+    match kind {
+        Cpu: 100000
+        Gpu: 95000
+        Npu: 95000
+        Vpu: 95000
+        _: 85000
+    }
+}
+
+// Bands a temperature by the margin left before a limit.
+fn ClassifyTemperature(millidegrees i32, limitMillidegrees i32) Severity {
+    if limitMillidegrees <= 0 return .Normal
+    const margin = limitMillidegrees - millidegrees
+    if margin <= 0 return .Critical
+    if margin < WarmMarginMillidegrees() return .Hot
+    if margin < NormalMarginMillidegrees() return .Warm
+    .Normal
+}
+
+// Holds one temperature sensor as the kernel reports it.
+struct SensorReading {
+    // Holds the chip and label.
+    Label String
+    // Holds the temperature in millidegrees.
+    Millidegrees i32
+    // Holds what the sensor measures.
+    Kind SensorKind
+    // Holds the limit in millidegrees, reported or assumed.
+    LimitMillidegrees i32
+    // Tells whether the hardware reported the limit.
+    LimitIsReported bool
+    // Holds how close the sensor is to the limit.
+    Level Severity
+    // Tells whether the driver named the sensor.
+    IsLabelled bool
+
+    // Returns the degrees left before the limit, in millidegrees.
+    fn MarginMillidegrees(self) i32 {
+        self.LimitMillidegrees - self.Millidegrees
+    }
+
+    // Returns how full a heat bar from room temperature to the limit is.
+    fn HeatFraction(self) f64 {
+        const span = self.LimitMillidegrees - AmbientMillidegrees()
+        if span <= 0 return 0.0
+        const above = realInt(self.Millidegrees - AmbientMillidegrees())
+        reals.Clamped(above / realInt(span), 0.0, 1.0)
+    }
+
+    // Returns a copy of the reading.
+    fn Copy(self) SensorReading {
+        NewSensorReading(
+            self.Label,
+            self.Millidegrees,
+            self.Kind,
+            reportedLimit(self),
+            self.IsLabelled
+        )
+    }
+}
+
+fn reportedLimit(reading SensorReading) i32 {
+    if reading.LimitIsReported return reading.LimitMillidegrees
+    0
+}
+
+// Makes a reading; a limit of 0 means the hardware reported none.
+fn NewSensorReading(
+    label String,
+    millidegrees i32,
+    kind SensorKind,
+    limitMillidegrees i32,
+    isLabelled bool
+) SensorReading {
+    const reported = limitMillidegrees > 0
+    var limit = limitMillidegrees
+    if !reported {
+        limit = FallbackLimit(kind)
+    }
+    SensorReading {
+        Label = text.Copy(label)
+        Millidegrees = millidegrees
+        Kind = kind
+        LimitMillidegrees = limit
+        LimitIsReported = reported
+        Level = ClassifyTemperature(millidegrees, limit)
+        IsLabelled = isLabelled
+    }
+}
+
+// Holds one power rail.
+struct PowerReading {
+    // Holds the chip and label.
+    Label String
+    // Holds the power in milliwatts.
+    Milliwatts i32
+}
+
+// Tells who drives a fan.
+enum FanMode {
+    // Is not known.
+    Unknown
+    // Spins at full speed.
+    FullSpeed
+    // Follows a manual duty.
+    Manual
+    // Follows the firmware.
+    Automatic
+}
+
+// Holds one fan and its PWM control.
+struct FanReading {
+    // Holds the chip and label.
+    Label String
+    // Holds the speed.
+    Rpm i32
+    // Holds the hwmon chip name.
+    Chip String
+    // Holds the hwmon directory.
+    HwmonPath String
+    // Holds the fan channel number.
+    Channel i32
+    // Holds the PWM channel number, 0 without one.
+    PwmChannel i32
+    // Holds the PWM duty 0 to 255, -1 when unknown.
+    Pwm i32
+    // Holds the PWM enable value, -1 when unknown.
+    PwmEnable i32
+
+    // Returns who drives the fan.
+    fn Mode(self) FanMode {
+        if self.PwmEnable < 0 return .Unknown
+        if self.PwmEnable == 0 return .FullSpeed
+        if self.PwmEnable == 1 return .Manual
+        .Automatic
+    }
+
+    // Returns the duty from 0 to 1, or -1 when unknown.
+    fn PwmFraction(self) f64 {
+        if self.Pwm < 0 return -1.0
+        reals.Clamped(realInt(self.Pwm) / 255.0, 0.0, 1.0)
+    }
+
+    // Reads the firmware curve points into temperatures and duties.
+    fn AutoPoints(self, &temps texts.List, &pwms texts.List) void {
+        if self.HwmonPath == "" || self.PwmChannel <= 0 return
+        var point = 1
+        while point <= 16 {
+            const channel = format.I32(self.PwmChannel)
+            const stem = self.HwmonPath + "/pwm" + channel + "_auto_point" +
+                format.I32(point)
+            point += 1
+            const temp = fs.ReadTextSync(stem + "_temp", 64) else {
+                return
+            }
+            const pwm = fs.ReadTextSync(stem + "_pwm", 64) else {
+                return
+            }
+            temps.Append(format.I32(leadingInt(temp)))
+            pwms.Append(format.I32(leadingInt(pwm)))
+        }
+    }
+
+    // Returns a copy of the reading.
+    fn Copy(self) FanReading {
+        FanReading {
+            Label = text.Copy(self.Label)
+            Rpm = self.Rpm
+            Chip = text.Copy(self.Chip)
+            HwmonPath = text.Copy(self.HwmonPath)
+            Channel = self.Channel
+            PwmChannel = self.PwmChannel
+            Pwm = self.Pwm
+            PwmEnable = self.PwmEnable
+        }
+    }
+}
+
+// Holds the clock of one CPU policy.
+struct ClockReading {
+    // Holds the policy name.
+    Label String
+    // Holds the clock in kHz.
+    Khz i32
+    // Holds the top clock in kHz, 0 when unknown.
+    MaxKhz i32
+
+    // Returns the clock as a fraction of the top, or -1 when unknown.
+    fn Fraction(self) f64 {
+        if self.MaxKhz <= 0 return -1.0
+        reals.Smaller(realInt(self.Khz) / realInt(self.MaxKhz), 1.0)
+    }
+}
+
+// Parses the leading integer of a sysfs value, or 0.
+fn leadingInt(raw String) i32 {
+    const clean = texts.Trim(raw)
+    var end u64 = 0
+    while end < text.ByteLen(clean) {
+        const code = texts.ByteAt(clean, end)
+        const sign = end == 0 && code == 45
+        if !sign && (code < 48 || code > 57) break
+        end += 1
+    }
+    const parsed = parse.I32(texts.Slice(clean, 0, end)) else {
+        return 0
+    }
+    parsed
+}
+
+fn leadingLong(raw String) i64 {
+    const clean = texts.Trim(raw)
+    var end u64 = 0
+    while end < text.ByteLen(clean) {
+        const code = texts.ByteAt(clean, end)
+        const sign = end == 0 && code == 45
+        if !sign && (code < 48 || code > 57) break
+        end += 1
+    }
+    const parsed = parse.I64(texts.Slice(clean, 0, end)) else {
+        return 0
+    }
+    parsed
+}
+
+fn firstLine(path String) Option<String> {
+    const contents = fs.ReadTextSync(path, 1048576) else {
+        return .None
+    }
+    .Some(texts.Trim(contents))
+}
+
+fn plausible(millidegrees i32) bool {
+    millidegrees > 0 && millidegrees <= 150000
+}
+
+fn matchesAny(value String, needles texts.List) bool {
+    const lower = texts.Lower(value)
+    var index = 0
+    while index < needles.Len() {
+        if text.Contains(lower, needles.At(index)) return true
+        index += 1
+    }
+    false
+}
+
+fn wordsOf(value String) texts.List {
+    texts.Split(value, 44)
+}
+
+// Lists the names in a directory, unsorted; empty when it cannot be read.
+fn DirectoryNames(directory String) texts.List {
+    var names = texts.NewList()
+    const opened = fs.OpenDir(directory) else {
+        return names
+    }
+    var reader = opened
+    while true {
+        const next = reader.Next() else {
+            break
+        }
+        match next {
+            Some(name): names.Append($name)
+            None: {
+    break
+}
+        }
+    }
+    names
+}

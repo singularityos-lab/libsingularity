@@ -1,0 +1,345 @@
+package singularity.system
+
+import std.collections
+import std.format
+import std.fs
+import std.text
+import sit.gio
+import sit.glib
+import reals
+import texts
+
+// Holds how busy one processor core or disk is.
+struct UtilizationReading {
+    // Holds the core or disk name.
+    Label String
+    // Holds what was measured.
+    Kind SensorKind
+    // Holds the busy share from 0 to 1, or -1 before two samples.
+    Fraction f64
+}
+
+// Holds how full a file system is.
+struct CapacityReading {
+    // Holds the mount point.
+    Label String
+    // Holds the used bytes.
+    UsedBytes u64
+    // Holds the size in bytes.
+    TotalBytes u64
+
+    // Returns the used share from 0 to 1, or -1 for an empty size.
+    fn Fraction(self) f64 {
+        if self.TotalBytes == 0 return -1.0
+        const used = reals.OfUnsigned(self.UsedBytes)
+        reals.Smaller(used / reals.OfUnsigned(self.TotalBytes), 1.0)
+    }
+}
+
+// Returns the most rows a utilization list holds.
+fn UtilizationRowLimit() i32 {
+    32
+}
+
+// Holds the per core and per disk readings of one poll.
+struct UtilizationRows {
+    // Holds the processor cores.
+    PerCpu own collections.Queue<UtilizationReading>
+    // Holds the disks.
+    Disks own collections.Queue<UtilizationReading>
+}
+
+// Measures processor, memory, swap, disk and file system use.
+struct UtilizationMonitor {
+    // Holds a fake root for tests, or an empty text for the machine.
+    ProcRoot String
+    // Holds the busy share of all cores, or -1.
+    CpuFraction f64
+    // Holds the used memory share, or -1.
+    MemoryFraction f64
+    // Holds the used memory in bytes.
+    MemoryUsedBytes u64
+    // Holds the memory size in bytes.
+    MemoryTotalBytes u64
+    // Holds the used swap share, or -1 without swap.
+    SwapFraction f64
+    previousTotal TextMap
+    previousDisks TextMap
+    previousDiskTime i64
+
+    fn path(self, name String) String {
+        if self.ProcRoot == "" return "/proc/" + name
+        self.ProcRoot + "/proc/" + name
+    }
+
+    // Reads processor, memory and disks; call it every two seconds.
+    // Returns the per core and per disk readings.
+    fn Poll(&self) own UtilizationRows {
+        self.PollAt(glib.GetMonotonicTime())
+    }
+
+    // Reads processor, memory and disks at a monotonic time in
+    // microseconds.
+    fn PollAt(&self, now i64) own UtilizationRows {
+        var cores = self.readCpu()
+        self.readMemory()
+        var disks = self.readDisks(now)
+        own UtilizationRows { PerCpu = $cores Disks = $disks }
+    }
+
+    fn readCpu(&self) own collections.Queue<UtilizationReading> {
+        const lines = texts.Lines(WholeFile(self.path("stat")))
+        var current = NewTextMap()
+        var readings = collections.NewQueue<UtilizationReading>()
+        var index = 0
+        while index < lines.Len() {
+            const fields = texts.Fields(lines.At(index))
+            index += 1
+            if fields.Len() < 5 continue
+            if !text.StartsWith(fields.At(0), "cpu") continue
+            const label = fields.At(0)
+            const sample = cpuSample(fields)
+            var fraction = -1.0
+            if self.previousTotal.Has(label) {
+                fraction = busyFraction(self.previousTotal.Get(label), sample)
+            }
+            current.Set(label, sample)
+            if label == "cpu" {
+                self.CpuFraction = fraction
+                continue
+            }
+            if readings.Len() >= UtilizationRowLimit() continue
+            readings.Enqueue(
+                UtilizationReading {
+                    Label = text.Copy(label)
+                    Kind = .Cpu
+                    Fraction = fraction
+                }
+            )
+        }
+        self.previousTotal = current
+        $readings
+    }
+
+    fn readMemory(&self) void {
+        const lines = texts.Lines(WholeFile(self.path("meminfo")))
+        var total i64 = 0
+        var available i64 = 0
+        var swapTotal i64 = 0
+        var swapFree i64 = 0
+        var index = 0
+        while index < lines.Len() {
+            const halves = texts.Cut(lines.At(index), ":")
+            index += 1
+            const value = leadingLong(halves.After)
+            if halves.Before == "MemTotal" {
+                total = value
+            }
+            if halves.Before == "MemAvailable" {
+                available = value
+            }
+            if halves.Before == "SwapTotal" {
+                swapTotal = value
+            }
+            if halves.Before == "SwapFree" {
+                swapFree = value
+            }
+        }
+        if total > 0 {
+            const used = largerLong(total - available, 0)
+            self.MemoryTotalBytes = unsignedOf(total) * 1024
+            self.MemoryUsedBytes = unsignedOf(used) * 1024
+            self.MemoryFraction = reals.Of(used) / reals.Of(total)
+        }
+        self.SwapFraction = -1.0
+        if swapTotal > 0 {
+            const swapUsed = reals.Of(swapTotal - swapFree)
+            self.SwapFraction = swapUsed / reals.Of(swapTotal)
+        }
+    }
+
+    fn readDisks(&self, now i64) own collections.Queue<UtilizationReading> {
+        const lines = texts.Lines(WholeFile(self.path("diskstats")))
+        var elapsed i64 = 0
+        if self.previousDiskTime > 0 {
+            elapsed = (now - self.previousDiskTime) / 1000
+        }
+        var current = NewTextMap()
+        var readings = collections.NewQueue<UtilizationReading>()
+        var index = 0
+        while index < lines.Len() {
+            const fields = texts.Fields(lines.At(index))
+            index += 1
+            if fields.Len() < 13 continue
+            const name = fields.At(2)
+            if !self.interestingDisk(name) continue
+            const ticks = fields.At(12)
+            current.Set(name, ticks)
+            if readings.Len() >= UtilizationRowLimit() continue
+            var fraction = -1.0
+            if self.previousDisks.Has(name) && elapsed > 0 {
+                const before = leadingLong(self.previousDisks.Get(name))
+                const delta = leadingLong(ticks) - before
+                if delta >= 0 {
+                    const busy = reals.Of(delta) / reals.Of(elapsed)
+                    fraction = reals.Smaller(busy, 1.0)
+                }
+            }
+            readings.Enqueue(
+                UtilizationReading {
+                    Label = text.Copy(name)
+                    Kind = .Storage
+                    Fraction = fraction
+                }
+            )
+        }
+        self.previousDisks = current
+        self.previousDiskTime = now
+        $readings
+    }
+
+    fn interestingDisk(self, name String) bool {
+        const skipped = ["loop", "ram", "zram", "sr"]
+        for prefix in skipped {
+            if text.StartsWith(name, prefix) return false
+        }
+        var block = "/sys/block/" + name
+        if self.ProcRoot != "" {
+            block = self.ProcRoot + "/sys/block/" + name
+        }
+        const exists = fs.Exists(block) else {
+            return false
+        }
+        exists
+    }
+
+    // Reads the size and use of the real file systems in the mount table.
+    // It blocks while each file system answers, so run it seldom, such as
+    // once a minute.
+    fn Filesystems(self) own collections.Queue<CapacityReading> {
+        const lines = texts.Lines(WholeFile(self.path("mounts")))
+        var seen = texts.NewList()
+        var found = collections.NewQueue<CapacityReading>()
+        var index = 0
+        while index < lines.Len() {
+            const fields = texts.Fields(lines.At(index))
+            index += 1
+            if fields.Len() < 3 continue
+            const device = fields.At(0)
+            const mountPoint = UnescapeMountPath(fields.At(1))
+            if !self.realFilesystem(fields.At(2), device, mountPoint) continue
+            if seen.Contains(device) continue
+            seen.Append(text.Copy(device))
+            match gio.ReadFilesystemUsage(mountPoint) {
+                Some(usage): {
+                    if usage.Size == 0 continue
+                    found.Enqueue(
+                        CapacityReading {
+                            Label = text.Copy(mountPoint)
+                            UsedBytes = usage.Used
+                            TotalBytes = usage.Size
+                        }
+                    )
+                }
+                None: {}
+            }
+        }
+        $found
+    }
+
+    fn realFilesystem(
+        self,
+        kind String,
+        device String,
+        mountPoint String
+    ) bool {
+        if kind == "iso9660" || kind == "udf" || kind == "erofs" return false
+        if text.StartsWith(device, "/dev/loop") return false
+        if text.StartsWith(device, "/dev/") || text.Contains(device, ":") {
+            return true
+        }
+        if self.ProcRoot == "" {
+            return !gio.IsSystemMount(kind, device, mountPoint)
+        }
+        !PseudoFilesystem(kind)
+    }
+}
+
+fn cpuSample(fields texts.List) String {
+    var total i64 = 0
+    var idle i64 = 0
+    var index = 1
+    while index < fields.Len() {
+        const value = leadingLong(fields.At(index))
+        const field = index
+        index += 1
+        if field == 9 || field == 10 || value < 0 continue
+        total += value
+        if field == 4 || field == 5 {
+            idle += value
+        }
+    }
+    format.I64(total) + " " + format.I64(idle)
+}
+
+fn busyFraction(previous String, current String) f64 {
+    const before = texts.Cut(previous, " ")
+    const now = texts.Cut(current, " ")
+    const total = leadingLong(now.Before) - leadingLong(before.Before)
+    const idle = leadingLong(now.After) - leadingLong(before.After)
+    if total <= 0 || idle < 0 return -1.0
+    reals.Clamped(1.0 - reals.Of(idle) / reals.Of(total), 0.0, 1.0)
+}
+
+// Decodes the octal escapes of a mount table path, such as \040.
+fn UnescapeMountPath(path String) String {
+    var result = ""
+    var index u64 = 0
+    const length = text.ByteLen(path)
+    while index < length {
+        const code = texts.ByteAt(path, index)
+        if code == 92 && index + 3 < length {
+            const digits = texts.Slice(path, index + 1, index + 4)
+            const value = texts.ParseUnsigned(digits, 8, 8) else {
+                result += texts.Slice(path, index, index + 1)
+                index += 1
+                continue
+            }
+            result += texts.FromCode(value)
+            index += 4
+            continue
+        }
+        result += texts.Slice(path, index, index + 1)
+        index += 1
+    }
+    result
+}
+
+// Tells whether a file system type holds no files of the user.
+fn PseudoFilesystem(kind String) bool {
+    const pseudo = [
+        "proc", "sysfs", "devtmpfs", "devpts", "tmpfs", "ramfs", "cgroup",
+        "cgroup2", "securityfs", "pstore", "efivarfs", "bpf", "debugfs",
+        "tracefs", "configfs", "fusectl", "mqueue", "hugetlbfs",
+        "binfmt_misc", "autofs", "rpc_pipefs", "nsfs", "squashfs", "overlay"
+    ]
+    for name in pseudo {
+        if name == kind return true
+    }
+    false
+}
+
+// Starts measuring the machine, or a fake root for tests.
+fn NewUtilizationMonitor(procRoot String) own UtilizationMonitor {
+    own UtilizationMonitor {
+        ProcRoot = text.Copy(procRoot)
+        CpuFraction = -1.0
+        MemoryFraction = -1.0
+        MemoryUsedBytes = 0
+        MemoryTotalBytes = 0
+        SwapFraction = -1.0
+        previousTotal = NewTextMap()
+        previousDisks = NewTextMap()
+        previousDiskTime = 0
+    }
+}

@@ -1,17 +1,27 @@
 format foundation.lock/v1
 root singularity.services 0.1.0
 target linux
+package download 0.1.3 sha256:1b8a8674bfbea602cd51784fdba15c618af82be4a5b0b4cbd54eb22d07391995 registry foundation
+package keyfile 0.1.0 sha256:adebcc0ca465c69ffb0e6fcbbbf395b716f3866085805a340e6582ceefa28a26 registry foundation
+package linux 0.2.7 sha256:8134a6d175f37629ee4fda506f32f52acaa1ba3fa760d7225561498c0c0a550a registry foundation
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
-package singularity 0.1.0 sha256:d21d4cf7094f8962f1d3ef00183634cdc97731d36ecf8c8c4c68735d9a9e5204 path ../singularity
+package singularity 0.1.0 sha256:b384ef2c924d65fa9ce1c258ff37ef3e97cba1d6b56d51a636a1f42e625d9ba5 path ../singularity
+package singularity.collections 0.1.0 sha256:fbe62cfaa6667c645368ee2bce39033a4d2c94267e7cef9c86c7d37febbd8b35 path ../collections
 package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022d3e924a61ce1508f84edf24 path ../../src
-package singularity.system 0.1.0 sha256:b50f8976b15609d34521be07a4a91dca458ab097fec81837a40e280fd04526a9 path ../system
-package sit.gdk 0.1.0 sha256:b65324c2fdae4eed8ed803c8f4ff310482b29439a51daff4cb530b5c1a1f60c1 path ../../../sit/foundation/gdk
-package sit.gio 0.1.0 sha256:1f0c7fa5c51aed449ad5da57cbdb890cc8566ea7dffd008b7ef0197f9c7296b4 path ../../../sit/foundation/gio
-package sit.glib 0.1.0 sha256:257073d28b9dd509398a4609bc5bc8c0ce0dcf44d43cbb90f8497b23ad63f663 path ../../../sit/foundation/glib
-package sit.gobject 0.1.0 sha256:211b01fa60857dcb1879db6ccf3b48e5dfda4851608c5a8f41152aa58a0c2606 path ../../../sit/foundation/gobject
-package sit.gtk 0.1.0 sha256:9c45070f0223da19c9214d15f980a1dd2d2dff55bd39ffc3612d29da78bf59b2 path ../../../sit/foundation/gtk
+package singularity.system 0.1.0 sha256:c0b84d1475786ae8f86945ce11ee503a4902d0a798a8613383a01158a0f35251 path ../system
+package sit.gdk 0.1.0 sha256:8ff8aa65fb771ed79671c79c96b029f44fb71cd81da5e1b95f9b5bdaa737b979 path ../../../sit/foundation/gdk
+package sit.gio 0.1.0 sha256:b22ab8935fef840e2ff9ace89601d7dcdbec3aa14566648a3d70d8fcfabd1eeb path ../../../sit/foundation/gio
+package sit.glib 0.1.0 sha256:a1fd7231d0d0754dbb50c32e90a029928a2394c4455ee417d2140df04313353c path ../../../sit/foundation/glib
+package sit.gobject 0.1.0 sha256:bf71afb396451626267c54e42806af59b88bfe5ac2f0058bbd3d14a2cf399a6c path ../../../sit/foundation/gobject
+package sit.gtk 0.1.0 sha256:2757899283b436598c4df8003cf6da648b979edd9310b43b8bfdcb7c24478ec3 path ../../../sit/foundation/gtk
 package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../../sit/foundation/pango
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+package users 0.1.2 sha256:f7665909a37b0e3917282a6523f25e3e45736961b0c508815f2392302fb8b6e5 registry foundation
+package xdg 0.1.1 sha256:b01b822c9aea4c25605f9c010d7b92d49543b9cf304e154d5e93d767c4619c73 registry foundation
+edge download linux
+edge keyfile reals
+edge keyfile texts
+edge linux texts
 edge singularity reals
 edge singularity singularity.style
 edge singularity sit.gdk
@@ -21,14 +31,22 @@ edge singularity sit.gobject
 edge singularity sit.gtk
 edge singularity sit.pango
 edge singularity texts
+edge singularity.services download
+edge singularity.services keyfile
 edge singularity.services reals
 edge singularity.services singularity
 edge singularity.services singularity.system
+edge singularity.services sit.gio
 edge singularity.services sit.glib
 edge singularity.services texts
+edge singularity.services xdg
+edge singularity.system keyfile
 edge singularity.system reals
+edge singularity.system singularity.collections
+edge singularity.system sit.gio
 edge singularity.system sit.glib
 edge singularity.system texts
+edge singularity.system xdg
 edge sit.gdk sit.gio
 edge sit.gdk sit.glib
 edge sit.gdk sit.gobject
@@ -43,3 +61,8 @@ edge sit.gtk sit.gobject
 edge sit.gtk sit.pango
 edge sit.pango sit.glib
 edge sit.pango sit.gobject
+edge users linux
+edge users texts
+edge xdg linux
+edge xdg texts
+edge xdg users

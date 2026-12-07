@@ -1,0 +1,498 @@
+package singularity.system
+
+import std.bytes
+import std.format
+import std.fs
+import std.text
+import reals
+import texts
+
+// Returns a value of /etc/os-release, or an empty text.
+fn OsReleaseValue(key String) String {
+    OsReleaseValueIn(WholeFile("/etc/os-release"), key)
+}
+
+// Returns a value of an os-release text without quotes, or an empty text.
+fn OsReleaseValueIn(contents String, key String) String {
+    const lines = texts.Lines(contents)
+    const prefix = key + "="
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.StartsWith(line, prefix) continue
+        const value = texts.Slice(
+            line,
+            text.ByteLen(prefix),
+            text.ByteLen(line)
+        )
+        return texts.Trim(texts.Replace(value, "\"", ""))
+    }
+    ""
+}
+
+// Returns the name of the operating system.
+fn OsName() String {
+    const contents = fs.ReadTextSync("/etc/os-release", 65536) else {
+        return "Linux"
+    }
+    const name = OsReleaseValueIn(contents, "PRETTY_NAME")
+    if name == "" return "Linux"
+    name
+}
+
+fn trimmedFile(path String) String {
+    const contents = fs.ReadTextSync(path, 1048576) else {
+        return ""
+    }
+    const parts = texts.Split(contents, 0)
+    if parts.Len() == 0 return ""
+    texts.Trim(parts.At(0))
+}
+
+// Returns the machine model from DMI or the device tree.
+fn HardwareModel() String {
+    HardwareModelFrom(
+        "/sys/devices/virtual/dmi/id/product_name",
+        "/sys/firmware/devicetree/base/model"
+    )
+}
+
+// Returns the machine model from a DMI file, else a device tree file.
+fn HardwareModelFrom(dmiPath String, treePath String) String {
+    const dmi = trimmedFile(dmiPath)
+    if dmi != "" return dmi
+    const tree = trimmedFile(treePath)
+    if tree != "" return tree
+    "Unknown Model"
+}
+
+// Returns the processor name.
+fn Processor() String {
+    ProcessorFrom("/proc/cpuinfo", "/sys/devices/soc0")
+}
+
+// Returns the processor name from a cpuinfo file, else the SoC name and
+// the Arm cores it lists.
+fn ProcessorFrom(cpuinfoPath String, socPath String) String {
+    const contents = WholeFile(cpuinfoPath)
+    const lines = texts.Lines(contents)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.StartsWith(line, "model name") continue
+        const halves = texts.Cut(line, ":")
+        return texts.Trim(halves.After)
+    }
+    const soc = socName(socPath)
+    const cores = ArmCores(contents)
+    if soc != "" && cores != "" return soc + " (" + cores + ")"
+    if soc != "" return soc
+    if cores != "" return cores
+    "Unknown Processor"
+}
+
+fn socName(socPath String) String {
+    const family = trimmedFile(socPath + "/family")
+    const machine = trimmedFile(socPath + "/machine")
+    if machine == "" return ""
+    if family == "" return machine
+    if text.Contains(texts.Lower(machine), texts.Lower(family)) return machine
+    family + " " + machine
+}
+
+fn pairLookup(table String, key String) String {
+    const pairs = texts.Split(table, 59)
+    var index = 0
+    while index < pairs.Len() {
+        const pair = texts.Cut(pairs.At(index), "=")
+        index += 1
+        if pair.Before == key return text.Copy(pair.After)
+    }
+    ""
+}
+
+fn armParts() String {
+    "0xc07=Cortex-A7;0xc0f=Cortex-A15;0xd03=Cortex-A53;0xd04=Cortex-A35;" +
+        "0xd05=Cortex-A55;0xd07=Cortex-A57;0xd08=Cortex-A72;" +
+        "0xd09=Cortex-A73;0xd0a=Cortex-A75;0xd0b=Cortex-A76;" +
+        "0xd0c=Neoverse-N1;0xd0d=Cortex-A77;0xd40=Neoverse-V1;" +
+        "0xd41=Cortex-A78;0xd44=Cortex-X1;0xd46=Cortex-A510;" +
+        "0xd47=Cortex-A710;0xd48=Cortex-X2;0xd49=Neoverse-N2;" +
+        "0xd4d=Cortex-A715;0xd4e=Cortex-X3;0xd80=Cortex-A520;" +
+        "0xd81=Cortex-A720;0xd82=Cortex-X4"
+}
+
+// Returns the name of an Arm core part, or an empty text.
+fn ArmCoreName(implementer String, part String) String {
+    if implementer != "0x41" return ""
+    pairLookup(armParts(), part)
+}
+
+struct coreTally {
+    Names texts.List
+    Counts texts.List
+    Total i32
+    Unknown bool
+}
+
+fn tallyArmCores(cpuinfo String) coreTally {
+    var tally = coreTally {
+        Names = texts.NewList()
+        Counts = texts.NewList()
+        Total = 0
+        Unknown = false
+    }
+    var implementer = ""
+    const lines = texts.Lines(cpuinfo)
+    var index = 0
+    while index < lines.Len() {
+        const halves = texts.Cut(lines.At(index), ":")
+        index += 1
+        if !halves.Found continue
+        const key = texts.Trim(halves.Before)
+        const value = texts.Trim(halves.After)
+        if key == "CPU implementer" {
+            implementer = value
+            continue
+        }
+        if key != "CPU part" continue
+        tally.Total += 1
+        const name = ArmCoreName(implementer, value)
+        if name == "" {
+            tally.Unknown = true
+            continue
+        }
+        const at = tally.Names.Find(name)
+        if at < 0 {
+            tally.Names.Append(text.Copy(name))
+            tally.Counts.Append("1")
+            continue
+        }
+        const counted = leadingInt(tally.Counts.At(at)) + 1
+        tally.Counts.Set(at, format.I32(counted))
+    }
+    tally
+}
+
+// Sums the Arm cores of a cpuinfo text, such as 4 × Cortex-A53; an empty
+// text when it lists no core parts.
+fn ArmCores(cpuinfo String) String {
+    const tally = tallyArmCores(cpuinfo)
+    const total = tally.Total
+    if total == 0 return ""
+    if tally.Names.Len() == 0 || tally.Unknown {
+        if total == 1 return "1 core"
+        return format.I32(total) + " cores"
+    }
+    var parts = texts.NewList()
+    var index = 0
+    while index < tally.Names.Len() {
+        const times = " " + texts.FromCode(215) + " "
+        parts.Append(tally.Counts.At(index) + times + tally.Names.At(index))
+        index += 1
+    }
+    texts.Join(parts, " + ")
+}
+
+fn upperAscii(value String) String {
+    var result = ""
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const code = texts.ByteAt(value, index)
+        if code >= 97 && code <= 122 {
+            result += texts.FromCode(code - 32)
+        } else {
+            result += texts.Slice(value, index, index + 1)
+        }
+        index += 1
+    }
+    result
+}
+
+// Returns the installed memory, such as 15.5 GiB.
+fn Memory() String {
+    MemoryFrom("/proc/meminfo")
+}
+
+// Returns the installed memory a meminfo file reports.
+fn MemoryFrom(path String) String {
+    const contents = fs.ReadTextSync(path, 1048576) else {
+        return "Unknown Memory"
+    }
+    const lines = texts.Lines(contents)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.StartsWith(line, "MemTotal:") continue
+        const amount = texts.Slice(line, 9, text.ByteLen(line))
+        const kilobytes = leadingLong(texts.Trim(amount))
+        return reals.Fixed(reals.Of(kilobytes) / 1048576.0, 1) + " GiB"
+    }
+    "Unknown Memory"
+}
+
+fn skippedDisk(name String) bool {
+    const prefixes = ["loop", "ram", "zram", "dm-", "sr", "md", "fd", "nbd"]
+    for prefix in prefixes {
+        if text.StartsWith(name, prefix) return true
+    }
+    false
+}
+
+// Sums the size in bytes of the fixed disks under a /sys/block directory.
+fn DisksFromSys(block String) i64 {
+    const names = DirectoryNames(block)
+    var total i64 = 0
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if skippedDisk(name) continue
+        const base = block + "/" + name
+        if trimmedFile(base + "/removable") == "1" continue
+        const size = trimmedFile(base + "/size")
+        if size == "" continue
+        total += leadingLong(size) * 512
+    }
+    total
+}
+
+// Returns the disk size, such as 512.1 GB, or Unknown.
+fn Disk() String {
+    const total = DisksFromSys("/sys/block")
+    if total <= 0 return "Unknown"
+    reals.Fixed(reals.Of(total) / 1000000000.0, 1) + " GB"
+}
+
+fn sixKernel(key String) String {
+    OsReleaseValueIn(WholeFile("/run/six/kernel"), key)
+}
+
+// Returns the kernel version, as SIX reports it when it runs.
+fn Kernel() String {
+    const six = sixKernel("kernel")
+    if six != "" return six
+    const version = trimmedFile("/proc/version")
+    const words = texts.Fields(version)
+    if words.Len() < 3 return "Unknown"
+    text.Copy(words.At(2))
+}
+
+// Returns the base kernel SIX runs on, or an empty text.
+fn KernelBase() String {
+    sixKernel("base")
+}
+
+// Returns the Linux version SIX is compatible with, or an empty text.
+fn LinuxCompatibility() String {
+    sixKernel("linux")
+}
+
+// Returns the firmware version.
+fn Firmware() String {
+    const version = trimmedFile("/sys/class/dmi/id/bios_version")
+    if version == "" return "Unknown"
+    version
+}
+
+// Returns the name of a virtual GPU vendor id, or an empty text.
+fn VirtualGpu(vendor String) String {
+    const table = "0x1af4=VirtIO GPU;0x15ad=VMware SVGA;" +
+        "0x1234=QEMU Standard VGA;0x1414=Microsoft Hyper-V Video;" +
+        "0x80ee=VirtualBox Graphics;0x1b36=QXL Paravirtual Graphics"
+    pairLookup(table, vendor)
+}
+
+fn isDrmCard(name String) bool {
+    if !text.StartsWith(name, "card") || text.ByteLen(name) == 4 return false
+    var index u64 = 4
+    while index < text.ByteLen(name) {
+        const code = texts.ByteAt(name, index)
+        if code < 48 || code > 57 return false
+        index += 1
+    }
+    true
+}
+
+// Names the graphics a /sys/class/drm directory shows.
+fn GraphicsFromDrm(drm String) String {
+    var vendors = texts.NewList()
+    const names = DirectoryNames(drm)
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if !isDrmCard(name) continue
+        const vendor = trimmedFile(drm + "/" + name + "/device/vendor")
+        if vendor == "" || vendors.Contains(vendor) continue
+        vendors.Append(text.Copy(vendor))
+    }
+    graphicsOfVendors(vendors)
+}
+
+fn mixedGraphics(intel bool, nvidia bool, amd bool) String {
+    if intel && nvidia return "Intel + NVIDIA Graphics"
+    if intel && amd return "Intel + AMD Graphics"
+    if amd && nvidia return "AMD + NVIDIA Graphics"
+    ""
+}
+
+fn graphicsOfVendors(vendors texts.List) String {
+    const intel = vendors.Contains("0x8086")
+    const nvidia = vendors.Contains("0x10de")
+    const amd = vendors.Contains("0x1002")
+    const mixed = mixedGraphics(intel, nvidia, amd)
+    if mixed != "" return mixed
+    if nvidia return "NVIDIA Graphics"
+    if amd return "AMD Graphics"
+    if intel return "Intel Graphics"
+    if vendors.Len() == 0 return "Unknown Graphics"
+    const unknown = vendors.At(0)
+    const known = VirtualGpu(unknown)
+    if known != "" return known
+    "Unknown GPU (" + unknown + ")"
+}
+
+fn adrenoName(id String) String {
+    if text.Contains(id, ".") {
+        const parts = texts.Cut(id, ".")
+        const model = text.Copy(parts.Before)
+        if text.ByteLen(model) >= 3 && isDigitCode(texts.ByteAt(model, 0)) {
+            return "Qualcomm Adreno " + model
+        }
+        return ""
+    }
+    if text.ByteLen(id) != 8 || texts.ByteAt(id, 0) != 48 return ""
+    const value = texts.ParseUnsigned(id, 16, 64) else {
+        return ""
+    }
+    const first = (value / 16777216) % 256
+    const second = (value / 65536) % 256
+    const third = (value / 256) % 256
+    const digits = format.U64(first) + format.U64(second) + format.U64(third)
+    "Qualcomm Adreno " + digits
+}
+
+fn maliName(model String) String {
+    if text.ByteLen(model) > 1 {
+        const kind = texts.ByteAt(model, 0)
+        const family = kind == 116 || kind == 103
+        if family && isDigitCode(texts.ByteAt(model, 1)) {
+            return "Arm Mali-" + upperAscii(model)
+        }
+    }
+    "Arm Mali"
+}
+
+fn knownSocGpu(compatible String) String {
+    if text.StartsWith(compatible, "arm,mali-") {
+        return maliName(texts.Slice(compatible, 9, text.ByteLen(compatible)))
+    }
+    const broadcom = text.Contains(compatible, "v3d") ||
+        text.Contains(compatible, "vc4") || text.Contains(compatible, "vc5")
+    if text.StartsWith(compatible, "brcm,") && broadcom {
+        return "Broadcom VideoCore"
+    }
+    const tegra = text.Contains(compatible, "gk20a") ||
+        text.Contains(compatible, "gm20b") ||
+        text.Contains(compatible, "gp10b") || text.Contains(compatible, "gv11b")
+    if text.StartsWith(compatible, "nvidia,") && tegra {
+        return "NVIDIA Tegra Graphics"
+    }
+    if text.StartsWith(compatible, "vivante,") return "Vivante GPU"
+    if text.StartsWith(compatible, "img,img-") return "Imagination PowerVR"
+    ""
+}
+
+// Names a SoC GPU from its device tree compatible strings, or an empty
+// text.
+fn GpuFromCompatible(compatible texts.List) String {
+    var adreno = false
+    var index = 0
+    while index < compatible.Len() {
+        const item = compatible.At(index)
+        index += 1
+        if item == "qcom,adreno" {
+            adreno = true
+            continue
+        }
+        if text.StartsWith(item, "qcom,adreno-") {
+            adreno = true
+            const named = adrenoName(texts.Slice(item, 12, text.ByteLen(item)))
+            if named != "" return named
+            continue
+        }
+        const known = knownSocGpu(item)
+        if known != "" return known
+    }
+    if adreno return "Qualcomm Adreno"
+    ""
+}
+
+fn compatibleList(path String) texts.List {
+    const data = fs.ReadBytesSync(path, 65536) else {
+        return texts.NewList()
+    }
+    var list = texts.NewList()
+    const items = texts.Split(texts.Lossy(data), 0)
+    var index = 0
+    while index < items.Len() {
+        if items.At(index) != "" {
+            list.Append(text.Copy(items.At(index)))
+        }
+        index += 1
+    }
+    list
+}
+
+// Names the GPU of a SoC from the platform drivers bound under a
+// directory, or an empty text.
+fn SocGpu(drivers String) String {
+    const known = [
+        "adreno",
+        "msm_gpu",
+        "panfrost",
+        "panthor",
+        "lima",
+        "v3d",
+        "vc4-drm",
+        "etnaviv",
+        "gk20a",
+        "gp10b",
+        "gv11b",
+        "powervr"
+    ]
+    for driver in known {
+        const directory = drivers + "/" + driver
+        const devices = DirectoryNames(directory)
+        var index = 0
+        while index < devices.Len() {
+            const node = directory + "/" + devices.At(index)
+            const path = node + "/of_node/compatible"
+            index += 1
+            const name = GpuFromCompatible(compatibleList(path))
+            if name != "" return name
+        }
+    }
+    ""
+}
+
+// Names the graphics of the machine.
+fn Graphics() String {
+    const drm = GraphicsFromDrm("/sys/class/drm")
+    if drm != "Unknown Graphics" return drm
+    const soc = SocGpu("/sys/bus/platform/drivers")
+    if soc != "" return soc
+    drm
+}
+
+// Returns the text of a file, or an empty text when it cannot be read.
+fn WholeFile(path String) String {
+    const contents = fs.ReadTextSync(path, 16777216) else {
+        return ""
+    }
+    contents
+}

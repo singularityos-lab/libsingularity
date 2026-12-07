@@ -1,0 +1,41 @@
+package singularity.services
+
+import std.text
+import keyfile
+import texts
+import xdg
+
+// Reads a value of a Singularity configuration file, such as the Backend
+// of the [Suspend] group of singularity/power.conf.
+//
+// Looks in the system configuration directories, then in the extra one,
+// and uses the first file that can be read; returns the fallback when it
+// has no such value.
+fn ConfigValue(
+    file String,
+    group String,
+    key String,
+    fallback String,
+    extraDirectory String
+) String {
+    var directories = xdg.ConfigDirectories()
+    if extraDirectory != "" {
+        directories.Append(text.Copy(extraDirectory))
+    }
+    var index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/" + file
+        index += 1
+        const opened = keyfile.Open(path, keyfile.NoFlags())
+        match opened {
+            Ok(found): {
+                const value = found.String(group, key) else {
+                    return text.Copy(fallback)
+                }
+                return texts.Trim(value)
+            }
+            Err(problem): {}
+        }
+    }
+    text.Copy(fallback)
+}

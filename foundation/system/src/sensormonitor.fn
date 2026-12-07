@@ -1,0 +1,514 @@
+package singularity.system
+
+import std.collections
+import std.format
+import std.fs
+import std.parse
+import std.text
+import sit.glib
+import reals
+import texts
+
+// Returns how often a sensor monitor is meant to refresh, in seconds.
+fn SensorIntervalSeconds() i32 {
+    2
+}
+
+// Holds one sample of an NVIDIA GPU.
+struct NvidiaSample {
+    // Holds the name of the board.
+    Name String
+    // Holds the temperature in degrees.
+    Celsius i32
+    // Holds the board power in watts.
+    Watts f64
+    // Holds the utilization from 0 to 1, or -1.
+    Utilization f64
+    // Holds the used memory in bytes, or -1.
+    VramUsed i64
+    // Holds the total memory in bytes, or -1.
+    VramTotal i64
+}
+
+// Reads the temperatures, fans, power rails, clocks and GPU load of the
+// machine from sysfs and procfs.
+//
+// Refresh reads everything once; a caller runs it on a timer, off the UI
+// thread when it likes, and reads the results between refreshes.
+struct SensorMonitor {
+    // Holds a directory that stands in for / in tests, or an empty text.
+    SysfsRoot String
+    // Holds a chip or label part that marks CPU sensors on this machine.
+    CpuHint String
+    // Holds a chip or label part that marks GPU sensors on this machine.
+    GpuHint String
+    // Tells whether GPU load and memory are sampled.
+    GpuSampling bool
+    // Holds the hottest CPU sensor in millidegrees, or -1.
+    CpuMillidegrees i32
+    // Holds the hottest GPU sensor in millidegrees, or -1.
+    GpuMillidegrees i32
+    // Holds the hottest other sensor in millidegrees, or -1.
+    SystemMillidegrees i32
+    // Holds the fastest CPU clock in kHz, or -1.
+    CpuKhz i32
+    // Tells whether anything could be read.
+    Available bool
+    // Holds the NVIDIA board power in milliwatts, or -1.
+    GpuPowerMilliwatts i32
+    // Holds the GPU utilization from 0 to 1, or -1.
+    GpuUtilization f64
+    // Holds the used GPU memory in bytes, or -1.
+    VramUsedBytes i64
+    // Holds the total GPU memory in bytes, or -1.
+    VramTotalBytes i64
+    readings own collections.Queue<SensorReading>
+    nvidiaReadings own collections.Queue<SensorReading>
+    fanList own collections.Queue<FanReading>
+    powerList own collections.Queue<PowerReading>
+    clockList own collections.Queue<ClockReading>
+    nvidiaPresent bool
+    nvidiaChecked bool
+    baseGpuUtilization f64
+    nvidiaGpuUtilization f64
+    amdVramUsed i64
+    amdVramTotal i64
+    nvidiaVramUsed i64
+    nvidiaVramTotal i64
+    drmResidentBytes i64
+    drmFds DrmFdIndex
+    lastGpuSampleUs i64
+    drmCounters TextMap
+
+    // Returns copies of the temperature readings.
+    fn Readings(&self) own collections.Queue<SensorReading> {
+        copyReadings(&self.readings)
+    }
+
+    // Returns copies of the clocks, fastest first.
+    fn Clocks(&self) own collections.Queue<ClockReading> {
+        var copied = collections.NewQueue<ClockReading>()
+        var index = 0
+        const count = self.clockList.Len()
+        while index < count {
+            match self.clockList.Dequeue() {
+                Some(clock): {
+                    copied.Enqueue(
+                        ClockReading {
+                            Label = text.Copy(clock.Label)
+                            Khz = clock.Khz
+                            MaxKhz = clock.MaxKhz
+                        }
+                    )
+                    self.clockList.Enqueue($clock)
+                }
+                None: {}
+            }
+            index += 1
+        }
+        $copied
+    }
+
+    // Returns the fans that spin now.
+    fn Fans(&self) own collections.Queue<FanReading> {
+        self.fansWhere(false)
+    }
+
+    // Returns the fans that spin now and those of chips known to stop
+    // their fans when idle, for fan control.
+    fn FanChannels(&self) own collections.Queue<FanReading> {
+        self.fansWhere(true)
+    }
+
+    fn fansWhere(&self, idleChips bool) own collections.Queue<FanReading> {
+        var found = collections.NewQueue<FanReading>()
+        const chips = wordsOf("thinkpad,dell_smm,applesmc")
+        var index = 0
+        const count = self.fanList.Len()
+        while index < count {
+            match self.fanList.Dequeue() {
+                Some(fan): {
+                    const idle = idleChips && matchesAny(fan.Chip, chips)
+                    if fan.Rpm > 0 || idle {
+                        found.Enqueue(fan.Copy())
+                    }
+                    self.fanList.Enqueue($fan)
+                }
+                None: {}
+            }
+            index += 1
+        }
+        $found
+    }
+
+    // Returns copies of the power rails.
+    fn PowerRails(&self) own collections.Queue<PowerReading> {
+        var copied = collections.NewQueue<PowerReading>()
+        var index = 0
+        const count = self.powerList.Len()
+        while index < count {
+            match self.powerList.Dequeue() {
+                Some(rail): {
+                    copied.Enqueue(
+                        PowerReading {
+                            Label = text.Copy(rail.Label)
+                            Milliwatts = rail.Milliwatts
+                        }
+                    )
+                    self.powerList.Enqueue($rail)
+                }
+                None: {}
+            }
+            index += 1
+        }
+        $copied
+    }
+
+    // Reads every sensor once and updates the published values.
+    fn Refresh(&self) void {
+        const root = text.Copy(self.SysfsRoot)
+        var found = self.collectTemperatures()
+        self.readings = $found
+        self.fanList = collectFans(root + "/sys/class/hwmon")
+        self.powerList = collectPower(root + "/sys/class/hwmon")
+        if self.GpuSampling {
+            self.gatherGpu(MonotonicMicroseconds())
+            self.publishGpu()
+            self.refreshNvidia()
+        }
+        self.clockList = collectClocks(root)
+        self.publish()
+    }
+
+    fn collectTemperatures(&self) own collections.Queue<SensorReading> {
+        const root = text.Copy(self.SysfsRoot)
+        var found = collectHwmon(
+            root + "/sys/class/hwmon",
+            self.CpuHint,
+            self.GpuHint
+        )
+        var zones = collectThermal(
+            root + "/sys/class/thermal",
+            self.CpuHint,
+            self.GpuHint
+        )
+        while true {
+            match zones.Dequeue() {
+                Some(zone): mergeZone(&found, $zone)
+                None: {
+    break
+}
+            }
+        }
+        lendLimits(&found)
+        dropShadowed(&found)
+    }
+
+    fn gatherGpu(&self, nowUs i64) void {
+        const drm = text.Copy(self.SysfsRoot) + "/sys/class/drm"
+        var best = amdGpuUtilization(drm)
+        const vram = amdVram(drm)
+        self.amdVramUsed = vram.Used
+        self.amdVramTotal = vram.Total
+        var counters = NewTextMap()
+        var capacities = NewTextMap()
+        self.collectDrmClients(&counters, &capacities)
+        if counters.Len() > 0 {
+            const deltas = engineDeltas(counters, self.drmCounters)
+            const elapsed = nowUs - self.lastGpuSampleUs
+            if self.lastGpuSampleUs > 0 && elapsed > 0 {
+                best = reals.Larger(
+                    best,
+                    busiestEngine(deltas, capacities, elapsed)
+                )
+            }
+            const first = self.lastGpuSampleUs <= 0 || elapsed <= 0
+            if first && best < 0.0 {
+                best = 0.0
+            }
+        }
+        self.drmCounters = counters
+        self.lastGpuSampleUs = nowUs
+        self.baseGpuUtilization = best
+    }
+
+    fn collectDrmClients(&self, &counters TextMap, &capacities TextMap) void {
+        self.drmResidentBytes = -1
+        const proc = text.Copy(self.SysfsRoot) + "/proc"
+        if !isReadableDirectory(proc) return
+        var clients = texts.NewList()
+        self.drmFds.Begin()
+        const pids = DirectoryNames(proc)
+        var index = 0
+        while index < pids.Len() {
+            const pid = pids.At(index)
+            index += 1
+            if pid == "" || !isDigitCode(texts.ByteAt(pid, 0)) continue
+            const base = proc + "/" + pid
+            const lookup = self.drmFds.Lookup(base + "/fd", pid)
+            match lookup {
+                Some(fds): {
+                    var position = 0
+                    while position < fds.Len() {
+                        const path = base + "/fdinfo/" + fds.At(position)
+                        position += 1
+                        const contents = fs.ReadTextSync(path, 65536) else {
+                            continue
+                        }
+                        const client = parseFdinfo(contents)
+                        if client.Driver == "" || client.Client == "" continue
+                        const key = client.Driver + "|" + client.Device + "|" +
+                            client.Client
+                        if clients.Contains(key) continue
+                        clients.Append(text.Copy(key))
+                        if client.Resident >= 0 {
+                            const before = atLeastZero(self.drmResidentBytes)
+                            self.drmResidentBytes = before + client.Resident
+                        }
+                        addEngines(key, client, &counters, &capacities)
+                    }
+                }
+                None: {}
+            }
+        }
+        self.drmFds.Finish()
+    }
+
+    fn publishGpu(&self) void {
+        self.updateVram()
+        self.GpuUtilization = reals.Larger(
+            self.baseGpuUtilization,
+            self.nvidiaGpuUtilization
+        )
+    }
+
+    fn updateVram(&self) void {
+        var used i64 = -1
+        var total i64 = -1
+        if self.amdVramTotal > 0 {
+            used = self.amdVramUsed
+            total = self.amdVramTotal
+        }
+        if self.nvidiaVramTotal > 0 {
+            used = atLeastZero(used) + self.nvidiaVramUsed
+            total = atLeastZero(total) + self.nvidiaVramTotal
+        }
+        if total < 0 && self.drmResidentBytes >= 0 {
+            used = self.drmResidentBytes
+        }
+        self.VramUsedBytes = used
+        self.VramTotalBytes = total
+    }
+
+    fn nvidiaAvailable(&self) bool {
+        if self.nvidiaChecked return self.nvidiaPresent
+        self.nvidiaChecked = true
+        if self.SysfsRoot != "" {
+            self.nvidiaPresent = false
+            return false
+        }
+        const kind = fs.IsDirectory("/proc/driver/nvidia") else {
+            self.nvidiaPresent = false
+            return false
+        }
+        self.nvidiaPresent = kind
+        kind
+    }
+
+    fn refreshNvidia(&self) void {
+        if !self.nvidiaAvailable() return
+        const samples = QueryNvidia()
+        match samples {
+            Some(found): self.ApplyNvidia(.Some($found))
+            None: {
+                self.nvidiaPresent = false
+                self.ApplyNvidia(.None)
+            }
+        }
+    }
+
+    // Applies NVIDIA samples, or clears them when there are none.
+    fn ApplyNvidia(
+        &self,
+        $samples Option<own collections.Queue<NvidiaSample>>
+    ) void {
+        var found = collections.NewQueue<SensorReading>()
+        var power = -1
+        var utilization = -1.0
+        var used i64 = -1
+        var total i64 = -1
+        match samples {
+            Some(list): {
+                var queue = $list
+                while true {
+                    match queue.Dequeue() {
+                        Some(sample): {
+                            if sample.VramTotal > 0 {
+                                used = atLeastZero(used) +
+                                    atLeastZero(sample.VramUsed)
+                                total = atLeastZero(total) + sample.VramTotal
+                            }
+                            if sample.Utilization > utilization {
+                                utilization = reals.Clamped(
+                                    sample.Utilization,
+                                    0.0,
+                                    1.0
+                                )
+                            }
+                            if plausible(sample.Celsius * 1000) {
+                                found.Enqueue(
+                                    NewSensorReading(
+                                        sample.Name,
+                                        sample.Celsius * 1000,
+                                        .Gpu,
+                                        0,
+                                        true
+                                    )
+                                )
+                                const watts = intOf(
+                                    reals.Whole(sample.Watts * 1000.0)
+                                )
+                                if sample.Watts > 0.0 && watts > power {
+                                    power = watts
+                                }
+                            }
+                        }
+                        None: {
+    break
+}
+                    }
+                }
+            }
+            None: {}
+        }
+        self.nvidiaReadings = $found
+        self.GpuPowerMilliwatts = power
+        self.nvidiaGpuUtilization = utilization
+        self.nvidiaVramUsed = used
+        self.nvidiaVramTotal = total
+        self.publishGpu()
+    }
+
+    fn publish(&self) void {
+        var all = copyReadings(&self.readings)
+        var extra = copyReadings(&self.nvidiaReadings)
+        while true {
+            match extra.Dequeue() {
+                Some(reading): all.Enqueue($reading)
+                None: {
+    break
+}
+            }
+        }
+        var cpu = -1
+        var gpu = -1
+        var other = -1
+        const count = all.Len()
+        var index = 0
+        while index < count {
+            match all.Dequeue() {
+                Some(reading): {
+                    const value = reading.Millidegrees
+                    match reading.Kind {
+                        Cpu: {
+    cpu = largerInt(cpu, value)
+}
+                        Gpu: {
+    gpu = largerInt(gpu, value)
+}
+                        _: {
+    other = largerInt(other, value)
+}
+                    }
+                    all.Enqueue($reading)
+                }
+                None: {}
+            }
+            index += 1
+        }
+        self.readings = $all
+        self.CpuMillidegrees = cpu
+        self.GpuMillidegrees = gpu
+        self.SystemMillidegrees = other
+        self.CpuKhz = -1
+        match self.clockList.Dequeue() {
+            Some(first): {
+                self.CpuKhz = first.Khz
+                self.clockList.Enqueue($first)
+                var rest = 1
+                while rest < self.clockList.Len() {
+                    match self.clockList.Dequeue() {
+                        Some(clock): self.clockList.Enqueue($clock)
+                        None: {}
+                    }
+                    rest += 1
+                }
+            }
+            None: {}
+        }
+        const fans = self.Fans()
+        self.Available = count > 0 || self.CpuKhz > 0 || fans.Len() > 0 ||
+            self.powerList.Len() > 0 || self.GpuUtilization >= 0.0
+    }
+}
+
+fn busiestEngine(deltas TextMap, capacities TextMap, elapsed i64) f64 {
+    var best = -1.0
+    var index = 0
+    while index < deltas.Len() {
+        const engine = deltas.KeyAt(index)
+        var capacity i64 = 1
+        if capacities.Has(engine) {
+            capacity = leadingLong(capacities.Get(engine))
+        }
+        const delta = reals.Of(leadingLong(deltas.ValueAt(index)))
+        const window = reals.Of(elapsed) * 1000.0
+        const value = delta / (window * reals.Of(capacity))
+        if value > best {
+            best = reals.Clamped(value, 0.0, 1.0)
+        }
+        index += 1
+    }
+    best
+}
+
+// Returns a sensor monitor that reads the real machine.
+fn NewSensorMonitor() own SensorMonitor {
+    own SensorMonitor {
+        SysfsRoot = ""
+        CpuHint = ""
+        GpuHint = ""
+        GpuSampling = true
+        CpuMillidegrees = -1
+        GpuMillidegrees = -1
+        SystemMillidegrees = -1
+        CpuKhz = -1
+        Available = false
+        GpuPowerMilliwatts = -1
+        GpuUtilization = -1.0
+        VramUsedBytes = -1
+        VramTotalBytes = -1
+        readings = collections.NewQueue<SensorReading>()
+        nvidiaReadings = collections.NewQueue<SensorReading>()
+        fanList = collections.NewQueue<FanReading>()
+        powerList = collections.NewQueue<PowerReading>()
+        clockList = collections.NewQueue<ClockReading>()
+        nvidiaPresent = false
+        nvidiaChecked = false
+        baseGpuUtilization = -1.0
+        nvidiaGpuUtilization = -1.0
+        amdVramUsed = -1
+        amdVramTotal = -1
+        nvidiaVramUsed = -1
+        nvidiaVramTotal = -1
+        drmResidentBytes = -1
+        drmFds = NewDrmFdIndex()
+        lastGpuSampleUs = 0
+        drmCounters = NewTextMap()
+    }
+}
+
+// Returns the monotonic clock in microseconds.
+fn MonotonicMicroseconds() i64 {
+    glib.GetMonotonicTime()
+}

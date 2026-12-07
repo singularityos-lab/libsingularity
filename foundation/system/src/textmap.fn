@@ -55,13 +55,19 @@ struct TextMap {
         self.values.At(index)
     }
 
+    // Returns a copy of the map.
+    fn Copy(self) TextMap {
+        TextMap { keys = CopyTexts(self.keys) values = CopyTexts(self.values) }
+    }
+
     // Returns the keys in insertion order.
     fn Keys(self) texts.List {
-        copyList(self.keys)
+        CopyTexts(self.keys)
     }
 }
 
-fn copyList(list texts.List) texts.List {
+// Returns a copy of a list of texts.
+fn CopyTexts(list texts.List) texts.List {
     var copied = texts.NewList()
     var index = 0
     while index < list.Len() {

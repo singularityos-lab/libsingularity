@@ -2,9 +2,31 @@ format foundation.lock/v1
 root singularity.system 0.1.0
 target linux
 native c singularity_system - sha256:919763b5eb02a4934da4c25dcde28954e0541c99ee4e5931c20338f6a23790c6
+package keyfile 0.1.0 sha256:adebcc0ca465c69ffb0e6fcbbbf395b716f3866085805a340e6582ceefa28a26 registry foundation
+package linux 0.2.7 sha256:8134a6d175f37629ee4fda506f32f52acaa1ba3fa760d7225561498c0c0a550a registry foundation
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
-package sit.glib 0.1.0 sha256:257073d28b9dd509398a4609bc5bc8c0ce0dcf44d43cbb90f8497b23ad63f663 path ../../../sit/foundation/glib
+package singularity.collections 0.1.0 sha256:2113f62852364554a174da6c0a8bdbd137f382db4548bdd20132dc6fd3290d8a path ../collections
+package sit.gio 0.1.0 sha256:ac844faf1c14c07313c1a149869dccdce6e0eeffb45868663786f758d93c0416 path ../../../sit/foundation/gio
+package sit.glib 0.1.0 sha256:1c24f77cdc4e61aa17662acb8b6d9ab80927dfd94da0ee05ff81e3a8a40b3704 path ../../../sit/foundation/glib
+package sit.gobject 0.1.0 sha256:bf71afb396451626267c54e42806af59b88bfe5ac2f0058bbd3d14a2cf399a6c path ../../../sit/foundation/gobject
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
+package users 0.1.2 sha256:f7665909a37b0e3917282a6523f25e3e45736961b0c508815f2392302fb8b6e5 registry foundation
+package xdg 0.1.1 sha256:b01b822c9aea4c25605f9c010d7b92d49543b9cf304e154d5e93d767c4619c73 registry foundation
+edge keyfile reals
+edge keyfile texts
+edge linux texts
+edge singularity.system keyfile
 edge singularity.system reals
+edge singularity.system singularity.collections
+edge singularity.system sit.gio
 edge singularity.system sit.glib
 edge singularity.system texts
+edge singularity.system xdg
+edge sit.gio sit.glib
+edge sit.gio sit.gobject
+edge sit.gobject sit.glib
+edge users linux
+edge users texts
+edge xdg linux
+edge xdg texts
+edge xdg users

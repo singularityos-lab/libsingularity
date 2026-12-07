@@ -1,0 +1,167 @@
+package singularity.services
+
+import std.text
+import singularity
+import texts
+
+// Returns the address of a power profiles daemon: 0 is the current
+// UPower name, 1 the older net.hadess one.
+fn PowerProfilesBackend(index usize) Remote {
+    if index == 1 {
+        return NewRemote(
+            "net.hadess.PowerProfiles",
+            "/net/hadess/PowerProfiles",
+            "net.hadess.PowerProfiles"
+        )
+    }
+    NewRemote(
+        "org.freedesktop.UPower.PowerProfiles",
+        "/org/freedesktop/UPower/PowerProfiles",
+        "org.freedesktop.UPower.PowerProfiles"
+    )
+}
+
+// Holds the power profile and the daemon that serves it.
+struct PowerProfileState {
+    // Tells whether a power profiles daemon answered.
+    Available bool
+    // Holds the active profile: power-saver, balanced or performance.
+    ActiveProfile String
+    // Holds the bus name of the daemon that answered, or an empty text.
+    ServiceName String
+}
+
+fn noPowerProfile() PowerProfileState {
+    PowerProfileState {
+        Available = false
+        ActiveProfile = "balanced"
+        ServiceName = ""
+    }
+}
+
+fn probeProfile(
+    bus singularity.Bus,
+    index usize,
+    $done fn(PowerProfileState) void
+) void {
+    if index >= 2 {
+        done(noPowerProfile())
+        return
+    }
+    const remote = PowerProfilesBackend(index)
+    const name = text.Copy(remote.Name)
+    const busCopy = bus
+    GetProperty(
+        bus,
+        remote,
+        "ActiveProfile",
+        fn(value Option<singularity.Variant>) void capture(
+            $done,
+            busCopy,
+            index,
+            name
+        ) {
+            match value {
+                Some(found): {
+                    if found.Is("s") && found.Text() != "" {
+                        done(
+                            PowerProfileState {
+                                Available = true
+                                ActiveProfile = found.Text()
+                                ServiceName = text.Copy(name)
+                            }
+                        )
+                        return
+                    }
+                }
+                None: {}
+            }
+            probeProfile(
+                busCopy,
+                index + 1,
+                fn(state PowerProfileState) void capture(done) {
+                    done(state)
+                }
+            )
+        }
+    )
+}
+
+// Finds the power profiles daemon and reads the active profile.
+fn ReadPowerProfile(
+    bus singularity.Bus,
+    $done fn(PowerProfileState) void
+) void {
+    probeProfile(bus, 0, $done)
+}
+
+fn powerProfilesRemoteOf(serviceName String) Remote {
+    if serviceName == "net.hadess.PowerProfiles" {
+        return PowerProfilesBackend(1)
+    }
+    PowerProfilesBackend(0)
+}
+
+// Reports changes of the active profile of a daemon; the handler gets the
+// new profile, or an empty text when it must be read again.
+fn WatchPowerProfile(
+    bus singularity.Bus,
+    serviceName String,
+    $changed fn(String) void
+) u32 {
+    WatchProperties(
+        bus,
+        powerProfilesRemoteOf(serviceName),
+        fn(values singularity.Variant, names texts.List) void capture(
+            $changed
+        ) {
+            const profile = TextOf(values, "ActiveProfile", "")
+            if profile != "" {
+                changed(profile)
+                return
+            }
+            if names.Contains("ActiveProfile") {
+                changed("")
+            }
+        }
+    )
+}
+
+// Reports when either power profiles daemon appears or goes away.
+fn WatchPowerProfilesDaemons(bus singularity.Bus, $changed fn() void) [2]u32 {
+    const first = text.Copy(PowerProfilesBackend(0).Name)
+    const second = text.Copy(PowerProfilesBackend(1).Name)
+    const notify = $changed
+    [
+        bus.WatchName(
+            first,
+            fn(present bool) void capture(notify) {
+                discard present
+                notify()
+            }
+        ),
+        bus.WatchName(
+            second,
+            fn(present bool) void capture(notify) {
+                discard present
+                notify()
+            }
+        )
+    ]
+}
+
+// Sets the active profile; done gets an empty text or the error.
+fn SetPowerProfile(
+    bus singularity.Bus,
+    serviceName String,
+    profile String,
+    $done fn(String) void
+) void {
+    SetProperty(
+        bus,
+        powerProfilesRemoteOf(serviceName),
+        "ActiveProfile",
+        singularity.VariantText(profile),
+        $done
+    )
+}

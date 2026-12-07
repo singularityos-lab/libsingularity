@@ -1,0 +1,549 @@
+package singularity.services
+
+import std.collections
+import std.text
+import singularity
+import singularity.system
+import texts
+
+// Names the firewall serviceName the desktop drives.
+enum FirewallBackend {
+    // No firewall serviceName.
+    Missing
+    // The Sinty firewall, dev.sinty.Firewall1.
+    Sinty
+    // firewalld.
+    Firewalld
+}
+
+// Holds what the firewall reports.
+struct FirewallStatus {
+    // Tells whether the firewall filters traffic.
+    Enabled bool
+    // Tells whether the desktop may switch it.
+    CanToggle bool
+    // Holds the profile.
+    Profile system.FirewallProfile
+    // Holds the zone name.
+    Zone String
+    // Holds the rules.
+    Rules own collections.Queue<system.FirewallRule>
+}
+
+fn firewalldHome() String {
+    system.FirewallConfigValue("HomeZone", "home")
+}
+
+fn firewalldPublic() String {
+    system.FirewallConfigValue("PublicZone", "public")
+}
+
+fn present(bus singularity.Bus, name String) bool {
+    if bus.HasOwner(name) return true
+    const reply = bus.CallSync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListActivatableNames",
+        singularity.VariantTuple0(),
+        2000
+    ) else {
+        return false
+    }
+    namesHold(reply, name)
+}
+
+// Picks the firewall from Backend in singularity/firewall.conf: none,
+// sinty, firewalld or auto, which prefers the Sinty firewall.
+fn DetectFirewall(bus singularity.Bus) FirewallBackend {
+    const choice = texts.Lower(system.FirewallConfigValue("Backend", "auto"))
+    if choice == "none" return .Missing
+    const sinty = choice == "sinty" || choice != "firewalld"
+    if sinty && present(bus, "dev.sinty.Firewall1") return .Sinty
+    if choice == "sinty" return .Missing
+    if present(bus, "org.fedoraproject.FirewallD1") return .Firewalld
+    .Missing
+}
+
+fn sintyCall(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant
+) Result<singularity.Variant, String> {
+    bus.CallSync(
+        "dev.sinty.Firewall1",
+        "/dev/sinty/Firewall1",
+        "dev.sinty.Firewall1",
+        method,
+        parameters,
+        15000
+    )
+}
+
+// Reads a Sinty firewall Status reply, (bsa(sbss)).
+fn SintyFirewallStatus(reply singularity.Variant) own FirewallStatus {
+    const zone = reply.At(1).Text()
+    var profile = system.FirewallProfile.Home
+    if zone == "public" {
+        profile = .Public
+    }
+    var rules = collections.NewQueue<system.FirewallRule>()
+    const list = reply.At(2)
+    var index = 0
+    while index < list.Len() {
+        const row = list.At(index)
+        index += 1
+        rules.Enqueue(
+            system.FirewallRule {
+                Id = row.At(0).Text()
+                Label = row.At(3).Text()
+                Ports = texts.Split(row.At(2).Text(), 44)
+                PublicToo = row.At(1).Bool()
+                Removable = true
+            }
+        )
+    }
+    own FirewallStatus {
+        Enabled = reply.At(0).Bool()
+        CanToggle = true
+        Profile = profile
+        Zone = zone
+        Rules = $rules
+    }
+}
+
+fn firewalldCall(
+    bus singularity.Bus,
+    path String,
+    iface String,
+    method String,
+    parameters singularity.Variant
+) Result<singularity.Variant, String> {
+    bus.CallSync(
+        "org.fedoraproject.FirewallD1",
+        path,
+        iface,
+        method,
+        parameters,
+        30000
+    )
+}
+
+fn firewalldRoot() String {
+    "/org/fedoraproject/FirewallD1"
+}
+
+fn firewalldConfig() String {
+    "/org/fedoraproject/FirewallD1/config"
+}
+
+fn firewalldConfigInterface() String {
+    "org.fedoraproject.FirewallD1.config"
+}
+
+fn zoneServices(bus singularity.Bus, zone String) texts.List {
+    const reply = firewalldCall(
+        bus,
+        firewalldRoot(),
+        "org.fedoraproject.FirewallD1.zone",
+        "getServices",
+        textTuple(zone)
+    ) else {
+        return texts.NewList()
+    }
+    reply.At(0).Strings()
+}
+
+fn configObject(bus singularity.Bus, method String, name String) String {
+    const reply = firewalldCall(
+        bus,
+        firewalldConfig(),
+        firewalldConfigInterface(),
+        method,
+        textTuple(name)
+    ) else {
+        return ""
+    }
+    reply.At(0).Text()
+}
+
+fn serviceRule(
+    bus singularity.Bus,
+    serviceName String,
+    publicToo bool
+) system.FirewallRule {
+    const ours = text.StartsWith(serviceName, "singularity-")
+    var label = text.Copy(serviceName)
+    var ports = texts.NewList()
+    const path = configObject(bus, "getServiceByName", serviceName)
+    const iface = firewalldConfigInterface() + ".serviceName"
+    if path != "" {
+        match firewalldCall(
+            bus,
+            path,
+            iface,
+            "getShort",
+            singularity.VariantTuple0()
+        ) {
+            Ok(reply): {
+                if reply.At(0).Text() != "" {
+                    label = reply.At(0).Text()
+                }
+            }
+            Err(problem): {
+                discard problem
+            }
+        }
+        match firewalldCall(
+            bus,
+            path,
+            iface,
+            "getPorts",
+            singularity.VariantTuple0()
+        ) {
+            Ok(reply): {
+                const list = reply.At(0)
+                var index = 0
+                while index < list.Len() {
+                    const pair = list.At(index)
+                    ports.Append(pair.At(0).Text() + "/" + pair.At(1).Text())
+                    index += 1
+                }
+            }
+            Err(problem): {
+                discard problem
+            }
+        }
+    }
+    var id = text.Copy(serviceName)
+    if ours {
+        id = texts.Slice(serviceName, 12, text.ByteLen(serviceName))
+    }
+    system.FirewallRule {
+        Id = id
+        Label = label
+        Ports = ports
+        PublicToo = publicToo
+        Removable = ours
+    }
+}
+
+fn firewalldStatus(bus singularity.Bus) Result<own FirewallStatus, String> {
+    const reply = firewalldCall(
+        bus,
+        firewalldRoot(),
+        "org.fedoraproject.FirewallD1",
+        "getDefaultZone",
+        singularity.VariantTuple0()
+    ) else error {
+        return .Err(StripRemoteError(error))
+    }
+    const zone = reply.At(0).Text()
+    var profile = system.FirewallProfile.Other
+    if zone == firewalldHome() {
+        profile = .Home
+    }
+    if zone == firewalldPublic() {
+        profile = .Public
+    }
+    const home = zoneServices(bus, firewalldHome())
+    const open = zoneServices(bus, firewalldPublic())
+    var seen = texts.NewList()
+    var rules = collections.NewQueue<system.FirewallRule>()
+    var index = 0
+    while index < home.Len() + open.Len() {
+        var serviceName = ""
+        if index < home.Len() {
+            serviceName = text.Copy(home.At(index))
+        } else {
+            serviceName = text.Copy(open.At(index - home.Len()))
+        }
+        index += 1
+        if seen.Contains(serviceName) continue
+        seen.Append(text.Copy(serviceName))
+        rules.Enqueue(serviceRule(bus, serviceName, open.Contains(serviceName)))
+    }
+    .Ok(
+        own FirewallStatus {
+            Enabled = true
+            CanToggle = false
+            Profile = profile
+            Zone = zone
+            Rules = $rules
+        }
+    )
+}
+
+// Reads the firewall state; an error when the firewall does not answer.
+fn ReadFirewall(
+    bus singularity.Bus,
+    backend FirewallBackend
+) Result<own FirewallStatus, String> {
+    match backend {
+        Missing: .Err("no firewall")
+        Sinty: {
+            const reply = sintyCall(
+                bus,
+                "Status",
+                singularity.VariantTuple0()
+            ) else error {
+                return .Err(StripRemoteError(error))
+            }
+            .Ok(SintyFirewallStatus(reply))
+        }
+        Firewalld: firewalldStatus(bus)
+    }
+}
+
+fn outcome(result Result<singularity.Variant, String>) String {
+    match result {
+        Ok(reply): ""
+        Err(error): StripRemoteError(error)
+    }
+}
+
+// Switches the Sinty firewall on or off; firewalld is left to the system.
+// Returns an empty text or the error.
+fn SetFirewallEnabled(
+    bus singularity.Bus,
+    backend FirewallBackend,
+    enabled bool
+) String {
+    match backend {
+        Sinty: outcome(
+            sintyCall(
+                bus,
+                "SetEnabled",
+                singularity.VariantTuple1(singularity.VariantBool(enabled))
+            )
+        )
+        Firewalld: "managed by the system"
+        Missing: "no firewall"
+    }
+}
+
+// Sets the home or public profile; returns an empty text or the error.
+fn SetFirewallProfile(
+    bus singularity.Bus,
+    backend FirewallBackend,
+    profile system.FirewallProfile
+) String {
+    var wantPublic = false
+    match profile {
+        Public: {
+            wantPublic = true
+        }
+        _: {}
+    }
+    match backend {
+        Sinty: {
+            var name = "home"
+            if wantPublic {
+                name = "public"
+            }
+            outcome(sintyCall(bus, "SetProfile", textTuple(name)))
+        }
+        Firewalld: {
+            var zone = firewalldHome()
+            if wantPublic {
+                zone = firewalldPublic()
+            }
+            outcome(
+                firewalldCall(
+                    bus,
+                    firewalldRoot(),
+                    "org.fedoraproject.FirewallD1",
+                    "setDefaultZone",
+                    textTuple(zone)
+                )
+            )
+        }
+        Missing: "no firewall"
+    }
+}
+
+fn firewalldPorts(ports texts.List) singularity.Variant {
+    var list = singularity.NewVariantBuilder("a(ss)")
+    var index = 0
+    while index < ports.Len() {
+        match system.ParseFirewallPort(ports.At(index)) {
+            Some(range): {
+                list.Add(
+                    singularity.VariantTuple2(
+                        singularity.VariantText(
+                            system.FirewallPortNumber(range)
+                        ),
+                        singularity.VariantText(range.Protocol)
+                    )
+                )
+            }
+            None: {}
+        }
+        index += 1
+    }
+    list.End()
+}
+
+fn zoneService(
+    bus singularity.Bus,
+    zone String,
+    serviceName String,
+    wanted bool
+) String {
+    const path = configObject(bus, "getZoneByName", zone)
+    if path == "" return "no zone " + zone
+    const iface = firewalldConfigInterface() + ".zone"
+    const query = firewalldCall(
+        bus,
+        path,
+        iface,
+        "queryService",
+        textTuple(serviceName)
+    ) else error {
+        return StripRemoteError(error)
+    }
+    const present = query.At(0).Bool()
+    if wanted && !present {
+        const parameters = textTuple(serviceName)
+        return outcome(
+            firewalldCall(bus, path, iface, "addService", parameters)
+        )
+    }
+    if !wanted && present {
+        const parameters = textTuple(serviceName)
+        return outcome(
+            firewalldCall(bus, path, iface, "removeService", parameters)
+        )
+    }
+    ""
+}
+
+fn firewalldReload(bus singularity.Bus) String {
+    outcome(
+        firewalldCall(
+            bus,
+            firewalldRoot(),
+            "org.fedoraproject.FirewallD1",
+            "reload",
+            singularity.VariantTuple0()
+        )
+    )
+}
+
+fn firewalldAllow(bus singularity.Bus, rule system.FirewallRule) String {
+    const serviceName = "singularity-" + rule.Id
+    var settings = singularity.NewVariantBuilder("a{sv}")
+    settings.AddEntry("short", singularity.VariantText(rule.Label))
+    settings.AddEntry("description", singularity.VariantText(rule.Label))
+    settings.AddEntry("ports", firewalldPorts(rule.Ports))
+    const existing = configObject(bus, "getServiceByName", serviceName)
+    var written = ""
+    if existing != "" {
+        written = outcome(
+            firewalldCall(
+                bus,
+                existing,
+                firewalldConfigInterface() + ".serviceName",
+                "update2",
+                singularity.VariantTuple1(settings.End())
+            )
+        )
+    } else {
+        written = outcome(
+            firewalldCall(
+                bus,
+                firewalldConfig(),
+                firewalldConfigInterface(),
+                "addService2",
+                singularity.VariantTuple2(
+                    singularity.VariantText(serviceName),
+                    settings.End()
+                )
+            )
+        )
+    }
+    if written != "" return written
+    const home = zoneService(bus, firewalldHome(), serviceName, true)
+    if home != "" return home
+    const open = zoneService(
+        bus,
+        firewalldPublic(),
+        serviceName,
+        rule.PublicToo
+    )
+    if open != "" return open
+    firewalldReload(bus)
+}
+
+fn firewalldRevoke(bus singularity.Bus, id String) String {
+    var serviceName = text.Copy(id)
+    if !text.StartsWith(id, "singularity-") {
+        serviceName = "singularity-" + id
+    }
+    const home = zoneService(bus, firewalldHome(), serviceName, false)
+    if home != "" return home
+    const open = zoneService(bus, firewalldPublic(), serviceName, false)
+    if open != "" return open
+    const existing = configObject(bus, "getServiceByName", serviceName)
+    if existing != "" {
+        const removed = outcome(
+            firewalldCall(
+                bus,
+                existing,
+                firewalldConfigInterface() + ".serviceName",
+                "remove",
+                singularity.VariantTuple0()
+            )
+        )
+        if removed != "" return removed
+    }
+    firewalldReload(bus)
+}
+
+// Opens ports for an app; returns an empty text or the error. The id must
+// pass ValidFirewallId and the ports ValidFirewallPorts.
+fn AllowFirewallApp(
+    bus singularity.Bus,
+    backend FirewallBackend,
+    id String,
+    label String,
+    ports texts.List,
+    publicToo bool
+) String {
+    if !system.ValidFirewallId(id) return "invalid id " + id
+    if !system.ValidFirewallPorts(ports) return "invalid ports"
+    const rule = system.FirewallRule {
+        Id = text.Copy(id)
+        Label = system.CleanFirewallLabel(label)
+        Ports = system.CopyTexts(ports)
+        PublicToo = publicToo
+        Removable = true
+    }
+    match backend {
+        Sinty: {
+            var parameters = singularity.NewVariantBuilder("r")
+            parameters.Add(singularity.VariantText(rule.Id))
+            parameters.Add(singularity.VariantBool(publicToo))
+            parameters.Add(
+                singularity.VariantText(system.FirewallPortSpec(ports))
+            )
+            parameters.Add(singularity.VariantText(rule.Label))
+            outcome(sintyCall(bus, "Allow", parameters.End()))
+        }
+        Firewalld: firewalldAllow(bus, rule)
+        Missing: "no firewall"
+    }
+}
+
+// Closes the ports of an app; returns an empty text or the error.
+fn RevokeFirewallApp(
+    bus singularity.Bus,
+    backend FirewallBackend,
+    id String
+) String {
+    match backend {
+        Sinty: outcome(sintyCall(bus, "Revoke", textTuple(id)))
+        Firewalld: firewalldRevoke(bus, id)
+        Missing: "no firewall"
+    }
+}

@@ -1,5 +1,6 @@
 package singularity.system
 
+import std.format
 import reals
 import texts
 
@@ -109,4 +110,213 @@ test "a text map keeps its keys in order" {
     expect(map.Remove("b") && !map.Has("b") && map.Get("missing") == "")
     expect(ResolveWordList("C") == "" && ResolveWordList("") == "")
     expect(ErrnoText(-2) != "")
+}
+
+test "keyboard layouts and locale settings follow the locale" {
+    const italian = KeyboardLayoutsFor("it_IT.UTF-8")
+    expect(italian.Len() == 2 && italian.At(0) == "it")
+    expect(italian.At(1) == "us")
+    const swiss = KeyboardLayoutsFor("de_CH.UTF-8@euro")
+    expect(swiss.Len() == 3 && swiss.At(0) == "ch" && swiss.At(1) == "de")
+    const british = KeyboardLayoutsFor("en_GB")
+    expect(british.Len() == 2 && british.At(0) == "gb")
+    expect(KeyboardLayoutsFor("en_US.UTF-8").Len() == 1)
+    var settings = texts.NewList()
+    settings.Append("LANG=it_IT.UTF-8")
+    var current = texts.NewList()
+    current.Append("LANG=en_US.UTF-8")
+    current.Append("LC_TIME=de_DE.UTF-8")
+    const merged = MergeLocale(settings, current)
+    expect(merged.Len() == 2 && merged.At(0) == "LANG=it_IT.UTF-8")
+    expect(LangValue(merged) == "it_IT.UTF-8")
+    expect(FormatsValue(merged) == "de_DE.UTF-8")
+    expect(FormatsValue(settings) == "it_IT.UTF-8")
+    var installed = texts.NewList()
+    installed.Append("C.utf8")
+    installed.Append("POSIX")
+    installed.Append("it_IT.utf8")
+    installed.Append("it_IT.UTF-8")
+    installed.Append("de_DE")
+    const names = NormalizeInstalledLocales(installed)
+    expect(names.Len() == 2 && names.At(0) == "it_IT.UTF-8")
+    const supported = ParseSupportedLocales(
+        "aa_DJ.UTF-8 UTF-8\n\nit_IT ISO-8859-1\n"
+    )
+    expect(supported.Len() == 2 && supported.At(1) == "it_IT")
+    const vconsole = vconsoleLayout(
+        "KEYMAP=it\nXKBLAYOUT=\"it,us\"\nXKBVARIANT=nodeadkeys\n"
+    )
+    expect(vconsole.Found && vconsole.Before == "it")
+    expect(vconsole.After == "nodeadkeys")
+    const chosen = EffectiveKeyboardLayout("fr", "azerty")
+    expect(chosen.Before == "fr" && chosen.After == "azerty")
+}
+
+test "display color profiles are found and titled" {
+    var directories = texts.NewList()
+    directories.Append("testdata/icc/user")
+    directories.Append("testdata/icc/system")
+    var profiles = ScanColorProfiles(directories)
+    expect(profiles.Len() == 2)
+    match profiles.Dequeue() {
+        Some(first): {
+            expect(first.Title == "Alpha Wide" && !first.User)
+        }
+        None: expect(false)
+    }
+    match profiles.Dequeue() {
+        Some(second): {
+            expect(second.Title == "Zeta Panel" && second.User)
+        }
+        None: expect(false)
+    }
+    expect(DisplayKey(" Dell ", "U2720Q", "", "DP-1") == "Dell U2720Q")
+    expect(DisplayKey("", "", "", "DP-1") == "DP-1")
+}
+
+test "hardware names come from cpuinfo, meminfo and device trees" {
+    const cores = "CPU implementer\t: 0x41\nCPU part\t: 0xd03\n" +
+        "CPU implementer\t: 0x41\nCPU part\t: 0xd03\n" +
+        "CPU implementer\t: 0x41\nCPU part\t: 0xd08\n"
+    expect(ArmCores(cores) == "2 " + texts.FromCode(215) + " Cortex-A53 + 1 " +
+        texts.FromCode(215) + " Cortex-A72")
+    expect(ArmCores("CPU implementer : 0x51\nCPU part : 0x001\n") == "1 core")
+    expect(ArmCores("") == "")
+    var adreno = texts.NewList()
+    adreno.Append("qcom,adreno-07030001")
+    adreno.Append("qcom,adreno")
+    expect(GpuFromCompatible(adreno) == "Qualcomm Adreno 730")
+    var mali = texts.NewList()
+    mali.Append("arm,mali-g610")
+    expect(GpuFromCompatible(mali) == "Arm Mali-G610")
+    const release = "ID=x\nPRETTY_NAME=\"Sinty OS\"\n"
+    expect(OsReleaseValueIn(release, "PRETTY_NAME") == "Sinty OS")
+    expect(GraphicsFromDrm("testdata/machine/sys/class/drm") != "")
+    expect(HardwareModelFrom("missing", "missing") == "Unknown Model")
+}
+
+test "resource checks warn about memory and long processor spikes" {
+    var monitor = NewResourceMonitor()
+    const full = "MemTotal: 1000 kB\nMemAvailable: 40 kB\n"
+    const calm = "MemTotal: 1000 kB\nMemAvailable: 900 kB\n"
+    expect(alertName(monitor.Check(full, "", 1)) == "critical")
+    expect(alertName(monitor.Check(full, "", 2)) == "quiet")
+    var busy i64 = 100
+    var alerted = false
+    var step = 0
+    while step < 14 {
+        const stat = "cpu  " + format.I64(busy) + " 0 0 1 0 0 0 0\n"
+        const alert = monitor.Check(calm, stat, 10 + i64.From(step))
+        if alertName(alert) == "busy" {
+            alerted = true
+        }
+        busy += 100
+        step += 1
+    }
+    expect(alerted)
+    var before = NewTextMap()
+    before.Set("1\tidle", "10")
+    before.Set("2\tbusy", "10")
+    var after = NewTextMap()
+    after.Set("1\tidle", "12")
+    after.Set("2\tbusy", "210")
+    const top = TopProcess(before, after, 2.0)
+    expect(top.Name == "busy" && top.Share == 100.0)
+}
+
+fn alertName(alert ResourceAlert) String {
+    match alert {
+        Quiet: "quiet"
+        MemoryHigh: "high"
+        MemoryCritical: "critical"
+        ProcessorBusy: "busy"
+    }
+}
+
+test "firewall ports and labels are checked" {
+    match ParseFirewallPort(" 6000-6010/UDP ") {
+        Some(range): {
+            expect(range.First == 6000 && range.Last == 6010)
+            expect(range.Protocol == "udp")
+        }
+        None: expect(false)
+    }
+    expect(ValidFirewallId("ssh-2") && !ValidFirewallId("SSH"))
+    var ports = texts.NewList()
+    ports.Append("22/tcp")
+    ports.Append("100-100/tcp")
+    expect(!ValidFirewallPorts(ports))
+    expect(FirewallPortSpec(ports) == "22/tcp")
+    expect(CleanFirewallLabel(" a\"b\\c ") == "abc")
+    expect(CleanFirewallLabel("") == "App")
+    expect(UnescapeMountPath("/media/my\\040disk") == "/media/my disk")
+}
+
+fn changeName(kind LineChangeKind) String {
+    match kind {
+        Added: "added"
+        Modified: "modified"
+        Deleted: "deleted"
+    }
+}
+
+test "line changes follow the edits" {
+    var changes = CompareLines("a\nb\nc\nd\n", "a\nB\nc\nd\ne\n")
+    expect(changes.Len() == 2)
+    match changes.Dequeue() {
+        Some(change): {
+            expect(changeName(change.Kind) == "modified")
+            expect(change.Start == 1 && change.Count == 1)
+            expect(change.OldLines.Len() == 1 && change.OldLines.At(0) == "b")
+        }
+        None: expect(false)
+    }
+    match changes.Dequeue() {
+        Some(change): {
+            expect(changeName(change.Kind) == "added")
+            expect(change.Start == 4 && change.Count == 1)
+        }
+        None: expect(false)
+    }
+    var removed = CompareLines("x\ny\n", "x\n")
+    match removed.Dequeue() {
+        Some(change): {
+            expect(changeName(change.Kind) == "deleted")
+            expect(change.OldStart == 1 && change.Count == 0)
+        }
+        None: expect(false)
+    }
+}
+
+test "thumbnail sizes and paths follow the cache layout" {
+    expect(ThumbnailSizeFor(200).Folder() == "large")
+    expect(ThumbnailSizeFor(2000).Pixels() == 1024)
+    const digest = "015d15b77423dd0879dafd0916b42aae"
+    expect(ThumbnailFileName("file:///a") == digest + ".png")
+    const scaled = ThumbnailScale(1000, 500, 128)
+    expect(scaled.Width == 128 && scaled.Height == 64)
+    const small = ThumbnailScale(10, 3, 128)
+    expect(small.Width == 10 && small.Height == 3)
+    expect(CanPreviewImage("image/png") && !CanPreviewImage("text/plain"))
+}
+
+fn backendName(backend UpdateBackend) String {
+    match backend {
+        Atomic: "atomic"
+        Automatic: "auto"
+        _: "other"
+    }
+}
+
+test "update settings are read with safe fallbacks" {
+    match ReadUpdateConfig("testdata/updates/updates.conf") {
+        Some(config): {
+            expect(backendName(config.Backend) == "atomic")
+            expect(config.AtomicName == "Sinty" && config.AtomicOnSession)
+            expect(config.AtomicObjectPath == "/dev/sinty/UpdateProvider1")
+        }
+        None: expect(false)
+    }
+    expect(backendName(UpdateBackendOf("whatever")) == "auto")
+    expect(IsObjectPath("/a/b_1") && !IsObjectPath("/a/") && !IsObjectPath("a"))
 }

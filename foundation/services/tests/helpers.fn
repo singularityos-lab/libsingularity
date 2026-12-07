@@ -1,0 +1,188 @@
+package singularity.services
+
+import singularity
+import singularity.system
+import texts
+
+test "static host names are made from pretty names" {
+    expect(StaticHostName("Mirko's Laptop") == "mirko-s-laptop")
+    expect(StaticHostName("  Città Ünïcode  ") == "citta-unicode")
+    expect(StaticHostName("---") == "computer")
+    expect(StaticHostName("a_b.c") == "a-b-c")
+    var long = ""
+    var index = 0
+    while index < 70 {
+        long += "x"
+        index += 1
+    }
+    expect(StaticHostName(long + " y") == texts.Slice(long, 0, 63))
+    expect(HostDisplayName("  Desk  ", "box") == "Desk")
+    expect(HostDisplayName(" ", "box") == "box")
+}
+
+test "navigation distances and maneuvers are named" {
+    expect(FormatDistance(123.0) == "120 m")
+    expect(FormatDistance(1449.0) == "1.4 km")
+    var state = NoNavigation()
+    expect(state.ManeuverIcon() == "go-up-symbolic")
+    state.Maneuver = "turn-left"
+    expect(state.ManeuverIcon() == "go-previous-symbolic")
+    expect(state.ArrivalLabel() == "")
+    state.Arrival = 3600
+    expect(state.ArrivalLabel() != "")
+}
+
+test "remote error names are split from their messages" {
+    const message = "GDBus.Error:org.example.Failed: no fan"
+    expect(StripRemoteError(message) == "no fan")
+    expect(RemoteErrorName(message) == "org.example.Failed")
+    expect(StripRemoteError("plain") == "plain")
+    expect(RemoteErrorName("plain") == "")
+}
+
+test "background stop commands are split and filled like a shell" {
+    const words = ShellWords("flatpak kill 'a b' \"c\\\"d\" e\\ f")
+    expect(words.Len() == 5)
+    expect(words.At(2) == "a b" && words.At(3) == "c\"d")
+    expect(words.At(4) == "e f")
+    expect(ShellWords("broken 'quote").Len() == 0)
+    const app = BackgroundApp {
+        AppId = "org.example.App"
+        Instance = "123"
+        Message = ""
+    }
+    const command = BackgroundStopArguments("kill {instance} {app_id}", app)
+    expect(command.At(1) == "123" && command.At(2) == "org.example.App")
+}
+
+test "power states are read from display device properties" {
+    var values = singularity.NewVariantBuilder("a{sv}")
+    values.AddEntry("Percentage", singularity.VariantDouble(55.0))
+    values.AddEntry("Type", singularity.VariantUint32(2))
+    values.AddEntry("State", singularity.VariantUint32(1))
+    values.AddEntry("TimeToFull", singularity.VariantInt64(600))
+    const state = PowerStateOf(values.End())
+    expect(state.IsPresent && state.IsCharging)
+    expect(state.IconName == "battery-level-50-symbolic")
+    expect(state.TimeToFull == 600)
+    expect(!NoPowerState().IsPresent)
+}
+
+test "colord device ids keep only letters and digits" {
+    expect(ColordDeviceId("Dell U2720Q-1") == "singularity-Dell_U2720Q_1")
+}
+
+test "now playing reads player properties" {
+    var metadata = singularity.NewVariantBuilder("a{sv}")
+    metadata.AddEntry("xesam:title", singularity.VariantText("Song"))
+    var artists = texts.NewList()
+    artists.Append("A")
+    artists.Append("B")
+    metadata.AddEntry("xesam:artist", singularity.VariantStrings(artists))
+    metadata.AddEntry("mpris:length", singularity.VariantInt64(1000))
+    var values = singularity.NewVariantBuilder("a{sv}")
+    values.AddEntry("PlaybackStatus", singularity.VariantText("Paused"))
+    values.AddEntry("Position", singularity.VariantInt64(5000))
+    values.AddEntry("Metadata", metadata.End())
+    const state = NowPlayingOf("org.mpris.MediaPlayer2.x", "app", values.End())
+    expect(state.Title == "Song" && state.Artist == "A, B")
+    expect(!state.Playing && state.Position() == 1000)
+    expect(state.Active() && !NothingPlaying().Active())
+    expect(coverName(CoverSourceOf("file:///a.png")) == "local")
+    expect(coverName(CoverSourceOf("https://x/a.png")) == "remote")
+    expect(coverName(CoverSourceOf("")) == "missing")
+}
+
+test "organization servers and errors are read" {
+    expect(ServerHost("https://it.example.org/enroll") == "it.example.org")
+    expect(ServerHost("it.example.org") == "it.example.org")
+    const denied = "GDBus.Error:org.freedesktop.DBus.Error.AccessDenied: no"
+    expect(problemName(OrganizationProblemOf(denied)) == "denied")
+    expect(problemName(OrganizationProblemOf("boom")) == "failed")
+}
+
+test "lock screens are found only on Sinty OS releases" {
+    expect(system.IsSintyOsRelease("NAME=x\nID=\"sinty\"\n"))
+    expect(!system.IsSintyOsRelease("ID=fedora\n"))
+}
+
+fn coverName(source CoverSource) String {
+    match source {
+        Missing: "missing"
+        Local: "local"
+        Remote: "remote"
+    }
+}
+
+fn problemName(problem OrganizationProblem) String {
+    match problem {
+        NotAvailable: "absent"
+        Invalid: "invalid"
+        Refused: "refused"
+        Denied: "denied"
+        Failed: "failed"
+    }
+}
+
+fn modemName(problem ModemProblem) String {
+    match problem {
+        NotRegistered: "registered"
+        ServiceMissing: "service"
+        InvalidAccessPoint: "apn"
+        Other: "other"
+        _: "else"
+    }
+}
+
+test "modem errors point at the right fix" {
+    const base = "GDBus.Error:org.ofono.Error."
+    const missing = "GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: x"
+    expect(
+        modemName(ModemProblemOf(base + "NotRegistered: no")) == "registered"
+    )
+    expect(modemName(ModemProblemOf(missing)) == "service")
+    const apn = base + "InvalidArgs: bad access point"
+    expect(modemName(ModemProblemOf(apn)) == "apn")
+    expect(ModemSettingsPage(missing) == "dev-modem")
+    expect(ModemSettingsPage("plain") == "")
+}
+
+test "hub items survive the bus" {
+    var item = NewHubItem("mail", "42", HubItemKindOf("missed-call"))
+    item.Subject = "Hi"
+    item.Count = 3
+    item.Files.Append("file:///a")
+    match HubItemOf(item.ToVariant()) {
+        Some(back): {
+            expect(back.Key() == "mail\n42")
+            expect(back.Kind.Key() == "missed-call")
+            expect(back.Subject == "Hi" && back.Count == 3)
+            expect(back.Files.Len() == 1 && back.Unread)
+        }
+        None: expect(false)
+    }
+    expect(DefaultHubActions(.Email).Len() == 3)
+    expect(DefaultHubActions(.Voicemail).Len() == 2)
+    match HubActionOf("open\tOpen") {
+        Some(offered): {
+            expect(offered.Id == "open" && offered.IconName == "")
+        }
+        None: expect(false)
+    }
+    const address = HubAppAddress("dev.sinty.my-app.desktop")
+    expect(address.At(0) == "dev.sinty.my-app")
+    expect(address.At(1) == "/dev/sinty/my_app")
+}
+
+test "atomic update properties fill the status" {
+    var properties = singularity.NewVariantBuilder("a{sv}")
+    properties.AddEntry("State", singularity.VariantText("Up-To-Date"))
+    properties.AddEntry("AvailableVersion", singularity.VariantText("v9"))
+    properties.AddEntry("Progress", singularity.VariantDouble(0.5))
+    var status = NewUpdateStatus()
+    ApplyAtomicUpdate(&status, properties.End(), "Sinty", true)
+    expect(status.Name == "Sinty" && status.AvailableVersion == "v9")
+    expect(status.Progress == 0.5 && status.CanDownload && status.HasHistory)
+    expect(!status.State.Busy())
+    expect(UpdateStateOf("downloading").Busy())
+}

@@ -1,0 +1,467 @@
+package singularity.services
+
+import std.collections
+import std.text
+import reals
+import singularity
+
+// Returns the address of the home hub on the system bus.
+fn HomeHubRemote() Remote {
+    NewRemote("dev.sinty.Home1", "/dev/sinty/Home1", "dev.sinty.Home1")
+}
+
+// Names what a home device is.
+enum HomeDeviceKind {
+    // Is a light.
+    Light
+    // Is a smart plug.
+    Plug
+    // Is a thermostat.
+    Thermostat
+    // Is a door lock.
+    Lock
+    // Is a camera.
+    Camera
+    // Is a blind or shutter.
+    Cover
+    // Is a sensor.
+    Sensor
+    // Is a speaker.
+    Speaker
+    // Is anything else.
+    Other
+}
+
+methods HomeDeviceKind {
+    // Returns the icon of the kind.
+    fn IconName(self) String {
+        match self {
+            Light: "sinty-light-symbolic"
+            Plug: "sinty-plug-symbolic"
+            Thermostat: "sinty-thermostat-symbolic"
+            Lock: "changes-prevent-symbolic"
+            Camera: "camera-web-symbolic"
+            Cover: "sinty-blinds-symbolic"
+            Sensor: "sinty-sensor-symbolic"
+            Speaker: "audio-speakers-symbolic"
+            Other: "emblem-system-symbolic"
+        }
+    }
+
+    // Tells whether the device switches on and off.
+    fn Toggles(self) bool {
+        match self {
+            Light: true
+            Plug: true
+            Lock: true
+            Cover: true
+            Speaker: true
+            _: false
+        }
+    }
+}
+
+// Reads a device kind the hub names.
+fn HomeDeviceKindOf(id String) HomeDeviceKind {
+    if id == "light" return .Light
+    if id == "plug" return .Plug
+    if id == "thermostat" return .Thermostat
+    if id == "lock" return .Lock
+    homeDeviceKindOfRest(id)
+}
+
+fn homeDeviceKindOfRest(id String) HomeDeviceKind {
+    if id == "camera" return .Camera
+    if id == "cover" return .Cover
+    if id == "sensor" return .Sensor
+    if id == "speaker" return .Speaker
+    .Other
+}
+
+// Describes a room.
+struct HomeRoom {
+    // Holds the room id.
+    Id String
+    // Holds the room name.
+    Name String
+}
+
+// Describes a scene.
+struct HomeScene {
+    // Holds the scene id.
+    Id String
+    // Holds the scene name.
+    Name String
+    // Holds the scene icon.
+    Icon String
+}
+
+// Describes a device and its last known state.
+struct HomeDevice {
+    // Holds the device id.
+    Id String
+    // Holds the device name.
+    Name String
+    // Holds the room id.
+    Room String
+    // Holds the kind.
+    Kind HomeDeviceKind
+    // Tells whether it is on, locked or open.
+    On bool
+    // Holds the level from 0 to 1, or -1 without one.
+    Level f64
+    // Tells whether a temperature is known.
+    HasTemperature bool
+    // Holds the temperature.
+    Temperature f64
+    // Tells whether a target temperature is known.
+    HasTarget bool
+    // Holds the target temperature.
+    Target f64
+    // Tells whether a humidity is known.
+    HasHumidity bool
+    // Holds the humidity in percent.
+    Humidity f64
+    // Holds the path of the latest camera snapshot.
+    Snapshot String
+    // Tells whether the hub reaches the device.
+    Reachable bool
+
+    // Returns the level in percent, rounded.
+    fn LevelPercent(self) i64 {
+        reals.Whole(reals.Rounded(self.Level * 100.0))
+    }
+}
+
+// Applies an a{sv} of device attributes to a device.
+fn ApplyHomeAttributes(
+    $device HomeDevice,
+    values singularity.Variant
+) HomeDevice {
+    var next = $device
+    next.On = BoolOf(values, "on", next.On)
+    next.Level = DoubleOf(values, "level", next.Level)
+    next.Snapshot = TextOf(values, "snapshot", next.Snapshot)
+    next.Reachable = BoolOf(values, "reachable", next.Reachable)
+    if hasDouble(values, "temperature") {
+        next.HasTemperature = true
+        next.Temperature = DoubleOf(values, "temperature", 0.0)
+    }
+    if hasDouble(values, "target") {
+        next.HasTarget = true
+        next.Target = DoubleOf(values, "target", 0.0)
+    }
+    if hasDouble(values, "humidity") {
+        next.HasHumidity = true
+        next.Humidity = DoubleOf(values, "humidity", 0.0)
+    }
+    next
+}
+
+fn hasDouble(values singularity.Variant, key String) bool {
+    match values.Lookup(key) {
+        Some(value): value.Is("d")
+        None: false
+    }
+}
+
+// Holds what the home hub reported.
+struct HomeState {
+    // Holds the rooms.
+    Rooms own collections.Queue<HomeRoom>
+    // Holds the devices.
+    Devices own collections.Queue<HomeDevice>
+    // Holds the scenes.
+    Scenes own collections.Queue<HomeScene>
+}
+
+fn newHomeDevice(id String, name String, room String, kind String) HomeDevice {
+    HomeDevice {
+        Id = text.Copy(id)
+        Name = text.Copy(name)
+        Room = text.Copy(room)
+        Kind = HomeDeviceKindOf(kind)
+        On = false
+        Level = -1.0
+        HasTemperature = false
+        Temperature = 0.0
+        HasTarget = false
+        Target = 0.0
+        HasHumidity = false
+        Humidity = 0.0
+        Snapshot = ""
+        Reachable = true
+    }
+}
+
+// Reads a GetState reply, (a(ss)a(ssssa{sv})a(sss)).
+fn HomeStateOf(reply singularity.Variant) own HomeState {
+    var rooms = collections.NewQueue<HomeRoom>()
+    var devices = collections.NewQueue<HomeDevice>()
+    var scenes = collections.NewQueue<HomeScene>()
+    const roomList = reply.At(0)
+    var index = 0
+    while index < roomList.Len() {
+        const room = roomList.At(index)
+        index += 1
+        rooms.Enqueue(
+            HomeRoom { Id = room.At(0).Text() Name = room.At(1).Text() }
+        )
+    }
+    const deviceList = reply.At(1)
+    index = 0
+    while index < deviceList.Len() {
+        const item = deviceList.At(index)
+        index += 1
+        const fresh = newHomeDevice(
+            item.At(0).Text(),
+            item.At(1).Text(),
+            item.At(2).Text(),
+            item.At(3).Text()
+        )
+        devices.Enqueue(ApplyHomeAttributes($fresh, item.At(4)))
+    }
+    const sceneList = reply.At(2)
+    index = 0
+    while index < sceneList.Len() {
+        const scene = sceneList.At(index)
+        index += 1
+        scenes.Enqueue(
+            HomeScene {
+                Id = scene.At(0).Text()
+                Name = scene.At(1).Text()
+                Icon = scene.At(2).Text()
+            }
+        )
+    }
+    own HomeState { Rooms = $rooms Devices = $devices Scenes = $scenes }
+}
+
+// Reads the home state; nothing when the hub does not run.
+fn ReadHomeState(bus singularity.Bus) Option<own HomeState> {
+    const remote = HomeHubRemote()
+    const reply = bus.CallSync(
+        remote.Name,
+        remote.Path,
+        remote.Interface,
+        "GetState",
+        singularity.VariantTuple0(),
+        10000
+    ) else {
+        return .None
+    }
+    .Some(HomeStateOf(reply))
+}
+
+// Reports home changes, with an empty device id, and doorbell rings, with
+// the camera id and the snapshot path.
+fn WatchHomeHub(bus singularity.Bus, $changed fn(String, String) void) [2]u32 {
+    const notify = $changed
+    const remote = HomeHubRemote()
+    [
+        WatchSignal(
+            bus,
+            remote,
+            "Changed",
+            fn(parameters singularity.Variant) void capture(notify) {
+                discard parameters
+                notify("", "")
+            }
+        ),
+        WatchSignal(
+            bus,
+            HomeHubRemote(),
+            "Doorbell",
+            fn(parameters singularity.Variant) void capture(notify) {
+                notify(parameters.At(0).Text(), parameters.At(1).Text())
+            }
+        )
+    ]
+}
+
+fn homeCall(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant,
+    limit i32
+) Result<singularity.Variant, String> {
+    bus.CallSync(
+        "dev.sinty.Home1",
+        "/dev/sinty/Home1",
+        "dev.sinty.Home1",
+        method,
+        parameters,
+        limit
+    )
+}
+
+fn homeDone(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant,
+    limit i32
+) String {
+    const reply = homeCall(bus, method, parameters, limit) else error {
+        return StripRemoteError(error)
+    }
+    discard reply
+    ""
+}
+
+// Sets attributes of a device, an a{sv}; returns an empty text or the
+// error.
+fn SetHomeDevice(
+    bus singularity.Bus,
+    id String,
+    attributes singularity.Variant
+) String {
+    homeDone(
+        bus,
+        "SetDevice",
+        singularity.VariantTuple2(singularity.VariantText(id), attributes),
+        10000
+    )
+}
+
+// Switches a device to the other state.
+fn ToggleHomeDevice(bus singularity.Bus, device HomeDevice) String {
+    var attributes = singularity.NewVariantBuilder("a{sv}")
+    attributes.AddEntry("on", singularity.VariantBool(!device.On))
+    SetHomeDevice(bus, device.Id, attributes.End())
+}
+
+// Moves a device to a room.
+fn MoveHomeDevice(bus singularity.Bus, device HomeDevice, room String) String {
+    var attributes = singularity.NewVariantBuilder("a{sv}")
+    attributes.AddEntry("room", singularity.VariantText(room))
+    SetHomeDevice(bus, device.Id, attributes.End())
+}
+
+// Activates a scene.
+fn ActivateHomeScene(bus singularity.Bus, id String) String {
+    homeDone(bus, "ActivateScene", textTuple(id), 10000)
+}
+
+// Finds the door to open for a doorbell camera: an unlocked-capable lock
+// in the camera's room, else the first reachable locked one.
+fn DoorFor(
+    $devices own collections.Queue<HomeDevice>,
+    cameraRoom String
+) Option<HomeDevice> {
+    var queue = $devices
+    var fallback Option<HomeDevice> = .None
+    var haveFallback = false
+    while true {
+        match queue.Dequeue() {
+            Some(device): {
+                match device.Kind {
+                    Lock: {}
+                    _: {
+                        continue
+                    }
+                }
+                if !device.Reachable || !device.On continue
+                if cameraRoom != "" && device.Room == cameraRoom {
+                    return .Some(device)
+                }
+                if !haveFallback {
+                    haveFallback = true
+                    fallback = .Some(device)
+                }
+            }
+            None: {
+                break
+            }
+        }
+    }
+    fallback
+}
+
+// Describes a bridge to another home system.
+struct HomeBridge {
+    // Holds the bridge id.
+    Id String
+    // Holds the bridge kind.
+    Kind String
+    // Holds the bridge address.
+    Address String
+    // Holds connected, connecting, rejected or offline with a reason.
+    Status String
+
+    // Tells whether the bridge is connected.
+    fn Connected(self) bool {
+        self.Status == "connected"
+    }
+}
+
+// Lists the bridges.
+fn HomeBridges(bus singularity.Bus) own collections.Queue<HomeBridge> {
+    var found = collections.NewQueue<HomeBridge>()
+    const reply = homeCall(
+        bus,
+        "ListBridges",
+        singularity.VariantTuple0(),
+        10000
+    ) else {
+        return $found
+    }
+    const rows = reply.At(0)
+    var index = 0
+    while index < rows.Len() {
+        const row = rows.At(index)
+        index += 1
+        found.Enqueue(
+            HomeBridge {
+                Id = row.At(0).Text()
+                Kind = row.At(1).Text()
+                Address = row.At(2).Text()
+                Status = row.At(3).Text()
+            }
+        )
+    }
+    $found
+}
+
+// Adds a bridge; returns its id, or the error.
+fn AddHomeBridge(
+    bus singularity.Bus,
+    kind String,
+    address String,
+    token String
+) Result<String, String> {
+    const reply = homeCall(
+        bus,
+        "AddBridge",
+        singularity.VariantTuple3(
+            singularity.VariantText(kind),
+            singularity.VariantText(address),
+            singularity.VariantText(token)
+        ),
+        30000
+    ) else error {
+        return .Err(StripRemoteError(error))
+    }
+    .Ok(reply.At(0).Text())
+}
+
+// Removes a bridge; returns an empty text or the error.
+fn RemoveHomeBridge(bus singularity.Bus, id String) String {
+    homeDone(bus, "RemoveBridge", textTuple(id), 30000)
+}
+
+// Commissions a device through a bridge with its pairing code.
+fn CommissionHomeDevice(
+    bus singularity.Bus,
+    bridge String,
+    code String
+) String {
+    homeDone(
+        bus,
+        "Commission",
+        singularity.VariantTuple2(
+            singularity.VariantText(bridge),
+            singularity.VariantText(code)
+        ),
+        300000
+    )
+}

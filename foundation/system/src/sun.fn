@@ -278,45 +278,9 @@ fn LocalTimezoneId() String {
     texts.Trim(contents)
 }
 
-extern c fn dateTimeUtc(
-    year i32,
-    month i32,
-    day i32,
-    hour i32,
-    minute i32,
-    seconds f64
-) *void as g_date_time_new_utc
-
-extern c fn dateTimeAddSeconds(
-    value *void,
-    seconds f64
-) *void as g_date_time_add_seconds
-
-extern c fn dateTimeToLocal(value *void) *void as g_date_time_to_local
-
-extern c fn dateTimeFormat(
-    value *void,
-    format *const u8
-) *u8 as g_date_time_format
-
-extern c fn dateTimeUnref(value *void) void as g_date_time_unref
-
 fn localClock(year i32, month i32, day i32, minutes f64) String {
-    const format = glib.NewCText("%H:%M")
-    // SAFETY: each GDateTime is created here and released exactly once.
-    unsafe {
-        const midnight = dateTimeUtc(year, month, day, 0, 0, 0.0)
-        if isNull(midnight) return ""
-        const seconds = reals.Rounded(minutes * 60.0)
-        const moved = dateTimeAddSeconds(midnight, seconds)
-        dateTimeUnref(midnight)
-        const local = dateTimeToLocal(moved)
-        dateTimeUnref(moved)
-        const clock = dateTimeFormat(local, format.Pointer())
-        const written = glib.TextFromFull(clock)
-        dateTimeUnref(local)
-        return written
-    }
+    const seconds = reals.Rounded(minutes * 60.0)
+    glib.FormatUtcAsLocal(year, month, day, seconds, "%H:%M")
 }
 
 // Holds sunrise and sunset as local HH:MM clock texts.

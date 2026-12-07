@@ -1,0 +1,162 @@
+package singularity.services
+
+import std.collections
+import std.text
+import singularity
+
+// Returns the address of the Sinty fan control service.
+fn FanControlRemote() Remote {
+    NewRemote(
+        "dev.sinty.FanControl",
+        "/dev/sinty/FanControl",
+        "dev.sinty.FanControl1"
+    )
+}
+
+// Describes one fan the fan control service can drive.
+struct FanControlChannel {
+    // Holds the channel id.
+    Id String
+    // Holds the hwmon chip path.
+    Hwmon String
+    // Holds the PWM channel number.
+    PwmChannel i32
+    // Holds the label.
+    Label String
+    // Names the control method, empty when the fan is not tunable.
+    Method String
+    // Names who drives the fan now, such as firmware.
+    Active String
+    // Explains why the fan is not tunable.
+    Reason String
+    // Holds the critical temperature in millidegrees.
+    CritMillidegrees i32
+    // Holds the lowest duty in percent.
+    MinPercent i32
+    // Holds the most curve points.
+    MaxPoints i32
+    // Holds the curve temperatures in degrees.
+    Temps Ints
+    // Holds the curve duties in percent.
+    Percents Ints
+
+    // Tells whether the curve of the fan can change.
+    fn Tunable(self) bool {
+        self.Method != ""
+    }
+}
+
+fn fanChannelOf(values singularity.Variant) FanControlChannel {
+    FanControlChannel {
+        Id = TextOf(values, "id", "")
+        Hwmon = TextOf(values, "hwmon", "")
+        PwmChannel = Int32Of(values, "pwm", 0)
+        Label = TextOf(values, "label", "")
+        Method = TextOf(values, "method", "")
+        Active = TextOf(values, "active", "")
+        Reason = TextOf(values, "reason", "")
+        CritMillidegrees = Int32Of(values, "crit", 100000)
+        MinPercent = Int32Of(values, "min_percent", 20)
+        MaxPoints = Int32Of(values, "max_points", 6)
+        Temps = IntsOf(values, "temps")
+        Percents = IntsOf(values, "percents")
+    }
+}
+
+// Reads the fan channels; done gets nothing when the service is absent.
+fn ReadFanChannels(
+    bus singularity.Bus,
+    $done fn($Option<own collections.Queue<FanControlChannel>>) void
+) void {
+    CallMethod(
+        bus,
+        FanControlRemote(),
+        "GetChannels",
+        singularity.VariantTuple0(),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): {
+                    var channels = collections.NewQueue<FanControlChannel>()
+                    const list = value.At(0)
+                    var index = 0
+                    while index < list.Len() {
+                        channels.Enqueue(fanChannelOf(list.At(index)))
+                        index += 1
+                    }
+                    done(.Some($channels))
+                }
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Reports when the fan channels change.
+fn WatchFanChannels(bus singularity.Bus, $changed fn() void) u32 {
+    WatchSignal(
+        bus,
+        FanControlRemote(),
+        "ChannelsChanged",
+        fn(parameters singularity.Variant) void capture($changed) {
+            discard parameters
+            changed()
+        }
+    )
+}
+
+fn fanCall(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant,
+    $done fn(String) void
+) void {
+    CallMethod(
+        bus,
+        FanControlRemote(),
+        method,
+        parameters,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(StripRemoteError(failure))
+        }
+    )
+}
+
+// Sets the curve of a fan; done gets an empty text or the error.
+fn SetFanCurve(
+    bus singularity.Bus,
+    id String,
+    temps Ints,
+    percents Ints,
+    $done fn(String) void
+) void {
+    fanCall(
+        bus,
+        "SetCurve",
+        singularity.VariantTuple3(
+            singularity.VariantText(id),
+            VariantInts(temps),
+            VariantInts(percents)
+        ),
+        $done
+    )
+}
+
+// Gives a fan back to the firmware; done gets an empty text or the error.
+fn ResetFanFirmware(
+    bus singularity.Bus,
+    id String,
+    $done fn(String) void
+) void {
+    fanCall(
+        bus,
+        "ResetFirmware",
+        singularity.VariantTuple1(singularity.VariantText(id)),
+        $done
+    )
+}

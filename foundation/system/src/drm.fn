@@ -1,0 +1,155 @@
+package singularity.system
+
+import std.format
+import std.fs
+import std.parse
+import std.text
+import texts
+
+fn fullScanEvery() i32 {
+    6
+}
+
+fn idleScanEvery() i32 {
+    30
+}
+
+// Remembers which file descriptors of each process are DRM devices, so a
+// sampler reads only those fdinfo files and rescans a process rarely.
+struct DrmFdIndex {
+    scans TextMap
+    live TextMap
+
+    // Starts a pass over the processes.
+    fn Begin(&self) void {
+        self.live = NewTextMap()
+    }
+
+    // Ends a pass and forgets the processes that did not show up.
+    fn Finish(&self) void {
+        self.scans = self.live.Copy()
+    }
+
+    // Returns the DRM descriptors of a process fd directory, or nothing
+    // when it cannot be read; key names the process.
+    fn Lookup(&self, fdPath String, key String) Option<texts.List> {
+        if self.scans.Has(key) {
+            var idle = decodeScan(self.scans.Get(key))
+            if idle.Drm.Len() == 0 && idle.Reused < idleScanEvery() {
+                idle.Reused += 1
+                self.live.Set(key, encodeScan(idle))
+                return .Some(CopyTexts(idle.Drm))
+            }
+        }
+        if !isReadableDirectory(fdPath) return .None
+        const names = DirectoryNames(fdPath)
+        var scan = fdScan {
+            Count = names.Len()
+            Sum = 0
+            Reused = 0
+            Drm = texts.NewList()
+        }
+        var index = 0
+        while index < names.Len() {
+            const number = parse.U64(names.At(index)) else {
+                index += 1
+                continue
+            }
+            scan.Sum += number
+            index += 1
+        }
+        if !self.reuse(fdPath, key, &scan) {
+            scan.Drm = drmNames(fdPath, names)
+            if !self.scans.Has(key) && scan.Drm.Len() == 0 {
+                scan.Reused = spreadOf(key)
+            }
+        }
+        self.live.Set(key, encodeScan(scan))
+        .Some(CopyTexts(scan.Drm))
+    }
+
+    fn reuse(&self, fdPath String, key String, &scan fdScan) bool {
+        if !self.scans.Has(key) return false
+        const cached = decodeScan(self.scans.Get(key))
+        const same = cached.Count == scan.Count && cached.Sum == scan.Sum
+        const fresh = cached.Reused < fullScanEvery()
+        if !same || !fresh || !allDrm(fdPath, cached.Drm) return false
+        scan.Drm = CopyTexts(cached.Drm)
+        scan.Reused = cached.Reused + 1
+        true
+    }
+}
+
+// Returns an empty DRM descriptor index.
+fn NewDrmFdIndex() DrmFdIndex {
+    DrmFdIndex { scans = NewTextMap() live = NewTextMap() }
+}
+
+struct fdScan {
+    Count i32
+    Sum u64
+    Reused i32
+    Drm texts.List
+}
+
+fn encodeScan(scan fdScan) String {
+    format.I32(scan.Count) + "|" + format.U64(scan.Sum) + "|" +
+        format.I32(scan.Reused) + "|" + texts.Join(scan.Drm, ",")
+}
+
+fn decodeScan(value String) fdScan {
+    const parts = texts.Split(value, 124)
+    var drm = texts.NewList()
+    if parts.Len() >= 4 && parts.At(3) != "" {
+        drm = texts.Split(parts.At(3), 44)
+    }
+    fdScan {
+        Count = leadingInt(parts.At(0))
+        Sum = unsignedOf(leadingLong(parts.At(1)))
+        Reused = leadingInt(parts.At(2))
+        Drm = drm
+    }
+}
+
+fn spreadOf(key String) i32 {
+    var hash u64 = 5381
+    var index u64 = 0
+    while index < text.ByteLen(key) {
+        hash = (hash * 33 + texts.ByteAt(key, index)) % 1000003
+        index += 1
+    }
+    intOf(signedOf(hash % 30))
+}
+
+fn drmNames(fdPath String, names texts.List) texts.List {
+    var found = texts.NewList()
+    var index = 0
+    while index < names.Len() {
+        if isDrm(fdPath, names.At(index)) {
+            found.Append(text.Copy(names.At(index)))
+        }
+        index += 1
+    }
+    found
+}
+
+fn isReadableDirectory(path String) bool {
+    const opened = fs.OpenDir(path) else {
+        return false
+    }
+    discard opened
+    true
+}
+
+fn isDrm(fdPath String, fd String) bool {
+    text.StartsWith(linkTarget(fdPath + "/" + fd), "/dev/dri/")
+}
+
+fn allDrm(fdPath String, fds texts.List) bool {
+    var index = 0
+    while index < fds.Len() {
+        if !isDrm(fdPath, fds.At(index)) return false
+        index += 1
+    }
+    true
+}

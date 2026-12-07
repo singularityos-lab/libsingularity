@@ -209,10 +209,8 @@ struct WordList {
     }
 }
 
-extern c fn unicharLower(code u32) u32 as g_unichar_tolower
-
 fn lowerCode(code u32) u32 {
-    unicharLower(code)
+    glib.UnicharTolower(code)
 }
 
 fn narrow(value f64) f32 {

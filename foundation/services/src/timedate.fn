@@ -64,21 +64,10 @@ fn WatchTimedate(bus singularity.Bus, $changed fn() void) u32 {
     )
 }
 
-extern c fn setEnvironment(
-    name *const u8,
-    value *const u8,
-    overwrite i32
-) i32 as g_setenv
-
 // Makes the process follow a time zone, as the clock settings change.
 fn ApplyTimezone(zone String) void {
     if zone == "" return
-    const name = glib.NewCText("TZ")
-    const value = glib.NewCText(":" + zone)
-    // SAFETY: both texts are terminated and copied by GLib.
-    unsafe {
-        discard setEnvironment(name.Pointer(), value.Pointer(), 1)
-    }
+    discard glib.Setenv("TZ", ":" + zone, true)
 }
 
 fn timedateCall(

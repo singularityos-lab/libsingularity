@@ -4,15 +4,10 @@ import std.text
 import sit.glib
 import texts
 
-extern c fn errorText(code i32) *const u8 as g_strerror
-
 // Describes a negative errno result of a system call.
 fn ErrnoText(code i32) String {
     const positive = -code if code < 0 else code
-    // SAFETY: g_strerror returns a static NUL-terminated string.
-    unsafe {
-        return glib.TextFromPointer(errorText(positive))
-    }
+    glib.Strerror(positive)
 }
 
 fn atText(base *const u8, offset usize) String {
@@ -108,8 +103,6 @@ struct cTextArray {
     }
 }
 
-extern c fn duplicateText(source *const u8) *void as g_strdup
-
 fn newCTextArray(values texts.List) cTextArray {
     const count = usize.From(values.Len()) else {
         panic("negative list length")
@@ -124,7 +117,7 @@ fn newCTextArray(values texts.List) cTextArray {
                 panic("list too long")
             }
             const value = glib.NewCText(values.At(position))
-            *(slots + index) = pointerCast<*u8>(duplicateText(value.Pointer()))
+            *(slots + index) = glib.DuplicateText(value.Pointer())
             index += 1
         }
         return cTextArray { pointer = storage count = count }
@@ -147,3 +140,25 @@ fn textsFromPointers(slots *const *const u8, count i32) texts.List {
     list
 }
 
+
+extern c fn textListCount(list *void) usize as sinty_text_list_count
+
+extern c fn textListAt(list *void, index usize) *const u8 as sinty_text_list_at
+
+extern c fn textListFree(list *void) void as sinty_text_list_free
+
+fn takeTextList(list *void) texts.List {
+    var found = texts.NewList()
+    if isNull(list) return found
+    // SAFETY: the list came from the core and is released once here.
+    unsafe {
+        const count = textListCount(list)
+        var index usize = 0
+        while index < count {
+            found.Append(glib.TextFromPointer(textListAt(list, index)))
+            index += 1
+        }
+        textListFree(list)
+    }
+    found
+}

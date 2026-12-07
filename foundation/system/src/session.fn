@@ -1,0 +1,48 @@
+package singularity.system
+
+import std.process
+import std.text
+import texts
+import xdg
+
+// Tells whether this machine runs Sinty OS, as /etc/os-release says.
+fn IsSintyOs() bool {
+    IsSintyOsRelease(WholeFile("/etc/os-release"))
+}
+
+// Tells whether an os-release text names Sinty OS.
+fn IsSintyOsRelease(contents String) bool {
+    const lines = texts.Lines(contents)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.StartsWith(line, "ID=") continue
+        const value = texts.Slice(line, 3, text.ByteLen(line))
+        const id = texts.Trim(texts.Replace(value, "\"", ""))
+        return text.StartsWith(id, "sinty")
+    }
+    false
+}
+
+// Finds a Singularity program: on PATH, beside this program, then in the
+// places Singularity installs to; returns an empty text when missing.
+fn FindSingularityProgram(name String) String {
+    const found = FindProgram(name)
+    if found != "" return found
+    var places = texts.NewList()
+    match process.Executable() {
+        Ok(self): places.Append(ParentPath(self) + "/" + name)
+        Err(problem): {}
+    }
+    places.Append(xdg.Home() + "/.local/singularity/bin/" + name)
+    places.Append("/opt/singularity/bin/" + name)
+    places.Append("/usr/lib/singularity/" + name)
+    places.Append("/usr/bin/" + name)
+    var index = 0
+    while index < places.Len() {
+        if executable(places.At(index)) return places.At(index)
+        index += 1
+    }
+    ""
+}

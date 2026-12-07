@@ -6,19 +6,9 @@ import std.text
 import sit.glib
 import texts
 
-extern c fn collate(
-    left *const u8,
-    right *const u8
-) i32 as g_utf8_collate
-
 // Compares two texts in the order of the current locale.
 fn Collate(left String, right String) i32 {
-    const first = glib.NewCText(left)
-    const second = glib.NewCText(right)
-    // SAFETY: both texts are NUL-terminated and outlive the call.
-    unsafe {
-        return collate(first.Pointer(), second.Pointer())
-    }
+    glib.Utf8Collate(left, right)
 }
 
 // Describes one keyboard layout or layout variant.
