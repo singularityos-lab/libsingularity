@@ -2502,7 +2502,7 @@ window.singularity .panel-window,
 
 .singularity entry {
     background-color: alpha(@text_color, 0.06);
-    color: white;
+    color: @text_color;
     border: none;
     border-radius: 8px;
     padding: 8px;
@@ -2578,7 +2578,7 @@ window.singularity .panel-window,
 
 .singularity combobox button.combo {
     background-color: @card_bg;
-    color: white;
+    color: @text_color;
     border: none;
     box-shadow: none;
     outline: none;
@@ -2832,7 +2832,7 @@ button.segmented-button.active:checked {
 
 .singularity combobox window {
     background-color: @window_tint;
-    color: white;
+    color: @text_color;
     border: 1px solid alpha(@text_color, 0.1);
 }
 
@@ -3023,7 +3023,7 @@ entry > popover modelbutton:focus {
     border-radius: 6px;
     padding: 5px 10px;
     min-height: 0;
-    color: white;
+    color: @text_color;
     transition: background-color 0.1s;
     border: none;
     box-shadow: none;
