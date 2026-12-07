@@ -108,7 +108,7 @@ struct cTextArray {
     }
 }
 
-extern c fn duplicateText(value *const u8) *u8 as g_strdup
+extern c fn duplicateText(source *const u8) *void as g_strdup
 
 fn newCTextArray(values texts.List) cTextArray {
     const count = usize.From(values.Len()) else {
@@ -124,7 +124,7 @@ fn newCTextArray(values texts.List) cTextArray {
                 panic("list too long")
             }
             const value = glib.NewCText(values.At(position))
-            *(slots + index) = duplicateText(value.Pointer())
+            *(slots + index) = pointerCast<*u8>(duplicateText(value.Pointer()))
             index += 1
         }
         return cTextArray { pointer = storage count = count }

@@ -1,0 +1,12 @@
+format foundation.package/v1
+name singularity.services
+version 0.1.0
+language 1
+fcs strict
+source src
+test_source tests
+dependency reals ^0.1.4 registry foundation
+dependency texts ^0.1.13 registry foundation
+dependency sit.glib 0.1.0 path ../../../sit/foundation/glib
+dependency singularity 0.1.0 path ../singularity
+dependency singularity.system 0.1.0 path ../system

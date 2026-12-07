@@ -1,0 +1,156 @@
+package singularity.services
+
+import std.text
+import sit.glib
+import singularity
+import texts
+
+// Returns the address of systemd-timedated on the system bus.
+fn TimedateRemote() Remote {
+    NewRemote(
+        "org.freedesktop.timedate1",
+        "/org/freedesktop/timedate1",
+        "org.freedesktop.timedate1"
+    )
+}
+
+// Holds the clock settings of timedated.
+struct TimedateState {
+    // Holds the time zone id, such as Europe/Rome.
+    Timezone String
+    // Tells whether the clock follows network time.
+    NtpActive bool
+    // Tells whether the hardware clock keeps local time.
+    LocalRtc bool
+}
+
+fn timedateStateOf(properties singularity.Variant) TimedateState {
+    TimedateState {
+        Timezone = TextOf(properties, "Timezone", "UTC")
+        NtpActive = BoolOf(properties, "NTP", false)
+        LocalRtc = BoolOf(properties, "LocalRTC", false)
+    }
+}
+
+// Reads the clock settings; done gets nothing when timedated is absent.
+fn ReadTimedate(
+    bus singularity.Bus,
+    $done fn(Option<TimedateState>) void
+) void {
+    GetAllProperties(
+        bus,
+        TimedateRemote(),
+        fn(properties Option<singularity.Variant>) void capture($done) {
+            match properties {
+                Some(values): done(.Some(timedateStateOf(values)))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Reports every change of the clock settings.
+fn WatchTimedate(bus singularity.Bus, $changed fn() void) u32 {
+    WatchProperties(
+        bus,
+        TimedateRemote(),
+        fn(values singularity.Variant, names texts.List) void capture(
+            $changed
+        ) {
+            discard values
+            discard names
+            changed()
+        }
+    )
+}
+
+extern c fn setEnvironment(
+    name *const u8,
+    value *const u8,
+    overwrite i32
+) i32 as g_setenv
+
+// Makes the process follow a time zone, as the clock settings change.
+fn ApplyTimezone(zone String) void {
+    if zone == "" return
+    const name = glib.NewCText("TZ")
+    const value = glib.NewCText(":" + zone)
+    // SAFETY: both texts are terminated and copied by GLib.
+    unsafe {
+        discard setEnvironment(name.Pointer(), value.Pointer(), 1)
+    }
+}
+
+fn timedateCall(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant,
+    $done fn(String) void
+) void {
+    CallMethod(
+        bus,
+        TimedateRemote(),
+        method,
+        parameters,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}
+
+// Turns network time on or off; done gets an empty text or the error.
+fn SetNtp(bus singularity.Bus, active bool, $done fn(String) void) void {
+    timedateCall(
+        bus,
+        "SetNTP",
+        singularity.VariantTuple2(
+            singularity.VariantBool(active),
+            singularity.VariantBool(true)
+        ),
+        $done
+    )
+}
+
+// Sets the system time zone; done gets an empty text or the error.
+fn SetTimezone(bus singularity.Bus, zone String, $done fn(String) void) void {
+    timedateCall(
+        bus,
+        "SetTimezone",
+        singularity.VariantTuple2(
+            singularity.VariantText(zone),
+            singularity.VariantBool(true)
+        ),
+        $done
+    )
+}
+
+// Sets the clock to microseconds since 1970 UTC.
+fn SetTime(bus singularity.Bus, microseconds i64, $done fn(String) void) void {
+    timedateCall(
+        bus,
+        "SetTime",
+        singularity.VariantTuple3(
+            singularity.VariantInt64(microseconds),
+            singularity.VariantBool(false),
+            singularity.VariantBool(true)
+        ),
+        $done
+    )
+}
+
+// Makes the hardware clock keep local time or UTC.
+fn SetLocalRtc(bus singularity.Bus, local bool, $done fn(String) void) void {
+    timedateCall(
+        bus,
+        "SetLocalRTC",
+        singularity.VariantTuple3(
+            singularity.VariantBool(local),
+            singularity.VariantBool(false),
+            singularity.VariantBool(true)
+        ),
+        $done
+    )
+}

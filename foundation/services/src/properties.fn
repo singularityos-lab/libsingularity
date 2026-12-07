@@ -1,0 +1,193 @@
+package singularity.services
+
+import std.text
+import singularity
+import texts
+
+// Addresses one interface of one object on a bus.
+struct Remote {
+    // Holds the bus name of the service.
+    Name String
+    // Holds the object path.
+    Path String
+    // Holds the interface name.
+    Interface String
+}
+
+// Makes the address of an interface of an object.
+fn NewRemote(name String, path String, iface String) Remote {
+    Remote {
+        Name = text.Copy(name)
+        Path = text.Copy(path)
+        Interface = text.Copy(iface)
+    }
+}
+
+fn propertiesInterface() String {
+    "org.freedesktop.DBus.Properties"
+}
+
+// Reads every property of an interface as an a{sv} dictionary.
+fn GetAllProperties(
+    bus singularity.Bus,
+    remote Remote,
+    $done fn(Option<singularity.Variant>) void
+) void {
+    bus.Call(
+        remote.Name,
+        remote.Path,
+        propertiesInterface(),
+        "GetAll",
+        singularity.VariantTuple1(singularity.VariantText(remote.Interface)),
+        5000,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): done(.Some(value.At(0)))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Reads one property, unboxed.
+fn GetProperty(
+    bus singularity.Bus,
+    remote Remote,
+    property String,
+    $done fn(Option<singularity.Variant>) void
+) void {
+    bus.Call(
+        remote.Name,
+        remote.Path,
+        propertiesInterface(),
+        "Get",
+        singularity.VariantTuple2(
+            singularity.VariantText(remote.Interface),
+            singularity.VariantText(property)
+        ),
+        5000,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): done(.Some(value.At(0).Unboxed()))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Writes one property; done gets an empty text or the error.
+fn SetProperty(
+    bus singularity.Bus,
+    remote Remote,
+    property String,
+    value singularity.Variant,
+    $done fn(String) void
+) void {
+    bus.Call(
+        remote.Name,
+        remote.Path,
+        propertiesInterface(),
+        "Set",
+        singularity.VariantTuple3(
+            singularity.VariantText(remote.Interface),
+            singularity.VariantText(property),
+            singularity.VariantBoxed(value)
+        ),
+        -1,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}
+
+// Calls a method; done gets the reply, or nothing and the error.
+fn CallMethod(
+    bus singularity.Bus,
+    remote Remote,
+    method String,
+    parameters singularity.Variant,
+    $done fn(Option<singularity.Variant>, String) void
+) void {
+    bus.Call(
+        remote.Name,
+        remote.Path,
+        remote.Interface,
+        method,
+        parameters,
+        -1,
+        $done
+    )
+}
+
+// Reports property changes of an interface.
+//
+// The handler gets the changed values as a{sv} and the names of the
+// properties that changed without a value.
+fn WatchProperties(
+    bus singularity.Bus,
+    remote Remote,
+    $changed fn(singularity.Variant, texts.List) void
+) u32 {
+    const iface = text.Copy(remote.Interface)
+    bus.Subscribe(
+        remote.Name,
+        propertiesInterface(),
+        "PropertiesChanged",
+        remote.Path,
+        remote.Interface,
+        fn(sender String, parameters singularity.Variant) void capture(
+            $changed,
+            iface
+        ) {
+            discard sender
+            if parameters.At(0).Text() != iface return
+            changed(parameters.At(1), parameters.At(2).Strings())
+        }
+    )
+}
+
+// Reports a signal of an interface; the handler gets its parameters.
+fn WatchSignal(
+    bus singularity.Bus,
+    remote Remote,
+    member String,
+    $handler fn(singularity.Variant) void
+) u32 {
+    bus.Subscribe(
+        remote.Name,
+        remote.Interface,
+        member,
+        remote.Path,
+        "",
+        fn(sender String, parameters singularity.Variant) void capture(
+            $handler
+        ) {
+            discard sender
+            handler(parameters)
+        }
+    )
+}
+
+// Returns a text property of an a{sv} dictionary, or a fallback.
+fn TextOf(
+    properties singularity.Variant,
+    key String,
+    fallback String
+) String {
+    properties.LookupText(key, fallback)
+}
+
+// Returns a boolean property of an a{sv} dictionary, or a fallback.
+fn BoolOf(properties singularity.Variant, key String, fallback bool) bool {
+    properties.LookupBool(key, fallback)
+}
+

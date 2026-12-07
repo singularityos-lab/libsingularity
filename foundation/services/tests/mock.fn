@@ -1,0 +1,64 @@
+package singularity.services
+
+import std.text
+import sit.glib
+import texts
+import singularity
+
+fn waitFor(cell glib.CellRef, wanted u32) bool {
+    var rounds = 0
+    while cell.Get() < wanted && rounds < 2000 {
+        discard glib.Iterate(true)
+        rounds += 1
+    }
+    cell.Get() >= wanted
+}
+
+fn introspection(iface String, body String) String {
+    "<node><interface name=\"" + iface + "\">" + body + "</interface></node>"
+}
+
+fn dictionary2(
+    firstKey String,
+    first singularity.Variant,
+    secondKey String,
+    second singularity.Variant
+) singularity.Variant {
+    var builder = singularity.NewVariantBuilder("a{sv}")
+    builder.AddEntry(firstKey, first)
+    builder.AddEntry(secondKey, second)
+    builder.End()
+}
+
+fn ownNow(bus singularity.Bus, name String) bool {
+    discard bus.OwnName(name)
+    var rounds = 0
+    while !bus.HasOwner(name) && rounds < 200 {
+        discard glib.Iterate(false)
+        rounds += 1
+    }
+    bus.HasOwner(name)
+}
+
+fn settle() void {
+    var rounds = 0
+    while rounds < 50 {
+        discard glib.Iterate(false)
+        rounds += 1
+    }
+}
+
+fn readProperty(name String, kind String) String {
+    "<property name=\"" + name + "\" type=\"" + kind + "\" access=\"read\"/>"
+}
+
+fn method(name String, inputs String) String {
+    var arguments = ""
+    var index u64 = 0
+    while index < text.ByteLen(inputs) {
+        const kind = texts.Slice(inputs, index, index + 1)
+        arguments += "<arg type=\"" + kind + "\" direction=\"in\"/>"
+        index += 1
+    }
+    "<method name=\"" + name + "\">" + arguments + "</method>"
+}

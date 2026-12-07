@@ -1,0 +1,78 @@
+package singularity.services
+
+import sit.glib
+import singularity
+
+test "the clock settings are read from timedated and set through it" {
+    const opened = singularity.SessionBus()
+    match opened {
+        Some(bus): {
+            const xml = introspection(
+                "org.freedesktop.timedate1",
+                readProperty("Timezone", "s") + readProperty("NTP", "b") +
+                    method("SetNTP", "bb")
+            )
+            const calls = glib.NewCell()
+            const seen = calls.Ref()
+            const exported = bus.Export(
+                "/org/freedesktop/timedate1",
+                xml,
+                "org.freedesktop.timedate1",
+                fn(
+                    call singularity.Invocation,
+                    parameters singularity.Variant
+                ) void capture(seen) {
+                    answerTimedate(call, seen)
+                }
+            )
+            expect(ownNow(bus, "org.freedesktop.timedate1"))
+            const done = glib.NewCell()
+            const flag = done.Ref()
+            ReadTimedate(
+                bus,
+                fn(state Option<TimedateState>) void capture(flag) {
+                    match state {
+                        Some(found): {
+                            const rome = found.Timezone == "Europe/Rome"
+                            if rome && found.NtpActive {
+                                flag.Set(1)
+                                return
+                            }
+                            flag.Set(2)
+                        }
+                        None: flag.Set(3)
+                    }
+                }
+            )
+            expect(waitFor(flag, 1))
+            expect(done.Get() == 1)
+            SetNtp(
+                bus,
+                false,
+                fn(failure String) void capture(flag) {
+                    if failure == "" {
+                        flag.Set(4)
+                    }
+                }
+            )
+            expect(waitFor(flag, 4) && calls.Get() == 10)
+            // The export only has to live until the calls above returned.
+            discard exported
+            settle()
+        }
+        None: expect(false)
+    }
+}
+
+fn answerTimedate(call singularity.Invocation, seen glib.CellRef) void {
+    if call.Method == "SetNTP" {
+        seen.Set(seen.Get() + 10)
+        call.ReturnEmpty()
+        return
+    }
+    var builder = singularity.NewVariantBuilder("a{sv}")
+    builder.AddEntry("Timezone", singularity.VariantText("Europe/Rome"))
+    builder.AddEntry("NTP", singularity.VariantBool(true))
+    builder.AddEntry("LocalRTC", singularity.VariantBool(false))
+    call.Return(singularity.VariantTuple1(builder.End()))
+}
