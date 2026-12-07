@@ -449,6 +449,7 @@ libsingularity_sources = files(
   'src/collab/document.vala',
   'src/collab/text.vala',
   'src/collab/session.vala',
+  'src/collab/record.vala',
   'src/messaging/model.vala',
   'src/messaging/provider.vala',
   'src/messaging/contract.vala',

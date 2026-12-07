@@ -348,6 +348,8 @@ namespace Singularity.Collab {
         public string session { get; private set; default = ""; }
         public string site { get; private set; }
         public bool attached { get { return session != ""; } }
+        internal Record? owner = null;
+        internal string part_name = "";
         protected int64 clock = 0;
         private Json.Array? outgoing = null;
         private uint flush_id = 0;
@@ -391,6 +393,10 @@ namespace Singularity.Collab {
         }
 
         protected void queue(Json.Node op) {
+            if (owner != null) {
+                owner.queue_part(part_name, op);
+                return;
+            }
             if (outgoing == null) outgoing = new Json.Array();
             outgoing.add_element(op);
             if (session == "" || flush_id != 0) return;
@@ -444,6 +450,10 @@ namespace Singularity.Collab {
         }
 
         protected abstract void apply(Json.Node op, string author);
+
+        internal void apply_op(Json.Node op, string author) {
+            apply(op, author);
+        }
 
         public static string encode(Json.Object o) {
             var node = new Json.Node(Json.NodeType.OBJECT);

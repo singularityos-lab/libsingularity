@@ -169,6 +169,64 @@ void test_units_binding_reencoding() {
     assert(b.take_outgoing() == null);
 }
 
+Record new_record(string body) {
+    var r = new Record();
+    r.add("body", new Text(body));
+    r.add("fields", new Document());
+    return r;
+}
+
+void test_record_routes_parts() {
+    var a = new_record("Dear team");
+    var b = new_record("Dear team");
+    a.text("body").insert(9, ", hello");
+    a.document("fields").set("subject", "Plan");
+    b.text("body").insert(0, ">");
+    b.document("fields").set("to", "ada@example.org");
+    string from_a = a.take_outgoing();
+    string from_b = b.take_outgoing();
+    assert(a.text("body").take_outgoing() == null);
+    b.merge("a", from_a);
+    a.merge("b", from_b);
+    assert(a.text("body").to_string() == ">Dear team, hello");
+    assert(b.text("body").to_string() == a.text("body").to_string());
+    assert(b.document("fields").get("subject") == "Plan");
+    assert(a.document("fields").get("to") == "ada@example.org");
+}
+
+void test_record_snapshot() {
+    var a = new_record("abc");
+    a.text("body").insert(3, "d");
+    a.document("fields").set("subject", "S");
+    var b = new_record("");
+    b.load(a.snapshot());
+    assert(b.text("body").to_string() == "abcd");
+    assert(b.document("fields").get("subject") == "S");
+    a.take_outgoing();
+    a.text("body").insert(0, "x");
+    b.merge("a", a.take_outgoing());
+    assert(b.text("body").to_string() == "xabcd");
+}
+
+void test_record_bindings() {
+    var a = new_record("hi");
+    var b = new_record("hi");
+    string shown = "hi";
+    string author = "";
+    var binding = new TextBinding(b.text("body"), () => shown, (text, who) => {
+        shown = text;
+        author = who;
+    });
+    a.text("body").insert(2, " there");
+    b.merge("ada", a.take_outgoing());
+    assert(shown == "hi there");
+    assert(author == "ada");
+    shown = "oh hi there";
+    binding.local_changed();
+    a.merge("b", b.take_outgoing());
+    assert(a.text("body").to_string() == "oh hi there");
+}
+
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/collab/text-converges", test_text_converges);
@@ -179,5 +237,8 @@ int main(string[] args) {
     Test.add_func("/collab/binding-diff", test_text_binding_diff);
     Test.add_func("/collab/binding-roundtrip", test_text_binding_roundtrip);
     Test.add_func("/collab/units-reencoding", test_units_binding_reencoding);
+    Test.add_func("/collab/record-routes", test_record_routes_parts);
+    Test.add_func("/collab/record-snapshot", test_record_snapshot);
+    Test.add_func("/collab/record-bindings", test_record_bindings);
     return Test.run();
 }

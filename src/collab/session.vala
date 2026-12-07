@@ -154,9 +154,10 @@ namespace Singularity.Collab {
             get { return id != ""; }
         }
 
-        private static string snapshot_of(Shared model) {
+        internal static string snapshot_of(Shared model) {
             if (model is Text) return ((Text) model).snapshot();
             if (model is Document) return ((Document) model).snapshot();
+            if (model is Record) return ((Record) model).snapshot();
             return "";
         }
 
