@@ -3968,9 +3968,49 @@ window.singularity.dialog {
 }
 .singularity.dialog.dialog-overlay .dialog-content {
     background-color: @window_tint;
-    border-radius: 20px;
-    border: 1px solid alpha(white, 0.10);
-    box-shadow: 0 12px 48px alpha(@shadow_color, 0.55);
+    border-radius: 34px;
+    border: 1px solid @border_color;
+    box-shadow:
+        0 1px 2px alpha(black, 0.22),
+        0 6px 14px alpha(black, 0.34);
+}
+
+.shell-card {
+    padding: 16px;
+    min-width: 300px;
+    font-family: 'Inter', sans-serif;
+}
+
+.shell-card-title {
+    font-size: 15px;
+    font-weight: 600;
+}
+
+.shell-card-body {
+    font-size: 12px;
+    opacity: 0.7;
+}
+
+.singularity button.shell-card-option,
+.shell-card-row {
+    background-color: alpha(@text_color, 0.08);
+    border: none;
+    box-shadow: none;
+    border-radius: 64px;
+    padding: 7px 18px;
+    min-height: 34px;
+}
+
+.singularity button.shell-card-option:hover {
+    background-color: alpha(@text_color, 0.12);
+}
+
+.singularity button.shell-card-option:active {
+    background-color: alpha(@text_color, 0.16);
+}
+
+.singularity .shell-card-actions button {
+    font-size: 13px;
 }
 
 .singularity.run-dialog.dialog-overlay .dialog-content {
@@ -4515,12 +4555,6 @@ window.notification-display {
 /* auth-dialog now uses ShellDialog full-overlay - card styled like power-card */
 window.auth-dialog .dialog-overlay-bg {
     background-color: alpha(@shadow_color, 0.55);
-}
-window.auth-dialog .dialog-content {
-    background-color: @window_bg;
-    border-radius: 20px;
-    border: 1px solid alpha(@text_color, 0.10);
-    box-shadow: 0 12px 48px alpha(@shadow_color, 0.55);
 }
 window.auth-dialog .power-card {
     min-width: 360px;
