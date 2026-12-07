@@ -4,18 +4,6 @@ import reals
 import sit.glib
 import sit.gtk
 
-extern c fn addTickCallback(
-    widget *void,
-    callback extern c fn(*void, *void, *void) i32,
-    data *void,
-    destroy extern c fn(*void) void
-) u32 as gtk_widget_add_tick_callback
-
-extern c fn removeTickCallback(
-    widget *void,
-    id u32
-) void as gtk_widget_remove_tick_callback
-
 extern c fn frameTime(clock *void) i64 as gdk_frame_clock_get_frame_time
 
 extern c fn widgetFrameClock(widget *void) *void as gtk_widget_get_frame_clock
@@ -904,7 +892,7 @@ fn attachCore(core *f64) void {
         retainCore(core)
         // SAFETY: the tick callback owns the reference taken above.
         unsafe {
-            const id = addTickCallback(
+            const id = gtk.AddTickCallback(
                 widget,
                 animationTickPointer(),
                 pointerCast<*void>(core),
@@ -947,7 +935,7 @@ fn detachCore(core *f64) void {
             const id = u32.From(tick) else {
                 return
             }
-            removeTickCallback(widget, id)
+            gtk.RemoveTickCallback(widget, id)
         }
         if handler != 0 {
             disconnectSignal(widget, u64.From(handler))
