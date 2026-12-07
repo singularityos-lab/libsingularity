@@ -221,6 +221,26 @@ namespace Singularity.Collab {
             return true;
         }
 
+        public async string create_link(bool read_only = false) throws Error {
+            var client = Client.get_default();
+            if (id == "") {
+                string sid = yield client.share("", kind, title, snapshot_of(model), read_only);
+                hosting = true;
+                wire(sid);
+            }
+            return yield client.create_link(id);
+        }
+
+        public void share_link(Gtk.Widget anchor, bool read_only = false) {
+            create_link.begin(read_only, (obj, res) => {
+                try {
+                    Client.show_link(anchor, create_link.end(res));
+                } catch (Error e) {
+                    warning("collab: %s", e.message);
+                }
+            });
+        }
+
         public void pick_and_share(Gtk.Widget anchor, owned PersonPicked? shared = null) {
             var done = (owned) shared;
             Client.pick(anchor, true, (person) => {
@@ -232,7 +252,7 @@ namespace Singularity.Collab {
                         warning("collab: %s", e.message);
                     }
                 });
-            });
+            }, () => share_link(anchor));
         }
 
         public async void stop() {

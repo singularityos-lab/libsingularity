@@ -27,11 +27,15 @@ namespace Singularity.Collab {
     }
 
     public delegate void PersonPicked(Person person);
+    public delegate void LinkWanted();
 
     public class Client : Object {
         public const string BUS_NAME = "dev.sinty.Nearby";
         public const string OBJECT_PATH = "/dev/sinty/Nearby/Collab";
         public const string INTERFACE = "dev.sinty.Collab1";
+        public const string NEARBY_PATH = "/dev/sinty/Nearby";
+        public const string NEARBY_INTERFACE = "dev.sinty.Nearby1";
+        public const string RELAY_OFF = "off";
 
         private static Client? instance = null;
         private DBusConnection? bus = null;
@@ -46,6 +50,7 @@ namespace Singularity.Collab {
         public signal void offered(string offer, string name, string kind, string title, bool invite);
         public signal void offer_closed(string offer);
         public signal void raw(string session, string author, string data);
+        public signal void links_changed();
 
         public static Client get_default() {
             if (instance == null) instance = new Client();
@@ -141,6 +146,9 @@ namespace Singularity.Collab {
                     args.get("(ssssb)", out offer, out who, out kind, out title, out invite);
                     offered(offer, who, kind, title, invite);
                     break;
+                case "LinksChanged":
+                    links_changed();
+                    break;
                 case "OfferClosed":
                     string offer;
                     args.get("(s)", out offer);
@@ -204,6 +212,70 @@ namespace Singularity.Collab {
 
         public async void decline(string offer) throws Error {
             yield invoke("Decline", new Variant("(s)", offer));
+        }
+
+        public async string create_link(string session) throws Error {
+            var r = yield invoke("CreateLink", new Variant("(s)", session), "(s)");
+            return r.get_child_value(0).get_string();
+        }
+
+        public async void join_link(string link) throws Error {
+            yield invoke("JoinLink", new Variant("(s)", link.strip()));
+        }
+
+        public async void remove_link(string id) throws Error {
+            yield invoke("RemoveLink", new Variant("(s)", id));
+        }
+
+        public static bool looks_like_link(string text) {
+            string t = text.strip();
+            return (t.has_prefix("https://") || t.has_prefix("http://")) && t.contains("/join#");
+        }
+
+        public async string relay(out string default_relay) {
+            default_relay = "";
+            if (bus == null || !installed()) return "";
+            try {
+                var r = yield bus.call(BUS_NAME, NEARBY_PATH, "org.freedesktop.DBus.Properties", "GetAll",
+                    new Variant("(s)", NEARBY_INTERFACE), new VariantType("(a{sv})"), DBusCallFlags.NONE, 5000, null);
+                var d = new VariantDict(r.get_child_value(0));
+                string setting = "";
+                d.lookup("RelaySetting", "s", out setting);
+                d.lookup("DefaultRelay", "s", out default_relay);
+                return setting ?? "";
+            } catch (Error e) {
+                debug("collab: %s", e.message);
+                return "";
+            }
+        }
+
+        public async void set_relay(string value) throws Error {
+            if (bus == null) throw new IOError.NOT_CONNECTED("no session bus");
+            yield bus.call(BUS_NAME, NEARBY_PATH, "org.freedesktop.DBus.Properties", "Set",
+                new Variant("(ssv)", NEARBY_INTERFACE, "RelaySetting", new Variant.string(value.strip())), null, DBusCallFlags.NONE, 5000, null);
+        }
+
+        public static void show_link(Gtk.Widget anchor, string link) {
+            var root = anchor.get_root() as Gtk.Window;
+            var app = root != null && root.application != null ? root.application : (Gtk.Application) GLib.Application.get_default();
+            var dialog = new Widgets.ConfirmDialog(app, _("Invite with a Link"), "system-users",
+                _("Send this link to the people you want to invite. When someone opens it on Sinty, you are asked before they join. The link works once and expires after a week if nobody uses it."),
+                _("Copy Link"), Widgets.ConfirmDialog.ActionStyle.SUGGESTED);
+            if (root != null) dialog.transient_for = root;
+            var label = new Gtk.Label(link);
+            label.selectable = true;
+            label.wrap = true;
+            label.wrap_mode = Pango.WrapMode.CHAR;
+            label.max_width_chars = 42;
+            label.justify = Gtk.Justification.CENTER;
+            label.add_css_class("monospace");
+            dialog.custom_area.append(label);
+            dialog.response.connect((r) => {
+                if (r == Widgets.ConfirmDialog.Response.PRIMARY) anchor.get_clipboard().set_text(link);
+                dialog.close();
+            });
+            dialog.present();
+            dialog.focus_primary();
         }
 
         public async void remove_person(string session, string person) throws Error {
@@ -329,27 +401,48 @@ namespace Singularity.Collab {
             if (shared[s.session] == s) shared.unset(s.session);
         }
 
-        public static void pick(Gtk.Widget anchor, bool sessions_only, owned PersonPicked picked) {
+        public static void pick(Gtk.Widget anchor, bool sessions_only, owned PersonPicked picked, owned LinkWanted? link = null) {
             var client = get_default();
             var cb = (owned) picked;
+            var wanted = (owned) link;
             client.refresh_people.begin((obj, res) => {
                 client.refresh_people.end(res);
-                Timeout.add(150, () => {
-                    show_people(anchor, sessions_only, (owned) cb);
-                    return Source.REMOVE;
+                if (wanted == null) {
+                    Timeout.add(150, () => {
+                        show_people(anchor, sessions_only, (owned) cb, null, false);
+                        return Source.REMOVE;
+                    });
+                    return;
+                }
+                client.relay_on.begin((o, r) => {
+                    bool online = client.relay_on.end(r);
+                    show_people(anchor, sessions_only, (owned) cb, (owned) wanted, online);
                 });
             });
         }
 
-        private static void show_people(Gtk.Widget anchor, bool sessions_only, owned PersonPicked cb) {
+        private async bool relay_on() {
+            string fallback;
+            string setting = yield relay(out fallback);
+            if (setting == RELAY_OFF) return false;
+            return setting != "" || fallback != "";
+        }
+
+        private static void show_people(Gtk.Widget anchor, bool sessions_only, owned PersonPicked cb, owned LinkWanted? link, bool online) {
             var client = get_default();
             {
                 var menu = new Widgets.ContextMenu(anchor);
                 int shown = 0;
                 foreach (var p in client.people) {
                     if (sessions_only && !p.can_join) continue;
+                    if (p.id.has_prefix("net:")) continue;
                     var person = p;
                     menu.add_item(p.name, p.icon_name, () => cb(person));
+                    shown++;
+                }
+                if (link != null && online) {
+                    var want = (owned) link;
+                    menu.add_item(_("Invite with a Link\u2026"), "insert-link-symbolic", () => want());
                     shown++;
                 }
                 if (shown == 0) menu.add_item(_("Nobody Nearby"), "network-offline-symbolic", () => {});

@@ -426,6 +426,18 @@ namespace Singularity {
             collab_wire (sid);
         }
 
+        public async string collab_link (Json.Object state, string kind, string title) throws Error {
+            current_state = state;
+            if (mode != LiveMode.COLLAB || collab_session == "") {
+                string sid = yield Collab.Client.get_default ().share ("", kind, title, encode (state));
+                mode = LiveMode.COLLAB;
+                collab_hosting = true;
+                link = "";
+                collab_wire (sid);
+            }
+            return yield Collab.Client.get_default ().create_link (collab_session);
+        }
+
         public void join_collab (string session, string snapshot) {
             mode = LiveMode.COLLAB;
             collab_hosting = false;
