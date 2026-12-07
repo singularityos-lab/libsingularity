@@ -451,6 +451,7 @@ libsingularity_sources = files(
   'src/collab/session.vala',
   'src/collab/record.vala',
   'src/collab/file_share.vala',
+  'src/collab/shared_folder.vala',
   'src/messaging/model.vala',
   'src/messaging/provider.vala',
   'src/messaging/contract.vala',
@@ -1393,7 +1394,7 @@ collab_test = executable(
   files('tests/collab_test.vala'),
   dependencies: [libsingularity_dep],
 )
-test('collab', collab_test, env: ['GSETTINGS_BACKEND=memory'])
+test('collab', find_program('dbus-run-session'), args: ['--', collab_test], env: ['GSETTINGS_BACKEND=memory'])
 
 widget_layout_test = executable(
   'widget-layout-test',

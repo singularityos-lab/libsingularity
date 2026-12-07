@@ -107,7 +107,7 @@ namespace Singularity.Collab {
             if (job.error != null) throw job.error;
         }
 
-        public async void upload(File source, string path, Cancellable? cancellable = null) throws Error {
+        public async void upload(File source, string path, bool replace = false, Cancellable? cancellable = null) throws Error {
             if (!valid_path(path)) throw new FileShareError.REFUSED("invalid path");
             var info = yield source.query_info_async(FileAttribute.STANDARD_SIZE, FileQueryInfoFlags.NONE, Priority.DEFAULT, cancellable);
             int64 size = info.get_size();
@@ -124,6 +124,7 @@ namespace Singularity.Collab {
                 m.set_int_member("i", index++);
                 m.set_int_member("size", size);
                 m.set_boolean_member("last", last);
+                m.set_boolean_member("replace", replace);
                 m.set_string_member("d", Base64.encode(bytes.get_data()));
                 send(m);
                 done += (int64) bytes.get_size();
@@ -262,7 +263,8 @@ namespace Singularity.Collab {
                 up.stream.write_all(bytes, out written);
                 if (!o.get_boolean_member_with_default("last", false)) return;
                 up.stream.close();
-                up.part.move(free_name(up.target), FileCopyFlags.NONE);
+                if (o.get_boolean_member_with_default("replace", false)) up.part.move(up.target, FileCopyFlags.OVERWRITE);
+                else up.part.move(free_name(up.target), FileCopyFlags.NONE);
                 uploads.unset(id);
                 uploaded(o.get_string_member_with_default("path", ""), author);
             } catch (Error e) {

@@ -89,6 +89,8 @@ namespace Singularity.Accounts {
 
         /** The drive of the file's account, or null when the account is gone. */
         public CloudDrive? get_drive() {
+            var shared = Collab.SharedFolders.get_default().for_account(account_id);
+            if (shared != null) return shared;
             var account = Manager.get_default().get_account(account_id);
             return account != null ? CloudDrive.for_account(account) : null;
         }

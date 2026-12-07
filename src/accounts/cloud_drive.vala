@@ -132,6 +132,8 @@ namespace Singularity.Accounts {
          * when the account has none.
          */
         public static CloudDrive? for_account(Account account) {
+            var shared = Collab.SharedFolders.get_default().for_account(account.id);
+            if (shared != null) return shared;
             if (!account.has_capability(Capability.FILES)) return null;
             string api = account.get_endpoint("files-api") ?? (account.get_endpoint("webdav") != null ? "webdav" : "");
             var http = new HttpClient(account, Capability.FILES);

@@ -318,7 +318,7 @@ void test_file_share_fetch_and_upload() {
         stored = author + ":" + path;
         loop.quit();
     });
-    guest.upload.begin(away.get_child("plan.bin"), "inbox/plan.bin", null, (o, r) => {
+    guest.upload.begin(away.get_child("plan.bin"), "inbox/plan.bin", false, null, (o, r) => {
         try {
             guest.upload.end(r);
         } catch (Error e) {
@@ -332,7 +332,7 @@ void test_file_share_fetch_and_upload() {
     loop.run();
     assert(stored == "");
     host.accept_uploads = true;
-    guest.upload.begin(away.get_child("plan.bin"), "inbox/plan.bin", null, (o, r) => {
+    guest.upload.begin(away.get_child("plan.bin"), "inbox/plan.bin", false, null, (o, r) => {
         try {
             guest.upload.end(r);
         } catch (Error e) {
@@ -358,6 +358,71 @@ void test_file_share_paths() {
     assert(!FileShare.valid_path(""));
 }
 
+void test_shared_folder_listing() {
+    var folder = scratch_dir("folder");
+    try {
+        folder.get_child("photos").make_directory();
+        FileUtils.set_contents(folder.get_child("photos").get_child("sea.jpg").get_path(), "jpeg");
+        FileUtils.set_contents(folder.get_child("notes.txt").get_path(), "hello");
+        FileUtils.set_contents(folder.get_child(".notes.txt.part-1234abcd").get_path(), "half");
+        FileUtils.symlink("/etc/passwd", folder.get_child("passwd").get_path());
+    } catch (Error e) {
+        error(e.message);
+    }
+    var shared = SharedFolder.host(folder, false);
+    var loop = new MainLoop();
+    Gee.List<Singularity.Accounts.CloudEntry> top = null;
+    Gee.List<Singularity.Accounts.CloudEntry> photos = null;
+    shared.list.begin("", null, (o, r) => {
+        try {
+            top = shared.list.end(r);
+        } catch (Error e) {
+            error(e.message);
+        }
+        shared.list.begin("photos", null, (o2, r2) => {
+            try {
+                photos = shared.list.end(r2);
+            } catch (Error e) {
+                error(e.message);
+            }
+            loop.quit();
+        });
+    });
+    loop.run();
+    assert(top.size == 2);
+    assert(top[0].name == "photos" && top[0].is_folder);
+    assert(top[1].name == "notes.txt" && top[1].size == 5);
+    assert(photos.size == 1 && photos[0].id == "photos/sea.jpg");
+
+    bool seen = false;
+    shared.changed.connect(() => {
+        if (seen) return;
+        seen = true;
+        loop.quit();
+    });
+    try {
+        FileUtils.set_contents(folder.get_child("photos").get_child("hill.jpg").get_path(), "jpeg");
+    } catch (Error e) {
+        error(e.message);
+    }
+    Timeout.add(5000, () => {
+        loop.quit();
+        return Source.REMOVE;
+    });
+    loop.run();
+    assert(seen);
+    shared.list.begin("photos", null, (o, r) => {
+        try {
+            photos = shared.list.end(r);
+        } catch (Error e) {
+            error(e.message);
+        }
+        loop.quit();
+    });
+    loop.run();
+    assert(photos.size == 2);
+}
+
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/collab/text-converges", test_text_converges);
@@ -373,5 +438,6 @@ int main(string[] args) {
     Test.add_func("/collab/record-bindings", test_record_bindings);
     Test.add_func("/collab/file-share", test_file_share_fetch_and_upload);
     Test.add_func("/collab/file-share-paths", test_file_share_paths);
+    Test.add_func("/collab/shared-folder-listing", test_shared_folder_listing);
     return Test.run();
 }
