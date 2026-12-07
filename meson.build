@@ -376,6 +376,7 @@ libsingularity_sources = files(
   'src/ui/navigation/context_ribbon.vala',
   'src/ui/navigation/sidebar_tabs.vala',
   'src/ui/navigation/split_view.vala',
+  'src/ui/navigation/spatial_focus.vala',
   'src/ui/navigation/detail_pane.vala',
   'src/ui/navigation/edge_sheet.vala',
   'src/ui/navigation/edge_swipe.vala',
@@ -1401,6 +1402,13 @@ collab_test = executable(
   dependencies: [libsingularity_dep],
 )
 test('collab', find_program('dbus-run-session'), args: ['--', collab_test], env: ['GSETTINGS_BACKEND=memory'])
+
+spatial_focus_test = executable(
+  'spatial-focus-test',
+  files('tests/spatial_focus_test.vala'),
+  dependencies: [libsingularity_dep],
+)
+test('spatial-focus', spatial_focus_test, env: ['GSETTINGS_BACKEND=memory'])
 
 widget_layout_test = executable(
   'widget-layout-test',

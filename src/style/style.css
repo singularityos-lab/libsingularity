@@ -5807,26 +5807,14 @@ flowboxchild.disk-card-child:focus {
     transition: opacity 160ms ease;
 }
 
-/* Resize mode - accent outline + pill handles on the dragged edges. */
 .overview-widget-resize-active {
-    outline: 2px dashed @accent_bg_color;
-    outline-offset: -1px;
     border-radius: 22px;
 }
 .overview-resize-handle {
-    background: @accent_bg_color;
-    border-radius: 999px;
-    box-shadow: 0 0 0 2px alpha(white, 0.7);
-    transition: transform 120ms ease;
+    background: none;
 }
-.overview-resize-handle:hover { transform: scale(1.18); }
-
-/* Live resize preview - translucent accent frame floated over the grid
-   showing the widget's target footprint while a handle is being dragged. */
-.overview-resize-preview {
-    background: alpha(@accent_bg_color, 0.18);
-    border: 2px solid alpha(@accent_bg_color, 0.85);
-    border-radius: 22px;
+resizeframe.overview-resize-frame {
+    color: @accent_bg_color;
 }
 
 /* Drop indicator - soft accent halo around the item where the dragged
