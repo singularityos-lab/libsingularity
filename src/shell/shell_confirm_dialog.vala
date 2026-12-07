@@ -6,6 +6,8 @@ namespace Singularity.Shell {
         public signal void response (Singularity.Widgets.ConfirmDialog.Response r);
 
         private Box _custom_area;
+        private Label _title_label;
+        private Label _desc_label;
         private Button _primary_btn;
         private Button _secondary_btn;
         private Button _cancel_btn;
@@ -13,6 +15,8 @@ namespace Singularity.Shell {
         private Singularity.Animation.TimedAnimation? _anim = null;
 
         public bool closes_on_primary { get; set; default = true; }
+
+        public bool closes_on_response { get; set; default = true; }
 
         public ShellConfirmDialog (Gtk.Application? app,
                                    string title,
@@ -54,22 +58,21 @@ namespace Singularity.Shell {
             text.hexpand = true;
             header.append (text);
 
-            var title_label = new Label (title);
-            title_label.add_css_class ("shell-card-title");
-            title_label.wrap = true;
-            title_label.max_width_chars = 36;
-            title_label.xalign = 0;
-            text.append (title_label);
+            _title_label = new Label (title);
+            _title_label.add_css_class ("shell-card-title");
+            _title_label.wrap = true;
+            _title_label.max_width_chars = 36;
+            _title_label.xalign = 0;
+            text.append (_title_label);
 
-            if (description != null && description != "") {
-                var desc_label = new Label (description);
-                desc_label.add_css_class ("shell-card-body");
-                desc_label.wrap = true;
-                desc_label.wrap_mode = Pango.WrapMode.WORD_CHAR;
-                desc_label.max_width_chars = 40;
-                desc_label.xalign = 0;
-                text.append (desc_label);
-            }
+            _desc_label = new Label (description ?? "");
+            _desc_label.add_css_class ("shell-card-body");
+            _desc_label.wrap = true;
+            _desc_label.wrap_mode = Pango.WrapMode.WORD_CHAR;
+            _desc_label.max_width_chars = 40;
+            _desc_label.xalign = 0;
+            _desc_label.visible = description != null && description != "";
+            text.append (_desc_label);
 
             _custom_area = new Box (Orientation.VERTICAL, 8);
             box.append (_custom_area);
@@ -141,6 +144,27 @@ namespace Singularity.Shell {
             set { _cancel_btn.visible = value; }
         }
 
+        public string heading {
+            get { return _title_label.label; }
+            set { _title_label.label = value; }
+        }
+
+        public string body {
+            get { return _desc_label.label; }
+            set {
+                _desc_label.label = value;
+                _desc_label.visible = value != "";
+            }
+        }
+
+        public Button primary_button {
+            get { return _primary_btn; }
+        }
+
+        public Button cancel_button {
+            get { return _cancel_btn; }
+        }
+
         public Box custom_area {
             get { return _custom_area; }
         }
@@ -154,6 +178,10 @@ namespace Singularity.Shell {
             _primary_btn.grab_focus ();
         }
 
+        public void activate_primary () {
+            if (_primary_btn.sensitive) _primary_btn.activate ();
+        }
+
         public void set_secondary (string label, Singularity.Widgets.ConfirmDialog.ActionStyle style = Singularity.Widgets.ConfirmDialog.ActionStyle.DEFAULT) {
             _secondary_btn.label = label;
             _secondary_btn.visible = true;
@@ -163,7 +191,7 @@ namespace Singularity.Shell {
         private void respond (Singularity.Widgets.ConfirmDialog.Response r) {
             _responded = true;
             response (r);
-            if (r != Singularity.Widgets.ConfirmDialog.Response.PRIMARY || closes_on_primary) fade_out ();
+            if (closes_on_response && (r != Singularity.Widgets.ConfirmDialog.Response.PRIMARY || closes_on_primary)) fade_out ();
         }
 
         public new void present () {
@@ -190,7 +218,7 @@ namespace Singularity.Shell {
             fade_out ();
         }
 
-        private void fade_out () {
+        public void fade_out () {
             if (_anim != null) _anim.skip ();
             _anim = new Singularity.Animation.TimedAnimation (this, 1, 0, 120,
                 Singularity.Animation.TimedAnimation.Easing.EASE_IN_CUBIC);
