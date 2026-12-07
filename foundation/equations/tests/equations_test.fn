@@ -1,6 +1,10 @@
 package singularity.equations
 
+import singularity.collections as col
+import singularity.numeric as num
 import sit.glib as glib
+import std.bytes
+import std.fs
 import std.text
 
 test "xml parses entities and children" {
@@ -112,6 +116,12 @@ test "office math becomes mathml" {
 test "autocorrect decodes and keeps user changes" {
     expect(DecodeAutoCorrect("{2192}x{zz}") == Uc(8594) + "x{zz}")
     const path = glib.Getenv("TMPDIR") + "/eq-test/autocorrect.json"
+    match fs.RemoveFile(path) {
+        Ok: {}
+        Err(error): {
+            discard error
+        }
+    }
     var list = NewAutoCorrect(path)
     match list.Lookup("\\alpha") {
         Some(value): expect(value == Uc(945))
@@ -133,4 +143,102 @@ test "autocorrect decodes and keeps user changes" {
     expect(!again.Keys().Contains("\\beta"))
     expect(again.IsFunction("sn"))
     expect(EmOf("1.5em") == 1.5)
+}
+
+test "speech reads fractions, powers and tables" {
+    expect(
+        DescribeMath(mathml("<mfrac><mi>a</mi><mi>b</mi></mfrac>")) ==
+        "a over b"
+    )
+    expect(
+        DescribeMath(mathml("<msup><mi>x</mi><mn>2</mn></msup>")) ==
+        "x squared"
+    )
+    expect(
+        DescribeMath(
+            mathml("<mrow><mo>|</mo><mi>x</mi><mo>|</mo></mrow>")
+        ) == "absolute value of x, end absolute value"
+    )
+    expect(DescribeMath(mathml("<mi>A</mi>")) == "capital a")
+    expect(TidySpeech("  a ,  b  ") == "a, b")
+}
+
+test "equations keep their layout through conversions" {
+    var eq = EquationFromMathml(
+        "<mml:math xmlns:mml=\"http://www.w3.org/1998/Math/MathML\" " +
+        "display=\"inline\"><mml:mi>x</mml:mi></mml:math>"
+    )
+    expect(!eq.Display)
+    expect(
+        eq.Mathml() ==
+        "<math display=\"inline\" xmlns=\"" + MathmlNamespace() +
+        "\"><mi>x</mi></math>"
+    )
+    expect(text.Contains(eq.ToOmml(), "<m:oMath xmlns:m="))
+    expect(eq.Speech() == "x")
+    var blank = NewEquation()
+    expect(blank.Speech() == "Empty equation")
+    const html = "<p>a</p><math><mi>y</mi></math>"
+    match EquationFromClipboard("text/html", bytes.FromText(html)) {
+        Some(found): {
+            var copy = found
+            expect(text.Contains(copy.Mathml(), "<mi>y</mi>"))
+        }
+        None: expect(false)
+    }
+    const tex = EquationFromLatex("x^2")
+    expect(tex.Latex() == "x^2")
+}
+
+test "numbers follow chapters and styles" {
+    var list = col.NewVec<Equation>()
+    var a = NewEquation()
+    a.Numbered = true
+    a.Label = "first"
+    list.Push($a)
+    var b = NewEquation()
+    b.Display = false
+    b.Numbered = true
+    list.Push($b)
+    var c = NewEquation()
+    c.Numbered = true
+    list.Push($c)
+    var numbers = NewNumberFormat()
+    numbers.WithChapter = true
+    numbers.Style = .Brackets
+    const labels = AssignNumbers(list, numbers, num.NumbersOf([1.0, 1.0, 2.0]))
+    expect(labels.At(0) == "[1.1]")
+    expect(labels.At(1) == "")
+    expect(labels.At(2) == "[2.1]")
+    expect(UnwrapNumber(" (3) ") == "3")
+    const refs = NumberReferences(list, numbers, num.NumbersOf([1.0, 1.0, 2.0]))
+    expect(refs.Has("first"))
+    expect(text.StartsWith(NewEquationLabel(), "eq-"))
+}
+
+test "the gallery keeps equations in its file" {
+    const path = glib.Getenv("TMPDIR") + "/eq-test/gallery.json"
+    match fs.RemoveFile(path) {
+        Ok: {}
+        Err(error): {
+            discard error
+        }
+    }
+    var gallery = NewUserGallery(path)
+    const one = gallery.Add(" ", "Algebra", "<math><mi>a</mi></math>", "a")
+    discard gallery.Add("Two", "", "<math><mi>b</mi></math>", "")
+    expect(one.Name == "Equation")
+    expect(text.ByteLen(one.Id) == 16)
+    expect(gallery.Rename(one.Id, "One", "Basics"))
+    match gallery.Save() {
+        Ok: {}
+        Err(error): expect(error == "")
+    }
+    const again = NewUserGallery(path)
+    expect(again.Items().Len() == 2)
+    expect(again.Categories().Len() == 1)
+    match again.Find(one.Id) {
+        Some(found): expect(found.Name == "One" && found.Latex == "a")
+        None: expect(false)
+    }
 }

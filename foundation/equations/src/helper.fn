@@ -1,0 +1,127 @@
+package singularity.equations
+
+import sit.glib as glib
+import std.fs
+import std.process
+import std.text
+import texts
+
+// Returns the equation editor program: SINGULARITY_EQUATION_HELPER when
+// set, otherwise singularity-formula.
+fn EquationHelperProgram() String {
+    const over = glib.Getenv("SINGULARITY_EQUATION_HELPER")
+    if over != "" return over
+    "singularity-formula"
+}
+
+fn executable(path String) bool {
+    match fs.IsExecutable(path) {
+        Ok(found): found
+        Err(error): {
+            discard error
+            false
+        }
+    }
+}
+
+fn findProgram(name String) String {
+    const dirs = texts.Split(glib.Getenv("PATH"), 58)
+    var i = 0
+    while i < dirs.Len() {
+        var dir = dirs.At(i)
+        if dir == "" {
+            dir = "."
+        }
+        const candidate = dir + "/" + name
+        if executable(candidate) return candidate
+        i += 1
+    }
+    ""
+}
+
+// Reports whether the equation editor is installed.
+fn EquationEditorAvailable() bool {
+    const program = EquationHelperProgram()
+    if text.StartsWith(program, "/") return executable(program)
+    findProgram(program) != ""
+}
+
+fn tempRoot() String {
+    const dir = glib.Getenv("TMPDIR")
+    if dir != "" return dir
+    "/tmp"
+}
+
+fn quietRun(arguments texts.List) bool {
+    var program = EquationHelperProgram()
+    if !text.StartsWith(program, "/") {
+        program = findProgram(program)
+    }
+    if program == "" return false
+    const opened = process.Open(program, process.DefaultOptions()) else {
+        return false
+    }
+    var command = opened
+    var i = 0
+    while i < arguments.Len() {
+        match command.AddArgument(arguments.At(i)) {
+            Ok: {}
+            Err(error): {
+                discard error
+                return false
+            }
+        }
+        i += 1
+    }
+    match command.Capture() {
+        Ok(output): {
+            discard output
+            true
+        }
+        Err(error): {
+            discard error
+            false
+        }
+    }
+}
+
+fn removeQuietly(path String) void {
+    match fs.RemoveFile(path) {
+        Ok: {}
+        Err(error): {
+            discard error
+        }
+    }
+}
+
+fn latexToMathml(latex String) Option<String> {
+    if !EquationEditorAvailable() return .None
+    const prefix = "singularity-equation-"
+    const dir = fs.CreateTempDirectory(tempRoot(), prefix) else {
+        return .None
+    }
+    const outPath = dir + "/out.mml"
+    var arguments = texts.NewList()
+    arguments.Append("--render")
+    arguments.Append(text.Copy(latex))
+    arguments.Append(text.Copy(outPath))
+    var result = Option<String>.None
+    if quietRun(arguments) {
+        match fs.ReadTextSync(outPath, 67108864) {
+            Ok(found): {
+                result = .Some(found)
+            }
+            Err(error): {
+                discard error
+            }
+        }
+    }
+    removeQuietly(outPath)
+    match fs.RemoveEmptyDirectory(dir) {
+        Ok: {}
+        Err(error): {
+            discard error
+        }
+    }
+    result
+}

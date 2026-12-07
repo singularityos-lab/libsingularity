@@ -1,0 +1,78 @@
+package singularity.equations
+
+fn speechSymbols() String {
+    "002b\tplus\n2212\tminus\n002d\tminus\n00b1\tplus or minus\n" +
+        "2213\tminus or plus\n00d7\ttimes\n22c5\ttimes\n00b7\tdot\n" +
+        "2217\tasterisk\n00f7\tdivided by\n002f\tdivided by\n" +
+        "2215\tdivided by\n003d\tequals\n2260\tis not equal to\n" +
+        "003c\tis less than\n003e\tis greater than\n" +
+        "2264\tis less than or equal to\n" +
+        "2265\tis greater than or equal to\n" +
+        "2a7d\tis less than or equal to\n" +
+        "2a7e\tis greater than or equal to\n" +
+        "2248\tis approximately equal to\n2261\tis identical to\n" +
+        "2245\tis congruent to\n223c\tis similar to\n" +
+        "2243\tis asymptotically equal to\n221d\tis proportional to\n" +
+        "226a\tis much less than\n226b\tis much greater than\n" +
+        "2254\tis defined as\n225c\tis defined as\n" +
+        "2208\tis an element of\n2209\tis not an element of\n" +
+        "220b\tcontains\n2282\tis a subset of\n" +
+        "2286\tis a subset of or equal to\n2283\tis a superset of\n" +
+        "2287\tis a superset of or equal to\n" +
+        "2284\tis not a subset of\n222a\tunion\n2229\tintersection\n" +
+        "2216\tset minus\n2205\tthe empty set\n2192\ttends to\n" +
+        "2190\tleft arrow\n2194\tleft right arrow\n21d2\timplies\n" +
+        "21d0\tis implied by\n21d4\tif and only if\n27f9\timplies\n" +
+        "27fa\tif and only if\n21a6\tmaps to\n27f6\ttends to\n" +
+        "221e\tinfinity\n2202\tpartial\n2207\tnabla\n2200\tfor all\n" +
+        "2203\tthere exists\n2204\tthere does not exist\n00ac\tnot\n" +
+        "2227\tand\n2228\tor\n22a5\tis perpendicular to\n" +
+        "2225\tis parallel to\n2223\tdivides\n2224\tdoes not divide\n" +
+        "2032\tprime\n2033\tdouble prime\n2034\ttriple prime\n" +
+        "2026\tdot dot dot\n22ef\tdot dot dot\n22ee\tvertical dots\n" +
+        "22f1\tdiagonal dots\n0021\tfactorial\n0025\tpercent\n" +
+        "00b0\tdegrees\n2220\tangle\n25b3\ttriangle\n2211\tsum\n" +
+        "220f\tproduct\n2210\tcoproduct\n222b\tintegral\n" +
+        "222c\tdouble integral\n222d\ttriple integral\n" +
+        "222e\tcontour integral\n222f\tsurface integral\n" +
+        "2230\tvolume integral\n22c3\tunion\n22c2\tintersection\n" +
+        "2295\tcircled plus\n2297\tcircled times\n" +
+        "2218\tcomposed with\n210f\th bar\n2113\tscript l\n" +
+        "2135\taleph\n211d\tthe real numbers\n" +
+        "2115\tthe natural numbers\n2124\tthe integers\n" +
+        "211a\tthe rational numbers\n2102\tthe complex numbers\n" +
+        "002c\tcomma\n003b\tsemicolon\n003a\tcolon\n2234\ttherefore\n" +
+        "2235\tbecause\n22a2\tproves\n22a8\tmodels\n" +
+        "2016\tdouble bar\n007c\tvertical bar\n0028\topen paren\n" +
+        "0029\tclose paren\n005b\topen bracket\n005d\tclose bracket\n" +
+        "007b\topen brace\n007d\tclose brace\n" +
+        "27e8\topen angle bracket\n27e9\tclose angle bracket\n" +
+        "2147\te\n2146\td\n2148\ti\n"
+}
+
+fn speechGreek() String {
+    "03b1\talpha\n03b2\tbeta\n03b3\tgamma\n03b4\tdelta\n" +
+        "03b5\tepsilon\n03f5\tepsilon\n03b6\tzeta\n03b7\teta\n" +
+        "03b8\ttheta\n03d1\ttheta\n03b9\tiota\n03ba\tkappa\n" +
+        "03bb\tlambda\n03bc\tmu\n03bd\tnu\n03be\txi\n03bf\tomicron\n" +
+        "03c0\tpi\n03c1\trho\n03c3\tsigma\n03c2\tfinal sigma\n" +
+        "03c4\ttau\n03c5\tupsilon\n03c6\tphi\n03d5\tphi\n03c7\tchi\n" +
+        "03c8\tpsi\n03c9\tomega\n0393\tcapital gamma\n" +
+        "0394\tcapital delta\n0398\tcapital theta\n" +
+        "039b\tcapital lambda\n039e\tcapital xi\n03a0\tcapital pi\n" +
+        "03a3\tcapital sigma\n03a5\tcapital upsilon\n" +
+        "03a6\tcapital phi\n03a8\tcapital psi\n03a9\tcapital omega\n"
+}
+
+fn speechFunctions() String {
+    "sin\tsine\ncos\tcosine\ntan\ttangent\ncot\tcotangent\n" +
+        "sec\tsecant\ncsc\tcosecant\nsinh\thyperbolic sine\n" +
+        "cosh\thyperbolic cosine\ntanh\thyperbolic tangent\n" +
+        "arcsin\tarc sine\narccos\tarc cosine\narctan\tarc tangent\n" +
+        "log\tlog\nln\tnatural log\nlg\tlog base 10\n" +
+        "exp\texponential\nlim\tlimit\nmax\tmaximum\nmin\tminimum\n" +
+        "det\tdeterminant\nsup\tsupremum\ninf\tinfimum\n" +
+        "gcd\tgreatest common divisor\nlcm\tleast common multiple\n" +
+        "mod\tmodulo\ndeg\tdegree\ndim\tdimension\nker\tkernel\n" +
+        "arg\targument\n"
+}
