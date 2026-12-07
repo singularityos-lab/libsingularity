@@ -22,16 +22,16 @@ fn FromTexture(texture gdk.Texture, linearize bool) FloatImage {
         )
     }
     if !linearize return image
-    var i = 0
-    while i < image.PixelCount() {
-        var c = 0
-        while c < 3 {
-            const at = i * 4 + c
-            image.Data.Set(at, SrgbToLinear(image.Data.At(at)))
-            c += 1
-        }
-        i += 1
-    }
+    const target = image.View()
+    Range(
+        h,
+        fn() transferable fn(i32, i32) void capture(target) {
+            fn(start i32, end i32) void capture(target) {
+                    linearizeRows(target, start, end)
+                }
+        },
+        8
+    )
     image
 }
 

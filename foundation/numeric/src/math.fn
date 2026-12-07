@@ -28,6 +28,11 @@ fn Infinity() f64 {
     1.0 / 0.0
 }
 
+// Returns the largest finite double precision number.
+fn MaxReal() f64 {
+    1.7976931348623157e308
+}
+
 // Returns the sine of an angle in radians.
 fn Sin(angle f64) f64 {
     sinNative(angle)

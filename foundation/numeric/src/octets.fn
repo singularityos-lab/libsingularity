@@ -1,0 +1,113 @@
+package singularity.numeric
+
+import std.bytes
+
+extern c fn octetsNew(length u64) u64 as singularity_octets_new
+extern c fn octetsFree(handle u64) void as singularity_octets_free
+extern c fn octetsLength(handle u64) u64 as singularity_octets_length
+extern c fn octetsAt(handle u64, index u64) u32 as singularity_octets_at
+extern c fn octetsSet(
+    handle u64,
+    index u64,
+    value u32
+) void as singularity_octets_set
+extern c fn octetsData(handle u64) *u8 as singularity_octets_data
+extern c fn cpuCount() i32 as singularity_cpu_count
+
+// A fixed length run of bytes kept in native memory.
+struct Octets {
+    handle u64
+
+    // Counts the bytes.
+    fn Len(self) i32 {
+        count(octetsLength(self.handle))
+    }
+
+    // Returns the byte at a position.
+    fn At(self, position i32) i32 {
+        const value = i32.From(octetsAt(self.handle, index(position))) else {
+            return 0
+        }
+        value
+    }
+
+    // Stores the low eight bits of a value at a position.
+    fn Set(&self, position i32, value i32) void {
+        const low = u32.From(value & 255) else {
+            return
+        }
+        octetsSet(self.handle, index(position), low)
+    }
+
+    // Returns a view that other threads may use while this run is alive;
+    // threads must write to separate positions.
+    fn View(self) OctetsView {
+        OctetsView { handle = self.handle }
+    }
+
+    // Copies the bytes out.
+    fn ToBytes(self) Result<own bytes.Bytes, bytes.Error> {
+        // SAFETY: the storage holds Len bytes while this run is alive.
+        unsafe {
+            return bytes.CopyFromRaw(
+                octetsData(self.handle),
+                octetsLength(self.handle)
+            )
+        }
+    }
+
+    fn drop(&self) void {
+        octetsFree(self.handle)
+    }
+}
+
+// A borrowed view of a run of bytes that can be copied to worker threads;
+// it is valid while the run it came from is alive.
+struct OctetsView {
+    handle u64
+
+    // Returns the byte at a position.
+    fn At(self, position i32) i32 {
+        const value = i32.From(octetsAt(self.handle, index(position))) else {
+            return 0
+        }
+        value
+    }
+
+    // Stores the low eight bits of a value at a position.
+    fn Set(self, position i32, value i32) void {
+        const low = u32.From(value & 255) else {
+            return
+        }
+        octetsSet(self.handle, index(position), low)
+    }
+}
+
+// Makes a run of zero bytes.
+fn NewOctets(length i32) Octets {
+    const handle = octetsNew(index(length))
+    if handle == 0 {
+        panic("out of memory for bytes")
+    }
+    Octets { handle = handle }
+}
+
+// Copies bytes into a native run.
+fn OctetsOf(data bytes.Bytes) Result<Octets, bytes.Error> {
+    const length = data.Len() else error {
+        return .Err(error)
+    }
+    var result = NewOctets(count(length))
+    // SAFETY: the run holds length bytes.
+    unsafe {
+        data.CopyToRaw(octetsData(result.handle), length) else error {
+            return .Err(error)
+        }
+    }
+    .Ok(result)
+}
+
+// Counts the processors this program may run on.
+fn ProcessorCount() i32 {
+    cpuCount()
+}

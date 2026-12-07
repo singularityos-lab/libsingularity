@@ -1,0 +1,269 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+// A borrowed view of an image that worker threads can share while the
+// image is alive; each thread must write to separate pixels.
+struct ImageView {
+    // Holds the width in pixels.
+    Width i32
+    // Holds the height in pixels.
+    Height i32
+    // Holds four numbers per pixel.
+    Data num.FloatsView
+
+    // Returns where a pixel starts in the data.
+    fn Offset(self, x i32, y i32) i32 {
+        (y * self.Width + x) * 4
+    }
+
+    // Returns the pixel starting at a position of the data.
+    fn PixelAt(self, i i32) Rgba {
+        Rgba {
+            R = self.Data.At(i)
+            G = self.Data.At(i + 1)
+            B = self.Data.At(i + 2)
+            A = self.Data.At(i + 3)
+        }
+    }
+
+    // Stores the pixel starting at a position of the data.
+    fn PutAt(self, i i32, color Rgba) void {
+        self.Data.Set(i, color.R)
+        self.Data.Set(i + 1, color.G)
+        self.Data.Set(i + 2, color.B)
+        self.Data.Set(i + 3, color.A)
+    }
+
+    // Reads the image between pixels, blending the four nearest.
+    fn Sample(self, x f64, y f64) Rgba {
+        const fx = num.Clamp(x - 0.5, 0.0, num.Real(self.Width - 1))
+        const fy = num.Clamp(y - 0.5, 0.0, num.Real(self.Height - 1))
+        const x0 = num.Int(fx)
+        const y0 = num.Int(fy)
+        const x1 = num.MinInt(x0 + 1, self.Width - 1)
+        const y1 = num.MinInt(y0 + 1, self.Height - 1)
+        const tx = num.RoundF32(fx - num.Real(x0))
+        const ty = num.RoundF32(fy - num.Real(y0))
+        const corners = sampleCorners {
+            I00 = self.Offset(x0, y0)
+            I10 = self.Offset(x1, y0)
+            I01 = self.Offset(x0, y1)
+            I11 = self.Offset(x1, y1)
+            W00 = num.RoundF32((1.0 - tx) * (1.0 - ty))
+            W10 = num.RoundF32(tx * (1.0 - ty))
+            W01 = num.RoundF32((1.0 - tx) * ty)
+            W11 = num.RoundF32(tx * ty)
+        }
+        Rgba {
+            R = corners.Mix(self.Data, 0)
+            G = corners.Mix(self.Data, 1)
+            B = corners.Mix(self.Data, 2)
+            A = corners.Mix(self.Data, 3)
+        }
+    }
+
+    fn boxAverage(self, x i32, y i32, sx f64, sy f64) Rgba {
+        const x0 = num.Int(num.Real(x) * sx)
+        const y0 = num.Int(num.Real(y) * sy)
+        const xe = num.Int(num.Real(x + 1) * sx)
+        const ye = num.Int(num.Real(y + 1) * sy)
+        const x1 = num.MinInt(self.Width, num.MaxInt(x0 + 1, xe))
+        const y1 = num.MinInt(self.Height, num.MaxInt(y0 + 1, ye))
+        var sum = Rgba { R = 0.0 G = 0.0 B = 0.0 A = 0.0 }
+        var n = 0
+        var yy = y0
+        while yy < y1 {
+            var xx = x0
+            while xx < x1 {
+                const p = self.PixelAt(self.Offset(xx, yy))
+                sum = Rgba {
+                    R = num.RoundF32(sum.R + p.R)
+                    G = num.RoundF32(sum.G + p.G)
+                    B = num.RoundF32(sum.B + p.B)
+                    A = num.RoundF32(sum.A + p.A)
+                }
+                n += 1
+                xx += 1
+            }
+            yy += 1
+        }
+        const k = num.Real(n)
+        Rgba { R = sum.R / k G = sum.G / k B = sum.B / k A = sum.A / k }
+    }
+}
+
+struct sampleCorners {
+    I00 i32
+    I10 i32
+    I01 i32
+    I11 i32
+    W00 f64
+    W10 f64
+    W01 f64
+    W11 f64
+
+    fn Mix(self, data num.FloatsView, c i32) f64 {
+        const a = num.RoundF32(data.At(self.I00 + c) * self.W00)
+        const b = addProduct(a, data.At(self.I10 + c), self.W10)
+        const d = addProduct(b, data.At(self.I01 + c), self.W01)
+        addProduct(d, data.At(self.I11 + c), self.W11)
+    }
+}
+
+fn addProduct(acc f64, v f64, w f64) f64 {
+    num.RoundF32(acc + num.RoundF32(v * w))
+}
+
+struct resizeJob {
+    Source ImageView
+    Target ImageView
+    Sx f64
+    Sy f64
+    Shrink bool
+}
+
+fn resizeRows(job resizeJob, start i32, end i32) void {
+    var y = start
+    while y < end {
+        var x = 0
+        while x < job.Target.Width {
+            var color = Rgba { R = 0.0 G = 0.0 B = 0.0 A = 0.0 }
+            if job.Shrink {
+                color = job.Source.boxAverage(x, y, job.Sx, job.Sy)
+            } else {
+                color = job.Source.Sample(
+                    (num.Real(x) + 0.5) * job.Sx,
+                    (num.Real(y) + 0.5) * job.Sy
+                )
+            }
+            job.Target.PutAt(job.Target.Offset(x, y), color)
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn level8(v f64) i32 {
+    const c = num.Clamp(v, 0.0, 1.0)
+    num.Int(num.RoundF32(num.RoundF32(c * 255.0) + 0.5))
+}
+
+fn level16(v f64) i32 {
+    const c = num.Clamp(v, 0.0, 1.0)
+    num.Int(num.RoundF32(num.RoundF32(c * 65535.0) + 0.5))
+}
+
+struct encodeJob {
+    Source ImageView
+    Target num.OctetsView
+    Encode bool
+    Wide bool
+}
+
+fn encodeValue(job encodeJob, i i32) i32 {
+    const v = job.Source.Data.At(i)
+    const alpha = i % 4 == 3
+    if job.Wide && (alpha || !job.Encode) return level16(v)
+    if job.Wide return EncodeWord(v)
+    if alpha || !job.Encode return level8(v)
+    EncodeByte(v)
+}
+
+fn encodeRows(job encodeJob, start i32, end i32) void {
+    var i = start * job.Source.Width * 4
+    const last = end * job.Source.Width * 4
+    while i < last {
+        const v = encodeValue(job, i)
+        if job.Wide {
+            job.Target.Set(i * 2, v % 256)
+            job.Target.Set(i * 2 + 1, v / 256)
+        } else {
+            job.Target.Set(i, v)
+        }
+        i += 1
+    }
+}
+
+struct decodeJob {
+    Source num.OctetsView
+    Target ImageView
+    Table num.FloatsView
+    Stride i32
+    Channels i32
+    Linearize bool
+}
+
+fn decode8Pixel(job decodeJob, x i32, y i32) void {
+    const s = y * job.Stride + x * job.Channels
+    const d = job.Target.Offset(x, y)
+    var c = 0
+    while c < 3 {
+        const raw = job.Source.At(s + c)
+        var v = num.RoundF32(num.Real(raw) / 255.0)
+        if job.Linearize {
+            v = job.Table.At(raw)
+        }
+        job.Target.Data.Set(d + c, v)
+        c += 1
+    }
+    var alpha = 1.0
+    if job.Channels == 4 {
+        alpha = num.RoundF32(num.Real(job.Source.At(s + 3)) / 255.0)
+    }
+    job.Target.Data.Set(d + 3, alpha)
+}
+
+fn decode8Rows(job decodeJob, start i32, end i32) void {
+    var y = start
+    while y < end {
+        var x = 0
+        while x < job.Target.Width {
+            decode8Pixel(job, x, y)
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn wordAt(source num.OctetsView, index i32) f64 {
+    num.Real(source.At(index * 2) + source.At(index * 2 + 1) * 256)
+}
+
+fn decode16Rows(job decodeJob, start i32, end i32) void {
+    const channels = job.Channels
+    var i = start * job.Target.Width
+    const last = end * job.Target.Width
+    while i < last {
+        const s = i * channels
+        var c = 0
+        while c < 3 {
+            const at = s + num.MinInt(c, channels - 1)
+            var v = num.RoundF32(wordAt(job.Source, at) / 65535.0)
+            if job.Linearize {
+                v = SrgbToLinear(v)
+            }
+            job.Target.Data.Set(i * 4 + c, v)
+            c += 1
+        }
+        var alpha = 1.0
+        if channels == 4 || channels == 2 {
+            alpha = num.RoundF32(wordAt(job.Source, s + channels - 1) / 65535.0)
+        }
+        job.Target.Data.Set(i * 4 + 3, alpha)
+        i += 1
+    }
+}
+
+fn linearizeRows(target ImageView, start i32, end i32) void {
+    var i = start * target.Width
+    while i < end * target.Width {
+        var c = 0
+        while c < 3 {
+            const at = i * 4 + c
+            target.Data.Set(at, SrgbToLinear(target.Data.At(at)))
+            c += 1
+        }
+        i += 1
+    }
+}

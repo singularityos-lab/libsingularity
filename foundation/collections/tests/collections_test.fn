@@ -82,3 +82,18 @@ test "a map keeps keys in order and replaces values" {
     }
     expect(map.Len() == 2 && map.IndexOf("c") == 1)
 }
+
+test "number lists give back their values" {
+    var ints = NewVec<i32>()
+    var reals = NewVec<f64>()
+    var i = 0
+    while i < 40 {
+        ints.Push(i * 3)
+        reals.Push(0.5 * f64.From(i))
+        i += 1
+    }
+    expect(IntAt(ints, 0) == 0 && IntAt(ints, 17) == 51)
+    expect(IntAt(ints, 39) == 117)
+    expect(RealAt(reals, 21) == 10.5)
+    expect(HasInt(ints, 51) && !HasInt(ints, 52))
+}

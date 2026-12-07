@@ -250,54 +250,85 @@ fn Composite(
     const x1 = num.MinInt(target.Width, ox + source.Width)
     const y1 = num.MinInt(target.Height, oy + source.Height)
     if x0 >= x1 || y0 >= y1 return
-    var y = y0
-    while y < y1 {
-        var x = x0
-        while x < x1 {
-            compositePixel(&target, source, x, y, ox, oy, how)
+    const job = compositeJob {
+        Target = target.View()
+        Source = source.View()
+        Ox = ox
+        Oy = oy
+        X0 = x0
+        X1 = x1
+        Y0 = y0
+        Mode = how.Mode
+        Opacity = num.RoundF32(how.Opacity)
+        Mask = how.Mask.View()
+        HasMask = how.Mask.Len() > 0
+        Perceptual = how.Perceptual
+    }
+    Range(
+        y1 - y0,
+        fn() transferable fn(i32, i32) void capture(job) {
+            fn(start i32, end i32) void capture(job) {
+                    compositeRows(job, start, end)
+                }
+        },
+        8
+    )
+}
+
+struct compositeJob {
+    Target ImageView
+    Source ImageView
+    Ox i32
+    Oy i32
+    X0 i32
+    X1 i32
+    Y0 i32
+    Mode BlendMode
+    Opacity f64
+    Mask num.FloatsView
+    HasMask bool
+    Perceptual bool
+}
+
+fn compositeRows(job compositeJob, start i32, end i32) void {
+    var y = job.Y0 + start
+    while y < job.Y0 + end {
+        var x = job.X0
+        while x < job.X1 {
+            compositePixel(job, x, y)
             x += 1
         }
         y += 1
     }
 }
 
-fn sourceAlpha(
-    source FloatImage,
-    sx i32,
-    sy i32,
-    x i32,
-    y i32,
-    how Layering
-) f64 {
-    var sa = source.Data.At(source.Offset(sx, sy) + 3) * how.Opacity
-    if how.Mask.Len() > 0 {
-        sa *= how.Mask.At(sy * source.Width + sx)
+fn sourceAlpha(job compositeJob, sx i32, sy i32, x i32, y i32) f64 {
+    const source = job.Source
+    var sa = num.RoundF32(source.Data.At(source.Offset(
+                sx,
+                sy
+            ) + 3) * job.Opacity)
+    if job.HasMask {
+        sa = num.RoundF32(sa * job.Mask.At(sy * source.Width + sx))
     }
-    if !isMode(how.Mode, 1) return sa
+    if !isMode(job.Mode, 1) return sa
     if noise(x, y) < sa return 1.0
     0.0
 }
 
-fn compositePixel(
-    &target FloatImage,
-    source FloatImage,
-    x i32,
-    y i32,
-    ox i32,
-    oy i32,
-    how Layering
-) void {
-    const sx = x - ox
-    const sy = y - oy
-    const sa = sourceAlpha(source, sx, sy, x, y, how)
+fn compositePixel(job compositeJob, x i32, y i32) void {
+    const sx = x - job.Ox
+    const sy = y - job.Oy
+    const sa = sourceAlpha(job, sx, sy, x, y)
     if sa <= 0.0 return
-    const d = target.Offset(x, y)
-    const base = encoded(target.pixelAt(d), how.Perceptual)
-    const src = encoded(source.pixelAt(source.Offset(sx, sy)), how.Perceptual)
+    const d = job.Target.Offset(x, y)
+    const base = encoded(job.Target.PixelAt(d), job.Perceptual)
+    const at = job.Source.Offset(sx, sy)
+    const src = encoded(job.Source.PixelAt(at), job.Perceptual)
     const ba = base.A
     var m = src
-    if !isMode(how.Mode, 0) && !isMode(how.Mode, 1) {
-        const mixed = BlendMix(how.Mode, clamped(base), clamped(src))
+    if !isMode(job.Mode, 0) && !isMode(job.Mode, 1) {
+        const mixed = BlendMix(job.Mode, clamped(base), clamped(src))
         m = Rgba {
             R = src.R + (mixed.R - src.R) * ba
             G = src.G + (mixed.G - src.G) * ba
@@ -316,5 +347,5 @@ fn compositePixel(
             A = oa
         }
     }
-    target.putAt(d, decoded(result, how.Perceptual))
+    job.Target.PutAt(d, decoded(result, job.Perceptual))
 }

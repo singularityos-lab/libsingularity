@@ -84,32 +84,19 @@ struct FloatImage {
         self.Data.Set(i + 3, color.A)
     }
 
+    // Returns a view that worker threads can share while the image is
+    // alive.
+    fn View(self) ImageView {
+        ImageView {
+            Width = self.Width
+            Height = self.Height
+            Data = self.Data.View()
+        }
+    }
+
     // Reads the image between pixels, blending the four nearest.
     fn Sample(self, x f64, y f64) Rgba {
-        const fx = num.Clamp(x - 0.5, 0.0, num.Real(self.Width - 1))
-        const fy = num.Clamp(y - 0.5, 0.0, num.Real(self.Height - 1))
-        const x0 = num.Int(fx)
-        const y0 = num.Int(fy)
-        const x1 = num.MinInt(x0 + 1, self.Width - 1)
-        const y1 = num.MinInt(y0 + 1, self.Height - 1)
-        const tx = fx - num.Real(x0)
-        const ty = fy - num.Real(y0)
-        const corners = sampleCorners {
-            I00 = self.Offset(x0, y0)
-            I10 = self.Offset(x1, y0)
-            I01 = self.Offset(x0, y1)
-            I11 = self.Offset(x1, y1)
-            W00 = (1.0 - tx) * (1.0 - ty)
-            W10 = tx * (1.0 - ty)
-            W01 = (1.0 - tx) * ty
-            W11 = tx * ty
-        }
-        Rgba {
-            R = corners.Mix(self.Data, 0)
-            G = corners.Mix(self.Data, 1)
-            B = corners.Mix(self.Data, 2)
-            A = corners.Mix(self.Data, 3)
-        }
+        self.View().Sample(x, y)
     }
 
     // Returns the image at another size, averaging when it shrinks and
@@ -121,53 +108,23 @@ struct FloatImage {
         var out = NewFloatImage(w, h)
         const sx = num.Real(self.Width) / num.Real(w)
         const sy = num.Real(self.Height) / num.Real(h)
-        const shrink = sx > 1.0 || sy > 1.0
-        var y = 0
-        while y < h {
-            var x = 0
-            while x < w {
-                var color = self.Sample(
-                    (num.Real(x) + 0.5) * sx,
-                    (num.Real(y) + 0.5) * sy
-                )
-                if shrink {
-                    color = self.boxAverage(x, y, sx, sy)
-                }
-                out.putAt(out.Offset(x, y), color)
-                x += 1
-            }
-            y += 1
+        const job = resizeJob {
+            Source = self.View()
+            Target = out.View()
+            Sx = sx
+            Sy = sy
+            Shrink = sx > 1.0 || sy > 1.0
         }
+        Range(
+            h,
+            fn() transferable fn(i32, i32) void capture(job) {
+                fn(start i32, end i32) void capture(job) {
+                        resizeRows(job, start, end)
+                    }
+            },
+            8
+        )
         out
-    }
-
-    fn boxAverage(self, x i32, y i32, sx f64, sy f64) Rgba {
-        const x0 = num.Int(num.Real(x) * sx)
-        const y0 = num.Int(num.Real(y) * sy)
-        const xe = num.Int(num.Real(x + 1) * sx)
-        const ye = num.Int(num.Real(y + 1) * sy)
-        const x1 = num.MinInt(self.Width, num.MaxInt(x0 + 1, xe))
-        const y1 = num.MinInt(self.Height, num.MaxInt(y0 + 1, ye))
-        var sum = Rgba { R = 0.0 G = 0.0 B = 0.0 A = 0.0 }
-        var n = 0
-        var yy = y0
-        while yy < y1 {
-            var xx = x0
-            while xx < x1 {
-                const p = self.pixelAt(self.Offset(xx, yy))
-                sum = Rgba {
-                    R = sum.R + p.R
-                    G = sum.G + p.G
-                    B = sum.B + p.B
-                    A = sum.A + p.A
-                }
-                n += 1
-                xx += 1
-            }
-            yy += 1
-        }
-        const k = num.Real(n)
-        Rgba { R = sum.R / k G = sum.G / k B = sum.B / k A = sum.A / k }
     }
 
     // Shrinks the image so its longer side is at most a size; smaller
@@ -312,69 +269,41 @@ struct FloatImage {
 
     // Returns the pixels as RGBA bytes, sRGB encoded when asked.
     fn ToRgba8(self, encode bool) Result<own bytes.Bytes, bytes.Error> {
-        const size = byteCount(self.PixelCount() * 4)
-        const made = bytes.NewBuilder(size) else error {
-            return .Err(error)
-        }
-        var out = made
-        var i = 0
-        while i < self.PixelCount() * 4 {
-            var v = 0
-            if i % 4 == 3 || !encode {
-                v = num.Int(num.Clamp(self.Data.At(i), 0.0, 1.0) * 255.0 + 0.5)
-            } else {
-                v = EncodeByte(self.Data.At(i))
-            }
-            out.WriteByte(byteCount(v)) else error {
-                return .Err(error)
-            }
-            i += 1
-        }
-        out.Finish()
+        self.encoded(encode, false)
     }
 
     // Returns the pixels as RGBA 16 bit words, little endian, sRGB
     // encoded when asked.
     fn ToRgba16(self, encode bool) Result<own bytes.Bytes, bytes.Error> {
-        const size = byteCount(self.PixelCount() * 8)
-        const made = bytes.NewBuilder(size) else error {
-            return .Err(error)
-        }
-        var out = made
-        var i = 0
-        while i < self.PixelCount() * 4 {
-            var v = 0
-            if i % 4 == 3 || !encode {
-                const level = num.Clamp(self.Data.At(i), 0.0, 1.0)
-                v = num.Int(level * 65535.0 + 0.5)
-            } else {
-                v = EncodeWord(self.Data.At(i))
-            }
-            out.WriteByte(byteCount(v % 256)) else error {
-                return .Err(error)
-            }
-            out.WriteByte(byteCount(v / 256)) else error {
-                return .Err(error)
-            }
-            i += 1
-        }
-        out.Finish()
+        self.encoded(encode, true)
     }
-}
 
-struct sampleCorners {
-    I00 i32
-    I10 i32
-    I01 i32
-    I11 i32
-    W00 f64
-    W10 f64
-    W01 f64
-    W11 f64
-
-    fn Mix(self, data num.Floats, c i32) f64 {
-        data.At(self.I00 + c) * self.W00 + data.At(self.I10 + c) * self.W10 +
-            data.At(self.I01 + c) * self.W01 + data.At(self.I11 + c) * self.W11
+    fn encoded(
+        self,
+        encode bool,
+        wide bool
+    ) Result<own bytes.Bytes, bytes.Error> {
+        var size = self.PixelCount() * 4
+        if wide {
+            size = size * 2
+        }
+        const out = num.NewOctets(size)
+        const job = encodeJob {
+            Source = self.View()
+            Target = out.View()
+            Encode = encode
+            Wide = wide
+        }
+        Range(
+            self.Height,
+            fn() transferable fn(i32, i32) void capture(job) {
+                fn(start i32, end i32) void capture(job) {
+                        encodeRows(job, start, end)
+                    }
+            },
+            8
+        )
+        out.ToBytes()
     }
 }
 
@@ -396,17 +325,6 @@ fn byteCount(value i32) u64 {
     result
 }
 
-fn byteAt(data bytes.Bytes, index i32) f64 {
-    const at = byteCount(index)
-    match data.At(at) {
-        Ok(value): num.RealOfUnsigned(value)
-        Err(error): {
-            discard error
-            0.0
-        }
-    }
-}
-
 // Makes a transparent black image of at least one pixel each way.
 fn NewFloatImage(width i32, height i32) FloatImage {
     const w = num.MaxInt(1, width)
@@ -426,6 +344,16 @@ fn FloatImageFromData(width i32, height i32, $data num.Floats) FloatImage {
     FloatImage { Width = width Height = height Data = data }
 }
 
+fn decodeTable() num.Floats {
+    var table = num.NewFloats(256)
+    var i = 0
+    while i < 256 {
+        table.Set(i, SrgbToLinear(num.RoundF32(num.Real(i) / 255.0)))
+        i += 1
+    }
+    table
+}
+
 // Reads 8 bit RGB or RGBA rows, turning sRGB into linear light when asked.
 fn FromRgba8(
     pixels bytes.Bytes,
@@ -435,49 +363,33 @@ fn FromRgba8(
     hasAlpha bool,
     linearize bool
 ) FloatImage {
-    var image = NewFloatImage(width, height)
-    const table = SrgbDecodeTable()
+    const image = NewFloatImage(width, height)
+    const source = num.OctetsOf(pixels) else {
+        return image
+    }
+    const table = decodeTable()
     var channels = 3
     if hasAlpha {
         channels = 4
     }
-    var y = 0
-    while y < height {
-        var x = 0
-        while x < width {
-            const s = y * stride + x * channels
-            const d = image.Offset(x, y)
-            readByteColor(&image, d, pixels, s, table, linearize)
-            var alpha = 1.0
-            if hasAlpha {
-                alpha = byteAt(pixels, s + 3) / 255.0
-            }
-            image.Data.Set(d + 3, alpha)
-            x += 1
-        }
-        y += 1
+    const job = decodeJob {
+        Source = source.View()
+        Target = image.View()
+        Table = table.View()
+        Stride = stride
+        Channels = channels
+        Linearize = linearize
     }
+    Range(
+        height,
+        fn() transferable fn(i32, i32) void capture(job) {
+            fn(start i32, end i32) void capture(job) {
+                    decode8Rows(job, start, end)
+                }
+        },
+        8
+    )
     image
-}
-
-fn readByteColor(
-    &image FloatImage,
-    d i32,
-    pixels bytes.Bytes,
-    s i32,
-    table num.Numbers,
-    linearize bool
-) void {
-    var c = 0
-    while c < 3 {
-        const raw = byteAt(pixels, s + c)
-        var v = raw / 255.0
-        if linearize {
-            v = table.At(num.Int(raw))
-        }
-        image.Data.Set(d + c, v)
-        c += 1
-    }
 }
 
 // Reads 16 bit little endian rows of one to four channels, turning sRGB
@@ -489,30 +401,27 @@ fn FromRgba16(
     channels i32,
     linearize bool
 ) FloatImage {
-    var image = NewFloatImage(width, height)
-    var i = 0
-    while i < width * height {
-        const s = i * channels
-        const d = i * 4
-        var c = 0
-        while c < 3 {
-            var v = wordAt(pixels, s + num.MinInt(c, channels - 1)) / 65535.0
-            if linearize {
-                v = SrgbToLinear(num.RoundF32(v))
-            }
-            image.Data.Set(d + c, v)
-            c += 1
-        }
-        var alpha = 1.0
-        if channels == 4 || channels == 2 {
-            alpha = wordAt(pixels, s + channels - 1) / 65535.0
-        }
-        image.Data.Set(d + 3, alpha)
-        i += 1
+    const image = NewFloatImage(width, height)
+    const source = num.OctetsOf(pixels) else {
+        return image
     }
+    const table = num.NewFloats(0)
+    const job = decodeJob {
+        Source = source.View()
+        Target = image.View()
+        Table = table.View()
+        Stride = width * channels * 2
+        Channels = channels
+        Linearize = linearize
+    }
+    Range(
+        height,
+        fn() transferable fn(i32, i32) void capture(job) {
+            fn(start i32, end i32) void capture(job) {
+                    decode16Rows(job, start, end)
+                }
+        },
+        8
+    )
     image
-}
-
-fn wordAt(data bytes.Bytes, index i32) f64 {
-    byteAt(data, index * 2) + byteAt(data, index * 2 + 1) * 256.0
 }

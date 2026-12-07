@@ -1,43 +1,69 @@
 package singularity.imaging
 
+import foundation.worker
 import singularity.numeric as num
 import std.env
 
-// Returns how many pieces work is split into, from the
-// SINGULARITY_IMAGING_THREADS variable or one, between 1 and 64.
+// Returns how many threads work is split over: the
+// SINGULARITY_IMAGING_THREADS variable when set, else the processors this
+// program may use, between 1 and 64.
 fn Threads() i32 {
+    var n = num.ProcessorCount()
     const found = env.Get("SINGULARITY_IMAGING_THREADS") else {
-        return 1
+        return num.ClampInt(n, 1, 64)
     }
     match found {
         Some(value): {
-            const parsed = num.ParseReal(value)
-            match parsed {
-                Some(n): num.ClampInt(num.Int(n), 1, 64)
-                None: 1
+            match num.ParseReal(value) {
+                Some(parsed): {
+                    n = num.Int(parsed)
+                }
+                None: {
+                    n = 0
+                }
             }
         }
-        None: 1
+        None: {}
+    }
+    num.ClampInt(n, 1, 64)
+}
+
+task runChunk($work transferable fn(i32, i32) void, start i32, end i32) void {
+    if start < end {
+        work(start, end)
     }
 }
 
-// Splits the range from 0 to count into pieces of at least minChunk and
-// runs the work on each piece, the first piece first.
-fn Range(count i32, work fn(i32, i32) void, minChunk i32) void {
+// Splits the range from 0 to count into one piece per thread, each at
+// least minChunk long, and runs them at once: the first on the calling
+// thread, the others on worker threads. make is called once per piece
+// and must return work that only touches its own part of shared buffers.
+fn Range(
+    count i32,
+    make fn() transferable fn(i32, i32) void,
+    minChunk i32
+) void {
     if count <= 0 return
-    const n = num.MinInt(Threads(), (count + minChunk - 1) / minChunk)
+    const chunkMin = num.MaxInt(1, minChunk)
+    const n = num.MinInt(Threads(), (count + chunkMin - 1) / chunkMin)
     if n <= 1 {
+        const work = make()
         work(0, count)
         return
     }
     const chunk = (count + n - 1) / n
-    var i = 0
+    const workers = u64.From(n - 1) else {
+        return
+    }
+    const pool = worker.NewPool(workers)
+    var i = 1
     while i < n {
         const start = i * chunk
         const end = num.MinInt(count, start + chunk)
-        if start < end {
-            work(start, end)
-        }
+        pool.Start(spawn runChunk(make(), start, end))
         i += 1
     }
+    const first = make()
+    first(0, num.MinInt(count, chunk))
+    pool.Shutdown()
 }

@@ -1,5 +1,7 @@
 package singularity.numeric
 
+import std.bytes
+
 test "numbers grow, shrink and keep their order" {
     var list = NewNumbers()
     expect(list.IsEmpty())
@@ -59,4 +61,38 @@ test "floats round to single precision and copy ranges" {
     expect(b.At(5) == 0.0)
     const c = b.Copy()
     expect(c.Len() == 6 && c.At(2) == 2.0)
+}
+
+test "octets copy bytes and views share storage" {
+    const data = bytes.FromText("abc")
+    const made = OctetsOf(data) else {
+        panic("copy")
+    }
+    var o = made
+    expect(o.Len() == 3 && o.At(1) == 98)
+    o.Set(1, 300)
+    expect(o.At(1) == 44)
+    const shared = o.View()
+    shared.Set(2, 7)
+    expect(o.At(2) == 7)
+    const back = o.ToBytes() else {
+        panic("out")
+    }
+    const n = back.Len() else {
+        panic("len")
+    }
+    expect(n == 3)
+    var f = NewFloats(2)
+    f.View().Set(1, 0.5)
+    expect(f.At(1) == 0.5)
+    expect(ProcessorCount() >= 1)
+}
+
+test "the largest real is finite" {
+    expect(IsFinite(MaxReal()) && !IsFinite(MaxReal() * 2.0))
+    expect(MaxReal() / 2.0 > 8.0e307)
+}
+
+test "the largest real equals the double maximum" {
+    expect(MaxReal() == 1.7976931348623157e308)
 }

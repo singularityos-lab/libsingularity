@@ -249,19 +249,76 @@ fn matrixRow(m num.Numbers, at i32, c Rgba) f64 {
     num.RoundF32(m.At(at) * c.R + m.At(at + 1) * c.G + m.At(at + 2) * c.B)
 }
 
-// Multiplies every pixel of an image by a 3 by 3 matrix.
-fn Matrix3ApplyImage(m num.Numbers, &image FloatImage) void {
-    var k = num.NewNumbers()
-    var i = 0
-    while i < 9 {
-        k.Push(num.RoundF32(m.At(i)))
+struct matrixJob {
+    Target ImageView
+    M0 f64
+    M1 f64
+    M2 f64
+    M3 f64
+    M4 f64
+    M5 f64
+    M6 f64
+    M7 f64
+    M8 f64
+}
+
+fn f32Row(a f64, b f64, c f64, p Rgba) f64 {
+    const ab = num.RoundF32(num.RoundF32(a * p.R) + num.RoundF32(b * p.G))
+    num.RoundF32(ab + num.RoundF32(c * p.B))
+}
+
+fn matrixRows(job matrixJob, start i32, end i32) void {
+    var i = start * job.Target.Width
+    while i < end * job.Target.Width {
+        const p = job.Target.PixelAt(i * 4)
+        job.Target.PutAt(i * 4, Rgba {
+            R = f32Row(job.M0, job.M1, job.M2, p)
+            G = f32Row(job.M3, job.M4, job.M5, p)
+            B = f32Row(job.M6, job.M7, job.M8, p)
+            A = p.A
+        })
         i += 1
     }
-    i = 0
-    while i < image.PixelCount() {
-        const p = image.pixelAt(i * 4)
-        image.putAt(i * 4, Matrix3Apply(k, p))
-        i += 1
+}
+
+// Multiplies every pixel of an image by a 3 by 3 matrix.
+fn Matrix3ApplyImage(m num.Numbers, &image FloatImage) void {
+    const job = matrixJob {
+        Target = image.View()
+        M0 = num.RoundF32(m.At(0))
+        M1 = num.RoundF32(m.At(1))
+        M2 = num.RoundF32(m.At(2))
+        M3 = num.RoundF32(m.At(3))
+        M4 = num.RoundF32(m.At(4))
+        M5 = num.RoundF32(m.At(5))
+        M6 = num.RoundF32(m.At(6))
+        M7 = num.RoundF32(m.At(7))
+        M8 = num.RoundF32(m.At(8))
+    }
+    Range(
+        image.Height,
+        fn() transferable fn(i32, i32) void capture(job) {
+            fn(start i32, end i32) void capture(job) {
+                    matrixRows(job, start, end)
+                }
+        },
+        8
+    )
+}
+
+struct transformJob {
+    Handle u64
+    Target ImageView
+}
+
+fn transformRows(job transformJob, start i32, end i32) void {
+    const count = u64.From((end - start) * job.Target.Width) else {
+        return
+    }
+    const first = start * job.Target.Width * 4
+    // SAFETY: the live image holds these rows as 32 bit float RGBA.
+    unsafe {
+        iccTransformApply(job.Handle, job.Target.Data.DataAt(first), count)
     }
 }
 
@@ -478,17 +535,22 @@ struct ColorTransform {
 
     // Converts every pixel of an image in place; alpha is copied.
     fn Apply(self, &image FloatImage) void {
-        const count = u64.From(image.PixelCount()) else {
-            return
-        }
-        // SAFETY: the image holds count RGBA pixels of 32 bit floats.
-        unsafe {
-            iccTransformApply(self.handle, image.Data.MutableData(), count)
-        }
+        if self.handle == 0 return
+        const job = transformJob { Handle = self.handle Target = image.View() }
+        Range(
+            image.Height,
+            fn() transferable fn(i32, i32) void capture(job) {
+                fn(start i32, end i32) void capture(job) {
+                        transformRows(job, start, end)
+                    }
+            },
+            8
+        )
     }
 
     // Converts RGBA values in place; alpha is copied.
     fn ApplyPixels(self, &pixels num.Floats) void {
+        if self.handle == 0 return
         const count = u64.From(pixels.Len() / 4) else {
             return
         }

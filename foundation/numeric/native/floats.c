@@ -103,3 +103,11 @@ float *singularity_floats_mutable_data(uint64_t handle) {
     floats *list = from_handle(handle);
     return list == NULL ? NULL : list->data;
 }
+
+float *singularity_floats_address(uint64_t handle, uint64_t index) {
+    floats *list = from_handle(handle);
+    if (list == NULL || index > list->length) {
+        return NULL;
+    }
+    return list->data + index;
+}

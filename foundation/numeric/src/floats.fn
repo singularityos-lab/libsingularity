@@ -19,6 +19,10 @@ extern c fn floatsCopyRange(
 ) void as singularity_floats_copy_range
 extern c fn floatsRound(value f64) f64 as singularity_floats_round
 extern c fn floatsData(handle u64) *const f32 as singularity_floats_data
+extern c fn floatsAddress(
+    handle u64,
+    index u64
+) *f32 as singularity_floats_address
 extern c fn floatsMutableData(
     handle u64
 ) *f32 as singularity_floats_mutable_data
@@ -95,8 +99,45 @@ struct Floats {
         }
     }
 
+    // Returns a view that other threads may use while this run is alive;
+    // threads must write to separate positions.
+    fn View(self) FloatsView {
+        FloatsView { handle = self.handle }
+    }
+
     fn drop(&self) void {
         floatsFree(self.handle)
+    }
+}
+
+// A borrowed view of a run of single precision numbers that can be copied
+// to worker threads; it is valid while the run it came from is alive.
+struct FloatsView {
+    handle u64
+
+    // Counts the numbers.
+    fn Len(self) i32 {
+        count(floatsLength(self.handle))
+    }
+
+    // Returns the number at a position.
+    fn At(self, position i32) f64 {
+        floatsAt(self.handle, index(position))
+    }
+
+    // Stores a number at a position, rounded to single precision.
+    fn Set(self, position i32, value f64) void {
+        floatsSet(self.handle, index(position), value)
+    }
+
+    // Returns the native storage from a position for a foreign call.
+    //
+    // SAFETY: the pointer is valid while the run is alive.
+    fn DataAt(self, position i32) *f32 {
+        // SAFETY: the handle is live; the caller keeps it alive.
+        unsafe {
+            return floatsAddress(self.handle, index(position))
+        }
     }
 }
 

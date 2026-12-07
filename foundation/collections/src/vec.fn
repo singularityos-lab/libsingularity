@@ -383,28 +383,60 @@ fn CloneVec<T Cloner<T>>(list Vec<T>) Vec<T> {
     result
 }
 
+fn intItem(item Option<i32>) i32 {
+    match item {
+        Some(value): value
+        None: 0
+    }
+}
+
+fn intKid(kid Option<own node<i32>>, index i32, depth i32) i32 {
+    match kid {
+        Some(child): intIn(child, index, depth)
+        None: 0
+    }
+}
+
+fn intIn(at node<i32>, index i32, depth i32) i32 {
+    const k = slot(index, depth)
+    if depth == 0 return intItem(at.items[k])
+    intKid(at.kids[k], index, depth - 1)
+}
+
+fn realItem(item Option<f64>) f64 {
+    match item {
+        Some(value): value
+        None: 0.0
+    }
+}
+
+fn realKid(kid Option<own node<f64>>, index i32, depth i32) f64 {
+    match kid {
+        Some(child): realIn(child, index, depth)
+        None: 0.0
+    }
+}
+
+fn realIn(at node<f64>, index i32, depth i32) f64 {
+    const k = slot(index, depth)
+    if depth == 0 return realItem(at.items[k])
+    realKid(at.kids[k], index, depth - 1)
+}
+
 // Returns the whole number at a position.
 fn IntAt(list Vec<i32>, index i32) i32 {
-    var found = 0
-    list.Visit(
-        index,
-        fn(value i32) void capture(&found) {
-            found = value
-        }
-    )
-    found
+    if index < 0 || index >= list.length {
+        panic("position outside the list")
+    }
+    intIn(list.root, index, list.depth)
 }
 
 // Returns the real number at a position.
 fn RealAt(list Vec<f64>, index i32) f64 {
-    var found = 0.0
-    list.Visit(
-        index,
-        fn(value f64) void capture(&found) {
-            found = value
-        }
-    )
-    found
+    if index < 0 || index >= list.length {
+        panic("position outside the list")
+    }
+    realIn(list.root, index, list.depth)
 }
 
 // Returns a copy of the text at a position.
@@ -421,14 +453,10 @@ fn TextAt(list Vec<String>, index i32) String {
 
 // Reports whether a list of whole numbers holds a value.
 fn HasInt(list Vec<i32>, wanted i32) bool {
-    var found = false
-    list.Each(
-        fn(index i32, value i32) void capture(&found, wanted) {
-            discard index
-            if value == wanted {
-                found = true
-            }
-        }
-    )
-    found
+    var i = 0
+    while i < list.Len() {
+        if IntAt(list, i) == wanted return true
+        i += 1
+    }
+    false
 }

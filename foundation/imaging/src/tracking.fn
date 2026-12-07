@@ -353,7 +353,7 @@ fn LucasKanade(
         Found = false
         X = guessX
         Y = guessY
-        Error = num.Infinity()
+        Error = num.MaxReal()
     }
     const half = num.MaxInt(2, windowSize / 2)
     var lv = levels - 1
@@ -381,7 +381,7 @@ fn LucasKanade(
             Found = false
             X = moved.X
             Y = moved.Y
-            Error = num.Infinity()
+            Error = num.MaxReal()
         }
     }
     const from = Spot { X = x Y = y }
