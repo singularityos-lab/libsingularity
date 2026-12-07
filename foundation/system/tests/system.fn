@@ -1,0 +1,112 @@
+package singularity.system
+
+import reals
+import texts
+
+test "sunrise and sunset follow the season and the poles" {
+    const rome = ComputeSunTimes(41.9, 12.5, 2026, 6, 21)
+    match rome.Day {
+        Normal: expect(true)
+        _: expect(false)
+    }
+    expect(rome.SunriseUtc > 200.0 && rome.SunriseUtc < 230.0)
+    expect(rome.SunsetUtc > 1100.0 && rome.SunsetUtc < 1130.0)
+    match ComputeSunTimes(80.0, 0.0, 2026, 6, 21).Day {
+        PolarDay: expect(true)
+        _: expect(false)
+    }
+    match ComputeSunTimes(80.0, 0.0, 2026, 12, 21).Day {
+        PolarNight: expect(true)
+        _: expect(false)
+    }
+    expect(DayOfYear(2024, 3, 1) == 61 && DayOfYear(2026, 3, 1) == 60)
+    expect(DayOfYear(2026, 1, 1) == 1 && DayOfYear(2026, 12, 31) == 365)
+}
+
+test "zone table coordinates are read in ISO 6709" {
+    match ParseIso6709("+4154+01229") {
+        Some(place): {
+            expect(reals.Abs(place.Latitude - 41.9) < 0.001)
+            expect(reals.Abs(place.Longitude - 12.4833) < 0.001)
+        }
+        None: expect(false)
+    }
+    match ParseIso6709("+404251-0740023") {
+        Some(place): expect(place.Longitude < -74.0 && place.Latitude > 40.7)
+        None: expect(false)
+    }
+    match ParseIso6709("4154") {
+        Some(place): expect(false)
+        None: expect(true)
+    }
+    match TimezoneCoordinates("America/New_York", "testdata/zoneinfo") {
+        Some(place): expect(place.Latitude > 40.0)
+        None: expect(false)
+    }
+    match TimezoneCoordinates("Asia/Nowhere", "testdata/zoneinfo") {
+        Some(place): expect(false)
+        None: expect(true)
+    }
+    const zones = TimezonesIn("testdata/zoneinfo")
+    expect(texts.Join(zones, ",") == "America/New_York,Europe/Rome")
+}
+
+test "keyboard layouts are read from the rules" {
+    const listing = "! model\n  pc105 Generic\n\n! layout\n" +
+        "  us  English (US)\n  it  Italian\n\n! variant\n" +
+        "  intl  us: English (US, intl.)\n"
+    var sources = ParseInputSources(listing)
+    expect(sources.Len() == 3)
+    match sources.PopFront() {
+        Some(source): expect(source.Id == "us" && source.Name == "English (US)")
+        None: expect(false)
+    }
+    match sources.PopFront() {
+        Some(source): expect(source.Id == "us+intl")
+        None: expect(false)
+    }
+    const xml = "<layout><configItem><name>us</name>" +
+        "<shortDescription>en</shortDescription></configItem>" +
+        "<layout><configItem><name>it</name>" +
+        "<shortDescription>it</shortDescription></configItem>"
+    const names = ParseLayoutShortNames(xml)
+    expect(names.Len() == 2 && names.Get("us") == "en")
+    expect(ShortLayoutLabel("us+intl", names) == "EN")
+    expect(ShortLayoutLabel("fr", names) == "FR")
+    var configured = texts.NewList()
+    configured.Append("us")
+    configured.Append("it")
+    expect(NextLayout(configured, "us") == "it")
+    expect(NextLayout(configured, "it") == "us")
+    expect(NextLayout(configured, "de") == "us")
+}
+
+test "DDC packets carry their checksums" {
+    const get = EncodeGetVcp(VcpBrightness())
+    expect(get[0] == 81 && get[1] == 130 && get[3] == 16)
+    expect(get[4] == (110 ^ 81 ^ 130 ^ 1 ^ 16))
+    const set = EncodeSetVcp(16, 300)
+    expect(set[4] == 1 && set[5] == 44)
+    var reply [11]u8 = [110, 136, 2, 0, 16, 0, 0, 100, 0, 40, 0]
+    reply[10] = 80 ^ 110 ^ 136 ^ 2 ^ 0 ^ 16 ^ 0 ^ 0 ^ 100 ^ 0 ^ 40
+    match DecodeVcpReply(reply, 16) {
+        Some(value): expect(value.Current == 40 && value.Maximum == 100)
+        None: expect(false)
+    }
+    reply[10] = 0
+    match DecodeVcpReply(reply, 16) {
+        Some(value): expect(false)
+        None: expect(true)
+    }
+}
+
+test "a text map keeps its keys in order" {
+    var map = NewTextMap()
+    map.Set("b", "2")
+    map.Set("a", "1")
+    map.Set("b", "3")
+    expect(map.Len() == 2 && map.Get("b") == "3" && map.KeyAt(0) == "b")
+    expect(map.Remove("b") && !map.Has("b") && map.Get("missing") == "")
+    expect(ResolveWordList("C") == "" && ResolveWordList("") == "")
+    expect(ErrnoText(-2) != "")
+}

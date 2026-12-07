@@ -1,0 +1,149 @@
+package singularity.system
+
+import std.text
+import sit.glib
+import texts
+
+extern c fn errorText(code i32) *const u8 as g_strerror
+
+// Describes a negative errno result of a system call.
+fn ErrnoText(code i32) String {
+    const positive = -code if code < 0 else code
+    // SAFETY: g_strerror returns a static NUL-terminated string.
+    unsafe {
+        return glib.TextFromPointer(errorText(positive))
+    }
+}
+
+fn atText(base *const u8, offset usize) String {
+    // SAFETY: the caller passes a record holding a terminated text there.
+    unsafe {
+        return glib.TextFromPointer(base + offset)
+    }
+}
+
+fn atU64(base *const u8, offset usize) u64 {
+    // SAFETY: the caller passes a record holding an aligned u64 there.
+    unsafe {
+        return *pointerCast<*const u64>(base + offset)
+    }
+}
+
+fn atI64(base *const u8, offset usize) i64 {
+    // SAFETY: the caller passes a record holding an aligned i64 there.
+    unsafe {
+        return *pointerCast<*const i64>(base + offset)
+    }
+}
+
+fn atU32(base *const u8, offset usize) u32 {
+    // SAFETY: the caller passes a record holding an aligned u32 there.
+    unsafe {
+        return *pointerCast<*const u32>(base + offset)
+    }
+}
+
+fn atI32(base *const u8, offset usize) i32 {
+    // SAFETY: the caller passes a record holding an aligned i32 there.
+    unsafe {
+        return *pointerCast<*const i32>(base + offset)
+    }
+}
+
+fn atU16(base *const u8, offset usize) u16 {
+    // SAFETY: the caller passes a record holding an aligned u16 there.
+    unsafe {
+        return *pointerCast<*const u16>(base + offset)
+    }
+}
+
+fn atU8(base *const u8, offset usize) u8 {
+    // SAFETY: the caller passes a record holding a byte there.
+    unsafe {
+        return *(base + offset)
+    }
+}
+
+fn atF64(base *const u8, offset usize) f64 {
+    // SAFETY: the caller passes a record holding an aligned f64 there.
+    unsafe {
+        return *pointerCast<*const f64>(base + offset)
+    }
+}
+
+fn atF32(base *const u8, offset usize) f32 {
+    // SAFETY: the caller passes a record holding an aligned f32 there.
+    unsafe {
+        return *pointerCast<*const f32>(base + offset)
+    }
+}
+
+fn atBool(base *const u8, offset usize) bool {
+    atU8(base, offset) != 0
+}
+
+// Holds a NULL-terminated array of C texts for one native call.
+struct cTextArray {
+    pointer *u8
+    count usize
+
+    fn texts(self) *const *const u8 {
+        // SAFETY: the storage holds count + 1 pointers.
+        unsafe {
+            return pointerCast<*const *const u8>(self.pointer)
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: every slot holds a g_malloc text or null, freed once.
+        unsafe {
+            const slots = pointerCast<**u8>(self.pointer)
+            var index usize = 0
+            while index < self.count {
+                releaseBytes(pointerCast<*void>(*(slots + index)))
+                index += 1
+            }
+            releaseBytes(pointerCast<*void>(self.pointer))
+        }
+    }
+}
+
+extern c fn duplicateText(value *const u8) *u8 as g_strdup
+
+fn newCTextArray(values texts.List) cTextArray {
+    const count = usize.From(values.Len()) else {
+        panic("negative list length")
+    }
+    // SAFETY: the storage holds count + 1 zeroed pointer slots.
+    unsafe {
+        const storage = zeroedBytes((count + 1) * 8)
+        const slots = pointerCast<**u8>(storage)
+        var index usize = 0
+        while index < count {
+            const position = i32.From(index) else {
+                panic("list too long")
+            }
+            const value = glib.NewCText(values.At(position))
+            *(slots + index) = duplicateText(value.Pointer())
+            index += 1
+        }
+        return cTextArray { pointer = storage count = count }
+    }
+}
+
+fn textsFromPointers(slots *const *const u8, count i32) texts.List {
+    var list = texts.NewList()
+    var index usize = 0
+    const total = usize.From(count) else {
+        return list
+    }
+    while index < total {
+        // SAFETY: the caller passes count valid text pointers.
+        unsafe {
+            list.Append(glib.TextFromPointer(*(slots + index)))
+        }
+        index += 1
+    }
+    list
+}
+

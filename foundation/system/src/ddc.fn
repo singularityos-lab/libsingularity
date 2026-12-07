@@ -1,0 +1,131 @@
+package singularity.system
+
+import std.bytes
+import sit.glib
+
+extern c fn openFile(path *const u8, flags i32, ...) i32 as open
+
+extern c fn closeFile(descriptor i32) i32 as close
+
+extern c fn readFile(descriptor i32, buffer *u8, size usize) isize as read
+
+extern c fn writeFile(
+    descriptor i32,
+    buffer *const u8,
+    size usize
+) isize as write
+
+extern c fn control(descriptor i32, request u64, ...) i32 as ioctl
+
+extern c fn sleepMicroseconds(microseconds u64) void as g_usleep
+
+// Returns the VCP code of the brightness feature.
+fn VcpBrightness() u8 {
+    16
+}
+
+// Holds the current and the largest value of a VCP feature.
+struct VcpValue {
+    // Holds the current value.
+    Current u16
+    // Holds the largest value.
+    Maximum u16
+}
+
+fn checksum(packet [11]u8, count usize, seed u8) u8 {
+    var sum = seed
+    var index usize = 0
+    while index < count {
+        sum = sum ^ packet[index]
+        index += 1
+    }
+    sum
+}
+
+// Encodes the DDC/CI request that reads a VCP feature.
+fn EncodeGetVcp(code u8) [11]u8 {
+    var packet [11]u8 = [81, 130, 1, code, 0, 0, 0, 0, 0, 0, 0]
+    packet[4] = checksum(packet, 4, 110)
+    packet
+}
+
+// Encodes the DDC/CI request that sets a VCP feature.
+fn EncodeSetVcp(code u8, value u16) [11]u8 {
+    const high = u8.From(value >> 8) else {
+        panic("unreachable")
+    }
+    const low = u8.From(value & 255) else {
+        panic("unreachable")
+    }
+    var packet [11]u8 = [81, 132, 3, code, high, low, 0, 0, 0, 0, 0]
+    packet[6] = checksum(packet, 6, 110)
+    packet
+}
+
+// Decodes a DDC/CI reply to a VCP read; nothing for an invalid reply.
+fn DecodeVcpReply(reply [11]u8, code u8) Option<VcpValue> {
+    if reply[1] != 136 || reply[2] != 2 return .None
+    if reply[3] != 0 || reply[4] != code return .None
+    if checksum(reply, 10, 80) != reply[10] return .None
+    const maximum = u16.From(reply[6]) << 8 | u16.From(reply[7])
+    const current = u16.From(reply[8]) << 8 | u16.From(reply[9])
+    if maximum == 0 return .None
+    .Some(VcpValue { Current = current Maximum = maximum })
+}
+
+// Talks DDC/CI to a monitor over an i2c-dev bus such as /dev/i2c-4.
+struct Ddc {
+    // Holds the i2c-dev device path.
+    DevicePath String
+
+    fn openBus(self) i32 {
+        const path = glib.NewCText(self.DevicePath)
+        // SAFETY: the path is terminated; the descriptor is checked.
+        unsafe {
+            const descriptor = openFile(path.Pointer(), 2)
+            if descriptor < 0 return -1
+            if control(descriptor, 1795, 55) < 0 {
+                discard closeFile(descriptor)
+                return -1
+            }
+            return descriptor
+        }
+    }
+
+    // Reads a VCP feature such as brightness.
+    fn GetVcp(self, code u8) Option<VcpValue> {
+        const descriptor = self.openBus()
+        if descriptor < 0 return .None
+        var request = EncodeGetVcp(code)
+        var reply [11]u8 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        var result = Option<VcpValue>.None
+        // SAFETY: both buffers hold 11 bytes; the descriptor is closed once.
+        unsafe {
+            const sent = writeFile(descriptor, addressOf(request[0]), 5)
+            if sent == 5 {
+                sleepMicroseconds(40000)
+                const got = readFile(descriptor, addressOf(reply[0]), 11)
+                if got == 11 {
+                    result = DecodeVcpReply(reply, code)
+                }
+            }
+            discard closeFile(descriptor)
+        }
+        result
+    }
+
+    // Sets a VCP feature such as brightness.
+    fn SetVcp(self, code u8, value u16) bool {
+        const descriptor = self.openBus()
+        if descriptor < 0 return false
+        var request = EncodeSetVcp(code, value)
+        var sent isize = 0
+        // SAFETY: the buffer holds 11 bytes; the descriptor is closed once.
+        unsafe {
+            sent = writeFile(descriptor, addressOf(request[0]), 7)
+            discard closeFile(descriptor)
+            sleepMicroseconds(50000)
+        }
+        sent == 7
+    }
+}

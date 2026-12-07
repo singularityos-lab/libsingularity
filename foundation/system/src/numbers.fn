@@ -13,3 +13,28 @@ fn intOf(value i64) i32 {
     }
     converted
 }
+
+extern c fn zeroedBytes(size usize) *u8 as g_malloc0
+
+extern c fn releaseBytes(memory *void) void as g_free
+
+fn signedOf(value u64) i64 {
+    const converted = i64.From(value) else {
+        return 9223372036854775807
+    }
+    converted
+}
+
+fn countOf(value usize) i32 {
+    const converted = i32.From(value) else {
+        return 2147483647
+    }
+    converted
+}
+
+fn sizeOf(value i32) usize {
+    const converted = usize.From(value) else {
+        return 0
+    }
+    converted
+}

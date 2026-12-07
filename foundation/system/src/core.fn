@@ -1,0 +1,151 @@
+package singularity.system
+
+import std.bytes
+import std.fs
+import std.text
+import sit.glib
+import texts
+
+extern c fn hapticAvailable() bool as sinty_haptic_available
+
+extern c fn hapticPulse(
+    milliseconds u32,
+    strength u16
+) i32 as sinty_haptic_pulse
+
+extern c fn hapticKey() i32 as sinty_haptic_key
+
+// Tells whether the device has a vibration motor.
+fn HapticsAvailable() bool {
+    hapticAvailable()
+}
+
+// Gives the short tap of a key press when the motor exists and taps are on.
+fn HapticKey(enabled bool) void {
+    if !enabled || !hapticAvailable() return
+    discard hapticKey()
+}
+
+// Vibrates for a time in milliseconds with a strength from 0 to 65535.
+fn HapticPulse(milliseconds u32, strength u16) void {
+    if !hapticAvailable() return
+    discard hapticPulse(milliseconds, strength)
+}
+
+extern c fn unlockAvailable() bool as sinty_unlock_available
+
+extern c fn unlockState(state *u8) i32 as sinty_unlock_state
+
+extern c fn unlockVerify(secret *const u8) i32 as sinty_unlock_verify
+
+extern c fn unlockSet(
+    pin *const u8,
+    kind i32,
+    secret *const u8
+) i32 as sinty_unlock_set
+
+extern c fn unlockClear(pin *const u8) i32 as sinty_unlock_clear
+
+extern c fn unlockLockdown() i32 as sinty_unlock_lockdown
+
+// Names the quick unlock in use.
+enum QuickUnlockKind {
+    // Uses only the full passphrase.
+    None
+    // Unlocks with a short PIN.
+    Pin
+    // Unlocks with a drawn pattern.
+    Pattern
+}
+
+// Tells how a quick unlock request ended.
+enum QuickUnlockResult {
+    // Accepted the request.
+    Ok
+    // Refused the secret.
+    Fail
+    // Locked quick unlock after too many tries.
+    Locked
+    // Blocked quick unlock until the passphrase is used.
+    Blocked
+    // Refused an invalid secret.
+    Invalid
+    // Found no quick unlock support.
+    Unavailable
+}
+
+// Tells whether the device supports quick unlock.
+fn QuickUnlockAvailable() bool {
+    unlockAvailable()
+}
+
+// Returns the quick unlock kind set up.
+fn QuickUnlockKindNow() QuickUnlockKind {
+    if !unlockAvailable() return .None
+    // SAFETY: the state record is 12 bytes; 16 zeroed bytes are passed.
+    unsafe {
+        const state = zeroedBytes(16)
+        const code = unlockState(state)
+        const kind = atI32(state, 0)
+        releaseBytes(pointerCast<*void>(state))
+        if code != 0 return .None
+        if kind == 1 return .Pin
+        if kind == 2 return .Pattern
+        return .None
+    }
+}
+
+// Turns quick unlock off until the passphrase is used.
+fn QuickUnlockLockdown() bool {
+    unlockAvailable() && unlockLockdown() == 0
+}
+
+fn unlockResult(code i32) QuickUnlockResult {
+    if code < 0 return .Unavailable
+    if code == 0 return .Ok
+    if code == 2 return .Locked
+    if code == 3 return .Blocked
+    if code == 4 return .Invalid
+    .Fail
+}
+
+// Sets a quick unlock secret; the full PIN proves the owner.
+//
+// The call blocks while the device checks the PIN.
+fn QuickUnlockSet(
+    pin String,
+    kind QuickUnlockKind,
+    secret String
+) QuickUnlockResult {
+    if !unlockAvailable() return .Unavailable
+    const code = match kind {
+        Pattern: 2
+        _: 1
+    }
+    const owner = glib.NewCText(pin)
+    const value = glib.NewCText(secret)
+    // SAFETY: both texts are terminated and outlive the call.
+    unsafe {
+        return unlockResult(unlockSet(owner.Pointer(), code, value.Pointer()))
+    }
+}
+
+// Removes the quick unlock secret; the full PIN proves the owner.
+fn QuickUnlockClear(pin String) QuickUnlockResult {
+    if !unlockAvailable() return .Unavailable
+    const owner = glib.NewCText(pin)
+    // SAFETY: the text is terminated and outlives the call.
+    unsafe {
+        return unlockResult(unlockClear(owner.Pointer()))
+    }
+}
+
+// Checks a quick unlock secret.
+fn QuickUnlockVerify(secret String) QuickUnlockResult {
+    if !unlockAvailable() return .Unavailable
+    const value = glib.NewCText(secret)
+    // SAFETY: the text is terminated and outlives the call.
+    unsafe {
+        return unlockResult(unlockVerify(value.Pointer()))
+    }
+}

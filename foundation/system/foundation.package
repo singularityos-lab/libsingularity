@@ -3,7 +3,12 @@ name singularity.system
 version 0.1.0
 language 1
 fcs strict
+native_library c
+native_name singularity_system
 source src
 test_source tests
 dependency reals ^0.1.4 registry foundation
 dependency texts ^0.1.13 registry foundation
+dependency sit.glib 0.1.0 path ../../../sit/foundation/glib
+native_link sinty-system-core
+native_link m

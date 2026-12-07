@@ -1,0 +1,350 @@
+package singularity.system
+
+import std.env
+import std.fs
+import std.parse
+import std.text
+import reals
+import texts
+import sit.glib
+
+extern c fn cosine(value f64) f64 as cos
+
+extern c fn sine(value f64) f64 as sin
+
+extern c fn tangent(value f64) f64 as tan
+
+extern c fn arcCosine(value f64) f64 as acos
+
+// Tells whether the sun rises and sets on a day.
+enum SunDay {
+    // Holds a sunrise and a sunset.
+    Normal
+    // Keeps the sun up all day.
+    PolarDay
+    // Keeps the sun down all day.
+    PolarNight
+}
+
+// Holds sunrise and sunset in minutes after midnight UTC.
+struct SunTimes {
+    // Tells whether the day has a sunrise and a sunset.
+    Day SunDay
+    // Holds the sunrise in minutes after midnight UTC.
+    SunriseUtc f64
+    // Holds the sunset in minutes after midnight UTC.
+    SunsetUtc f64
+}
+
+fn isLeapYear(year i32) bool {
+    if year % 400 == 0 return true
+    if year % 100 == 0 return false
+    year % 4 == 0
+}
+
+// Returns the day of the year, from 1, of a calendar date.
+fn DayOfYear(year i32, month i32, day i32) i32 {
+    const lengths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    var total = day
+    var index usize = 0
+    var counted = 1
+    while counted < month && index < 12 {
+        total += lengths[index]
+        if index == 1 && isLeapYear(year) {
+            total += 1
+        }
+        index += 1
+        counted += 1
+    }
+    total
+}
+
+fn sunDeclination(gamma f64) f64 {
+    const first = 0.006918 - 0.399912 * cosine(gamma) + 0.070257 * sine(gamma)
+    const second = 0.006758 * cosine(2.0 * gamma) - 0.000907 * sine(2.0 * gamma)
+    const third = 0.002697 * cosine(3.0 * gamma) - 0.00148 * sine(3.0 * gamma)
+    first - second - third
+}
+
+fn equationOfTime(gamma f64) f64 {
+    const first = 0.000075 + 0.001868 * cosine(gamma)
+    const second = 0.032077 * sine(gamma) + 0.014615 * cosine(2.0 * gamma)
+    const third = 0.040849 * sine(2.0 * gamma)
+    229.18 * (first - second - third)
+}
+
+// Computes sunrise and sunset for a place and a calendar date.
+fn ComputeSunTimes(
+    latitude f64,
+    longitude f64,
+    year i32,
+    month i32,
+    day i32
+) SunTimes {
+    const pi = 3.141592653589793
+    const zenith = 90.833
+    const leap = isLeapYear(year)
+    const days = 366.0 if leap else 365.0
+    const ordinal = reals.Of(i64.From(DayOfYear(year, month, day) - 1))
+    const gamma = 2.0 * pi / days * ordinal
+    const eqtime = equationOfTime(gamma)
+    const declination = sunDeclination(gamma)
+    const place = reals.Clamped(latitude, -89.99, 89.99) * pi / 180.0
+    const ratio = cosine(zenith * pi / 180.0) / (
+        cosine(place) * cosine(declination)
+    )
+    const hourCosine = ratio - tangent(place) * tangent(declination)
+    if hourCosine < -1.0 {
+        return SunTimes { Day = .PolarDay SunriseUtc = 0.0 SunsetUtc = 0.0 }
+    }
+    if hourCosine > 1.0 {
+        return SunTimes { Day = .PolarNight SunriseUtc = 0.0 SunsetUtc = 0.0 }
+    }
+    const angle = arcCosine(hourCosine) * 180.0 / pi
+    SunTimes {
+        Day = .Normal
+        SunriseUtc = 720.0 - 4.0 * (longitude + angle) - eqtime
+        SunsetUtc = 720.0 - 4.0 * (longitude - angle) - eqtime
+    }
+}
+
+// Holds a place on Earth in degrees.
+struct Coordinates {
+    // Holds the latitude, north positive.
+    Latitude f64
+    // Holds the longitude, east positive.
+    Longitude f64
+}
+
+fn allDigits(value String) bool {
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const code = texts.ByteAt(value, index)
+        if code < 48 || code > 57 return false
+        index += 1
+    }
+    true
+}
+
+fn digitsValue(value String) f64 {
+    const parsed = parse.F64(value) else {
+        return 0.0
+    }
+    parsed
+}
+
+fn parseAngle(part String, degreeDigits u64) Option<f64> {
+    const size = text.ByteLen(part)
+    if size < 1 + degreeDigits + 2 return .None
+    const signCode = texts.ByteAt(part, 0)
+    if signCode != 43 && signCode != 45 return .None
+    const sign = -1.0 if signCode == 45 else 1.0
+    const digits = texts.Slice(part, 1, size)
+    if !allDigits(digits) return .None
+    const count = text.ByteLen(digits)
+    const degrees = digitsValue(texts.Slice(digits, 0, degreeDigits))
+    const minutes = digitsValue(
+        texts.Slice(digits, degreeDigits, degreeDigits + 2)
+    )
+    var seconds = 0.0
+    if count >= degreeDigits + 4 {
+        seconds = digitsValue(
+            texts.Slice(digits, degreeDigits + 2, degreeDigits + 4)
+        )
+    }
+    .Some(sign * (degrees + minutes / 60.0 + seconds / 3600.0))
+}
+
+// Reads ISO 6709 coordinates such as +4154+01229, as zone.tab writes them.
+fn ParseIso6709(value String) Option<Coordinates> {
+    const size = text.ByteLen(value)
+    var split u64 = 0
+    var index u64 = 1
+    while index < size {
+        const code = texts.ByteAt(value, index)
+        if code == 43 || code == 45 {
+            split = index
+            break
+        }
+        index += 1
+    }
+    if split == 0 return .None
+    const latitude = parseAngle(texts.Slice(value, 0, split), 2)
+    const longitude = parseAngle(texts.Slice(value, split, size), 3)
+    match latitude {
+        Some(north): {
+            match longitude {
+                Some(east): .Some(
+                    Coordinates { Latitude = north Longitude = east }
+                )
+                None: .None
+            }
+        }
+        None: .None
+    }
+}
+
+// Finds the coordinates of a time zone in the zone tables of a directory.
+//
+// An empty directory means TZDIR or /usr/share/zoneinfo.
+fn TimezoneCoordinates(zone String, directory String) Option<Coordinates> {
+    var base = text.Copy(directory)
+    if base == "" {
+        base = environment("TZDIR")
+    }
+    if base == "" {
+        base = "/usr/share/zoneinfo"
+    }
+    const names = ["zone1970.tab", "zone.tab"]
+    for name in names {
+        const contents = fs.ReadTextSync(base + "/" + name, 4194304) else {
+            continue
+        }
+        const lines = texts.Lines(contents)
+        var index = 0
+        while index < lines.Len() {
+            const line = lines.At(index)
+            index += 1
+            if text.StartsWith(line, "#") continue
+            const columns = texts.Split(line, 9)
+            if columns.Len() < 3 || columns.At(2) != zone continue
+            const found = ParseIso6709(columns.At(1))
+            match found {
+                Some(place): {
+                    return .Some(place)
+                }
+                None: {}
+            }
+        }
+    }
+    .None
+}
+
+fn environment(name String) String {
+    const found = env.Get(name) else {
+        return ""
+    }
+    match found {
+        Some(value): value
+        None: ""
+    }
+}
+
+extern c fn readLink(
+    path *const u8,
+    buffer *u8,
+    size usize
+) isize as readlink
+
+fn linkTarget(path String) String {
+    const name = glib.NewCText(path)
+    // SAFETY: readlink writes at most 4095 of the 4096 zeroed bytes.
+    unsafe {
+        const buffer = zeroedBytes(4096)
+        const written = readLink(name.Pointer(), buffer, 4095)
+        var target = ""
+        if written > 0 {
+            target = glib.TextFromPointer(buffer)
+        }
+        releaseBytes(buffer)
+        return target
+    }
+}
+
+// Returns the identifier of the local time zone, such as Europe/Rome.
+//
+// Reads TZ, then the /etc/localtime link, then /etc/timezone; returns an
+// empty text when none names a zone.
+fn LocalTimezoneId() String {
+    const variable = environment("TZ")
+    if variable != "" {
+        var id = text.Copy(variable)
+        if text.StartsWith(id, ":") {
+            id = texts.Slice(id, 1, text.ByteLen(id))
+        }
+        if !text.StartsWith(id, "/") return id
+    }
+    const target = linkTarget("/etc/localtime")
+    const position = text.Find(target, "zoneinfo/")
+    match position {
+        Some(at): {
+            return texts.Slice(target, at + 9, text.ByteLen(target))
+        }
+        None: {}
+    }
+    const contents = fs.ReadTextSync("/etc/timezone", 4096) else {
+        return ""
+    }
+    texts.Trim(contents)
+}
+
+extern c fn dateTimeUtc(
+    year i32,
+    month i32,
+    day i32,
+    hour i32,
+    minute i32,
+    seconds f64
+) *void as g_date_time_new_utc
+
+extern c fn dateTimeAddSeconds(
+    value *void,
+    seconds f64
+) *void as g_date_time_add_seconds
+
+extern c fn dateTimeToLocal(value *void) *void as g_date_time_to_local
+
+extern c fn dateTimeFormat(
+    value *void,
+    format *const u8
+) *u8 as g_date_time_format
+
+extern c fn dateTimeUnref(value *void) void as g_date_time_unref
+
+fn localClock(year i32, month i32, day i32, minutes f64) String {
+    const format = glib.NewCText("%H:%M")
+    // SAFETY: each GDateTime is created here and released exactly once.
+    unsafe {
+        const midnight = dateTimeUtc(year, month, day, 0, 0, 0.0)
+        if isNull(midnight) return ""
+        const seconds = reals.Rounded(minutes * 60.0)
+        const moved = dateTimeAddSeconds(midnight, seconds)
+        dateTimeUnref(midnight)
+        const local = dateTimeToLocal(moved)
+        dateTimeUnref(moved)
+        const clock = dateTimeFormat(local, format.Pointer())
+        const written = glib.TextFromFull(clock)
+        dateTimeUnref(local)
+        return written
+    }
+}
+
+// Holds sunrise and sunset as local HH:MM clock texts.
+struct LocalSunTimes {
+    // Tells whether the day has a sunrise and a sunset.
+    Day SunDay
+    // Holds the local sunrise, empty without one.
+    Sunrise String
+    // Holds the local sunset, empty without one.
+    Sunset String
+}
+
+// Returns the local sunrise and sunset of a calendar date.
+fn LocalSunTimesFor(
+    latitude f64,
+    longitude f64,
+    year i32,
+    month i32,
+    day i32
+) LocalSunTimes {
+    const times = ComputeSunTimes(latitude, longitude, year, month, day)
+    match times.Day {
+        Normal: LocalSunTimes {
+            Day = .Normal
+            Sunrise = localClock(year, month, day, times.SunriseUtc)
+            Sunset = localClock(year, month, day, times.SunsetUtc)
+        }
+        PolarDay: LocalSunTimes { Day = .PolarDay Sunrise = "" Sunset = "" }
+        PolarNight: LocalSunTimes { Day = .PolarNight Sunrise = "" Sunset = "" }
+    }
+}

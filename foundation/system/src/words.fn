@@ -1,0 +1,270 @@
+package singularity.system
+
+import std.fs
+import std.text
+import sit.glib
+import texts
+
+extern c fn wordsOpen(path *const u8) *void as sinty_words_open
+
+extern c fn wordsFree(words *void) void as sinty_words_free
+
+extern c fn wordsContains(
+    words *void,
+    value *const u8
+) bool as sinty_words_contains
+
+extern c fn wordsComplete(
+    words *void,
+    prefix *const u8,
+    found *u8,
+    max i32
+) i32 as sinty_words_complete
+
+extern c fn wordsCorrect(
+    words *void,
+    value *const u8,
+    found *u8,
+    max i32
+) i32 as sinty_words_correct
+
+extern c fn wordsSwipe(
+    words *void,
+    keys *u8,
+    count usize,
+    points *u8,
+    pairs usize,
+    found *u8,
+    max i32
+) i32 as sinty_words_swipe
+
+// Returns the directory holding the installed word lists.
+fn WordListDirectory() String {
+    "/usr/share/sinty/words"
+}
+
+// Lists the languages with an installed word list, such as it_IT.
+fn WordListLanguages() texts.List {
+    var languages = texts.NewList()
+    const opened = fs.OpenDir(WordListDirectory()) else {
+        return languages
+    }
+    var reader = opened
+    while true {
+        const next = reader.Next() else {
+            break
+        }
+        match next {
+            Some(name): {
+                if text.EndsWith(name, ".words") {
+                    const size = text.ByteLen(name)
+                    languages.Append(texts.Slice(name, 0, size - 6))
+                }
+            }
+            None: {
+                break
+            }
+        }
+    }
+    // A failed close of a read-only directory loses nothing.
+    discard reader.Close()
+    languages
+}
+
+fn regularFile(path String) bool {
+    const kind = fs.Kind(path) else {
+        return false
+    }
+    match kind {
+        File: true
+        _: false
+    }
+}
+
+// Finds the word list file for a locale tag such as it-IT or it_IT.UTF-8.
+fn ResolveWordList(tag String) String {
+    var clean = texts.Replace(texts.Trim(tag), "-", "_")
+    clean = text.Copy(texts.Cut(clean, ".").Before)
+    clean = text.Copy(texts.Cut(clean, "@").Before)
+    if clean == "" || clean == "C" || clean == "POSIX" return ""
+    const parts = texts.Split(clean, 95)
+    const language = texts.Lower(parts.At(0))
+    var candidates = texts.NewList()
+    if parts.Len() > 1 {
+        candidates.Append(language + "_" + glib.Utf8Strup(parts.At(1), -1))
+    }
+    candidates.Append(text.Copy(language))
+    const available = WordListLanguages()
+    var index = 0
+    while index < available.Len() {
+        const name = available.At(index)
+        if text.StartsWith(name, language + "_") {
+            candidates.Append(text.Copy(name))
+        }
+        index += 1
+    }
+    index = 0
+    while index < candidates.Len() {
+        const path = WordListDirectory() + "/" + candidates.At(index) + ".words"
+        if regularFile(path) return path
+        index += 1
+    }
+    ""
+}
+
+// Holds one key of an on-screen keyboard for swipe typing.
+struct SwipeKey {
+    // Holds the Unicode code point of the key.
+    Codepoint u32
+    // Holds the key centre across.
+    X f64
+    // Holds the key centre down.
+    Y f64
+}
+
+// Holds an open word list for completion, correction and swipe typing.
+struct WordList {
+    words *void
+    // Holds the language of the list, such as it_IT.
+    Language String
+
+    // Tells whether a word is in the list.
+    fn Contains(self, word String) bool {
+        const value = glib.NewCText(word)
+        // SAFETY: the list is open while this value lives.
+        unsafe {
+            return wordsContains(self.words, value.Pointer())
+        }
+    }
+
+    // Returns up to max completions of a prefix, most likely first.
+    fn Complete(self, prefix String, max i32) texts.List {
+        if prefix == "" || max <= 0 return texts.NewList()
+        const value = glib.NewCText(prefix)
+        const slots = wordSlots(max)
+        // SAFETY: the slots hold max pointers the list fills.
+        unsafe {
+            const count = wordsComplete(self.words, value.Pointer(), slots, max)
+            return takeWords(slots, count)
+        }
+    }
+
+    // Returns up to max corrections of a word, most likely first.
+    fn Correct(self, word String, max i32) texts.List {
+        if word == "" || max <= 0 return texts.NewList()
+        const value = glib.NewCText(word)
+        const slots = wordSlots(max)
+        // SAFETY: the slots hold max pointers the list fills.
+        unsafe {
+            const count = wordsCorrect(self.words, value.Pointer(), slots, max)
+            return takeWords(slots, count)
+        }
+    }
+
+    // Returns up to max words a swipe across the keys may mean.
+    //
+    // Points holds x and y pairs of the swipe path.
+    fn Swipe(self, keys [SwipeKey], points [f64], max i32) texts.List {
+        if len(keys) < 2 || len(points) < 4 || max <= 0 {
+            return texts.NewList()
+        }
+        const pairs = len(points) / 2
+        const slots = wordSlots(max)
+        // SAFETY: the key and point buffers match the counts passed.
+        unsafe {
+            const keyBuffer = zeroedBytes(len(keys) * 12)
+            for index, key in keys {
+                const record = keyBuffer + index * 12
+                *pointerCast<*u32>(record) = lowerCode(key.Codepoint)
+                *pointerCast<*f32>(record + 4) = narrow(key.X)
+                *pointerCast<*f32>(record + 8) = narrow(key.Y)
+            }
+            const pointBuffer = zeroedBytes(pairs * 8)
+            var at usize = 0
+            while at < pairs * 2 {
+                const value = points[at]
+                *pointerCast<*f32>(pointBuffer + at * 4) = narrow(value)
+                at += 1
+            }
+            const count = wordsSwipe(
+                self.words,
+                keyBuffer,
+                len(keys),
+                pointBuffer,
+                pairs,
+                slots,
+                max
+            )
+            releaseBytes(pointerCast<*void>(keyBuffer))
+            releaseBytes(pointerCast<*void>(pointBuffer))
+            return takeWords(slots, count)
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the list was opened once and is released once.
+        unsafe {
+            wordsFree(self.words)
+        }
+    }
+}
+
+extern c fn unicharLower(code u32) u32 as g_unichar_tolower
+
+fn lowerCode(code u32) u32 {
+    unicharLower(code)
+}
+
+fn narrow(value f64) f32 {
+    const converted = f32.From(value) else {
+        return 0.0
+    }
+    converted
+}
+
+fn wordSlots(max i32) *u8 {
+    var count usize = 1
+    const wanted = usize.From(max) else {
+        return slotStorage(count)
+    }
+    if wanted > 0 {
+        count = wanted
+    }
+    slotStorage(count)
+}
+
+fn slotStorage(count usize) *u8 {
+    // SAFETY: the zeroed storage holds count pointer slots.
+    unsafe {
+        return zeroedBytes(count * 8)
+    }
+}
+
+fn takeWords(slots *u8, count i32) texts.List {
+    // SAFETY: the slots hold count texts the list owns; the slots are freed.
+    unsafe {
+        const pointers = pointerCast<*const *const u8>(slots)
+        const found = textsFromPointers(pointers, count)
+        releaseBytes(pointerCast<*void>(slots))
+        return found
+    }
+}
+
+// Opens the word list of a locale tag, if one is installed.
+fn OpenWordList(tag String) Option<WordList> {
+    const path = ResolveWordList(tag)
+    if path == "" return .None
+    const name = glib.NewCText(path)
+    // SAFETY: the path is terminated; a null list means no list.
+    unsafe {
+        const words = wordsOpen(name.Pointer())
+        if isNull(words) return .None
+        const file = texts.Replace(pathBase(path), ".words", "")
+        return .Some(WordList { words = words Language = file })
+    }
+}
+
+fn pathBase(path String) String {
+    const parts = texts.Split(path, 47)
+    parts.At(parts.Len() - 1)
+}

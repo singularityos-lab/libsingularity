@@ -1,0 +1,233 @@
+package singularity.system
+
+import std.collections
+import std.text
+import sit.glib
+
+extern c fn journalAvailable(
+    directory *const u8
+) bool as sinty_logs_journal_available
+
+extern c fn journalQuery(
+    directory *const u8,
+    boot *const u8,
+    priority i32,
+    unit *const u8,
+    limit usize,
+    entries **void
+) i32 as sinty_logs_journal
+
+extern c fn kernelLog(entries **void) i32 as sinty_logs_kernel
+
+extern c fn entriesCount(entries *void) usize as sinty_logs_entries_count
+
+extern c fn entriesAt(
+    entries *void,
+    index usize
+) *const u8 as sinty_logs_entries_at
+
+extern c fn entriesFree(entries *void) void as sinty_logs_entries_free
+
+extern c fn bootsQuery(
+    directory *const u8,
+    boots **void
+) i32 as sinty_logs_boots
+
+extern c fn bootsCount(boots *void) usize as sinty_logs_boots_count
+
+extern c fn bootsAt(boots *void, index usize) *const u8 as sinty_logs_boots_at
+
+extern c fn bootsFree(boots *void) void as sinty_logs_boots_free
+
+extern c fn sealedQuery(
+    key *const u8,
+    ring *const u8,
+    cold *const u8,
+    dictionary *const u8,
+    boots u32,
+    entries **void
+) i32 as sinty_logs_sealed
+
+// Holds one entry of the system journal.
+struct JournalEntry {
+    // Holds the wall clock time in microseconds since 1970.
+    Time i64
+    // Holds the syslog priority, 0 for emergencies up to 7 for debug.
+    Priority i32
+    // Holds the process id.
+    Pid i32
+    // Holds the syslog identifier.
+    Identifier String
+    // Holds the systemd unit.
+    Unit String
+    // Holds the boot id.
+    Boot String
+    // Holds the message.
+    Message String
+}
+
+// Holds one boot recorded in the journal.
+struct JournalBoot {
+    // Holds the boot id.
+    Id String
+    // Holds the time of the first entry, in microseconds since 1970.
+    FirstTime u64
+    // Holds the time of the last entry, in microseconds since 1970.
+    LastTime u64
+    // Counts the entries of the boot.
+    Entries u64
+}
+
+// Tells why the journal could not be read.
+enum JournalError {
+    // Found no journal.
+    NotAvailable
+    // Failed with a message.
+    Failed(String)
+}
+
+fn readEntries(
+    code i32,
+    entries *void
+) Result<own collections.Queue<JournalEntry>, JournalError> {
+    if code == -2 return .Err(.NotAvailable)
+    if code < 0 return .Err(.Failed(ErrnoText(code)))
+    var found = collections.NewQueue<JournalEntry>()
+    // SAFETY: the list came from the core and is released once here.
+    unsafe {
+        const count = entriesCount(entries)
+        var index usize = 0
+        while index < count {
+            const record = entriesAt(entries, index)
+            const time = signedOf(atU64(record, 0))
+            found.Enqueue(
+                JournalEntry {
+                Time = time
+                Priority = i32.From(atU8(record, 28))
+                Pid = atI32(record, 24)
+                Identifier = atText(record, 72)
+                Unit = atText(record, 136)
+                Boot = atText(record, 32)
+                Message = atText(record, 264)
+            }
+            )
+            index += 1
+        }
+        entriesFree(entries)
+    }
+    .Ok($found)
+}
+
+// Reads a journal directory, or the system journal for an empty one.
+//
+// Keeps entries up to a priority, of a boot and a unit when not empty,
+// and at most limit of them, newest last.
+fn JournalQuery(
+    directory String,
+    boot String,
+    maxPriority i32,
+    unit String,
+    limit usize
+) Result<own collections.Queue<JournalEntry>, JournalError> {
+    const place = glib.NewCTextOrNull(directory)
+    const bootId = glib.NewCTextOrNull(boot)
+    const unitName = glib.NewCTextOrNull(unit)
+    // SAFETY: the texts outlive the call; the slot receives the list.
+    unsafe {
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = journalQuery(
+            place.Pointer(),
+            bootId.Pointer(),
+            maxPriority,
+            unitName.Pointer(),
+            limit,
+            slot
+        )
+        const entries = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        return readEntries(code, entries)
+    }
+}
+
+// Reads the kernel log ring.
+fn KernelLog() Result<own collections.Queue<JournalEntry>, JournalError> {
+    // SAFETY: the slot receives the list the core allocates.
+    unsafe {
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = kernelLog(slot)
+        const entries = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        return readEntries(code, entries)
+    }
+}
+
+// Reads the sealed log of an Atom Loops machine for a number of boots.
+fn SealedLog(
+    key String,
+    ring String,
+    cold String,
+    dictionary String,
+    boots u32
+) Result<own collections.Queue<JournalEntry>, JournalError> {
+    const keyPath = glib.NewCText(key)
+    const ringPath = glib.NewCText(ring)
+    const coldPath = glib.NewCText(cold)
+    const words = glib.NewCTextOrNull(dictionary)
+    // SAFETY: the texts outlive the call; the slot receives the list.
+    unsafe {
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = sealedQuery(
+            keyPath.Pointer(),
+            ringPath.Pointer(),
+            coldPath.Pointer(),
+            words.Pointer(),
+            boots,
+            slot
+        )
+        const entries = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        return readEntries(code, entries)
+    }
+}
+
+// Lists the boots of a journal directory, or of the system journal.
+fn JournalBoots(
+    directory String
+) Result<own collections.Queue<JournalBoot>, JournalError> {
+    const place = glib.NewCTextOrNull(directory)
+    var found = collections.NewQueue<JournalBoot>()
+    // SAFETY: the slot receives the list, released once here.
+    unsafe {
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = bootsQuery(place.Pointer(), slot)
+        const boots = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        if code == -2 return .Err(.NotAvailable)
+        if code < 0 return .Err(.Failed(ErrnoText(code)))
+        const count = bootsCount(boots)
+        var index usize = 0
+        while index < count {
+            const record = bootsAt(boots, index)
+            found.Enqueue(
+                JournalBoot {
+                Id = atText(record, 0)
+                FirstTime = atU64(record, 40)
+                LastTime = atU64(record, 48)
+                Entries = atU64(record, 56)
+            }
+            )
+            index += 1
+        }
+        bootsFree(boots)
+    }
+    .Ok($found)
+}
+
+// Tells whether a journal directory, or the system journal, is readable.
+fn JournalAvailable(directory String) bool {
+    const place = glib.NewCTextOrNull(directory)
+    // SAFETY: the text outlives the call; null means the system journal.
+    unsafe {
+        return journalAvailable(place.Pointer())
+    }
+}

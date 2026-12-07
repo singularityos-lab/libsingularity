@@ -1,0 +1,209 @@
+package singularity.system
+
+import std.collections
+import std.fs
+import std.text
+import sit.glib
+import texts
+
+extern c fn collate(
+    left *const u8,
+    right *const u8
+) i32 as g_utf8_collate
+
+// Compares two texts in the order of the current locale.
+fn Collate(left String, right String) i32 {
+    const first = glib.NewCText(left)
+    const second = glib.NewCText(right)
+    // SAFETY: both texts are NUL-terminated and outlive the call.
+    unsafe {
+        return collate(first.Pointer(), second.Pointer())
+    }
+}
+
+// Describes one keyboard layout or layout variant.
+struct InputSource {
+    // Holds the XKB id, layout or layout+variant.
+    Id String
+    // Holds the readable name.
+    Name String
+    // Holds the description, the XKB id.
+    Description String
+}
+
+fn inputSource(id String, name String) InputSource {
+    InputSource {
+        Id = text.Copy(id)
+        Name = text.Copy(name)
+        Description = text.Copy(id)
+    }
+}
+
+fn firstBlank(value String) i64 {
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const code = texts.ByteAt(value, index)
+        if code == 32 || code == 9 {
+            const position = i64.From(index) else {
+                return -1
+            }
+            return position
+        }
+        index += 1
+    }
+    - 1
+}
+
+fn layoutLine(line String) Option<InputSource> {
+    const trimmed = texts.Trim(line)
+    const separator = unsignedOf(firstBlank(trimmed))
+    if separator == 0 return .None
+    const id = texts.Slice(trimmed, 0, separator)
+    const rest = texts.Slice(trimmed, separator, text.ByteLen(trimmed))
+    .Some(inputSource(id, texts.Trim(rest)))
+}
+
+fn variantLine(line String) Option<InputSource> {
+    const trimmed = texts.Trim(line)
+    const separator = unsignedOf(firstBlank(trimmed))
+    if separator == 0 return .None
+    const variant = texts.Slice(trimmed, 0, separator)
+    const size = text.ByteLen(trimmed)
+    const rest = texts.Trim(texts.Slice(trimmed, separator, size))
+    const halves = texts.Cut(rest, ":")
+    if !halves.Found || texts.Trim(halves.Before) == "" {
+        return .Some(inputSource(variant + "+" + variant, rest))
+    }
+    const layout = texts.Trim(halves.Before)
+    .Some(inputSource(layout + "+" + variant, texts.Trim(halves.After)))
+}
+
+// Reads the layouts and variants of an evdev.lst rules list.
+fn ParseInputSources(contents String) own collections.List<InputSource> {
+    var sources = collections.NewList<InputSource>()
+    var section = ""
+    const lines = texts.Lines(contents)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if text.StartsWith(line, "!") {
+            section = texts.Trim(texts.Slice(line, 1, text.ByteLen(line)))
+            continue
+        }
+        if texts.Trim(line) == "" continue
+        if section == "layout" {
+            match layoutLine(line) {
+                Some(source): sources.PushFront($source)
+                None: {}
+            }
+        }
+        if section == "variant" {
+            match variantLine(line) {
+                Some(source): sources.PushFront($source)
+                None: {}
+            }
+        }
+    }
+    collections.Sort<InputSource>(
+        $sources,
+        fn(left InputSource, right InputSource) i32 {
+            Collate(left.Name, right.Name)
+        }
+    )
+}
+
+// Lists the keyboard layouts of the installed XKB rules, by name.
+//
+// The list is empty when no evdev.lst is installed.
+fn InputSources() own collections.List<InputSource> {
+    const paths = [
+        "/usr/share/X11/xkb/rules/evdev.lst",
+        "/usr/local/share/X11/xkb/rules/evdev.lst"
+    ]
+    for path in paths {
+        const contents = fs.ReadTextSync(path, 16777216) else {
+            continue
+        }
+        return ParseInputSources(contents)
+    }
+    collections.NewList<InputSource>()
+}
+
+fn tagText(item String, name String) String {
+    const opening = "<" + name + ">"
+    const found = text.Find(item, opening)
+    match found {
+        Some(start): {
+            const from = start + text.ByteLen(opening)
+            const rest = texts.Slice(item, from, text.ByteLen(item))
+            const closing = text.Find(rest, "</" + name + ">")
+            match closing {
+                Some(end): texts.Trim(texts.Slice(rest, 0, end))
+                None: ""
+            }
+        }
+        None: ""
+    }
+}
+
+// Reads the short names of the layouts in an evdev.xml rules file.
+fn ParseLayoutShortNames(contents String) TextMap {
+    var names = NewTextMap()
+    var rest = text.Copy(contents)
+    var searching = true
+    while searching {
+        searching = false
+        match text.Find(rest, "<layout>") {
+            Some(layout): {
+                const tail = texts.Slice(rest, layout, text.ByteLen(rest))
+                match text.Find(tail, "</configItem>") {
+                    Some(end): {
+                        const item = texts.Slice(tail, 0, end)
+                        const name = tagText(item, "name")
+                        const brief = tagText(item, "shortDescription")
+                        if name != "" && brief != "" && !names.Has(name) {
+                            names.Set(name, brief)
+                        }
+                        rest = texts.Slice(tail, end, text.ByteLen(tail))
+                        searching = true
+                    }
+                    None: {}
+                }
+            }
+            None: {}
+        }
+    }
+    names
+}
+
+// Reads the short layout names of the installed XKB rules.
+fn LayoutShortNames() TextMap {
+    const path = "/usr/share/X11/xkb/rules/evdev.xml"
+    const contents = fs.ReadTextSync(path, 67108864) else {
+        return NewTextMap()
+    }
+    ParseLayoutShortNames(contents)
+}
+
+// Returns the upper-case short label of a layout id such as us+intl.
+fn ShortLayoutLabel(id String, names TextMap) String {
+    const halves = texts.Cut(id, "+")
+    const layout = text.Copy(halves.Before)
+    const name = names.Get(layout)
+    const label = layout if name == "" else name
+    glib.Utf8Strup(label, -1)
+}
+
+// Returns the layout after the active one in a list of layout ids.
+fn NextLayout(configured texts.List, active String) String {
+    const index = configured.Find(active)
+    if index >= 0 return configured.At((index + 1) % configured.Len())
+    if configured.Len() > 0 return configured.At(0)
+    text.Copy(active)
+}
+
+// Splits a layout id such as de+nodeadkeys into layout and variant.
+fn SplitLayoutId(id String) texts.Halves {
+    texts.Cut(id, "+")
+}

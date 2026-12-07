@@ -1,7 +1,10 @@
 format foundation.lock/v1
 root singularity.system 0.1.0
 target linux
+native c singularity_system - sha256:919763b5eb02a4934da4c25dcde28954e0541c99ee4e5931c20338f6a23790c6
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
+package sit.glib 0.1.0 sha256:257073d28b9dd509398a4609bc5bc8c0ce0dcf44d43cbb90f8497b23ad63f663 path ../../../sit/foundation/glib
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation
 edge singularity.system reals
+edge singularity.system sit.glib
 edge singularity.system texts

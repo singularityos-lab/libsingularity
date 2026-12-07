@@ -1,0 +1,77 @@
+package singularity.system
+
+import std.text
+import texts
+
+// Maps texts to texts, keeping the order keys were first set.
+struct TextMap {
+    keys texts.List
+    values texts.List
+
+    // Counts the keys.
+    fn Len(self) i32 {
+        self.keys.Len()
+    }
+
+    // Tells whether a key is set.
+    fn Has(self, key String) bool {
+        self.keys.Contains(key)
+    }
+
+    // Returns the value of a key, or an empty text.
+    fn Get(self, key String) String {
+        const index = self.keys.Find(key)
+        if index < 0 return ""
+        self.values.At(index)
+    }
+
+    // Sets the value of a key.
+    fn Set(&self, key String, value String) void {
+        const index = self.keys.Find(key)
+        if index < 0 {
+            self.keys.Append(text.Copy(key))
+            self.values.Append(text.Copy(value))
+            return
+        }
+        self.values.Set(index, text.Copy(value))
+    }
+
+    // Removes a key; tells whether it was set.
+    fn Remove(&self, key String) bool {
+        const index = self.keys.Find(key)
+        if index < 0 return false
+        self.keys = self.keys.WithoutAt(index)
+        self.values = self.values.WithoutAt(index)
+        true
+    }
+
+    // Returns the key at a position, in insertion order.
+    fn KeyAt(self, index i32) String {
+        self.keys.At(index)
+    }
+
+    // Returns the value at a position, in insertion order.
+    fn ValueAt(self, index i32) String {
+        self.values.At(index)
+    }
+
+    // Returns the keys in insertion order.
+    fn Keys(self) texts.List {
+        copyList(self.keys)
+    }
+}
+
+fn copyList(list texts.List) texts.List {
+    var copied = texts.NewList()
+    var index = 0
+    while index < list.Len() {
+        copied.Append(text.Copy(list.At(index)))
+        index += 1
+    }
+    copied
+}
+
+// Returns an empty map.
+fn NewTextMap() TextMap {
+    TextMap { keys = texts.NewList() values = texts.NewList() }
+}
