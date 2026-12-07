@@ -207,6 +207,26 @@ struct Application {
     // Sets the menu bar, shown in the top panel or the App Menu.
     fn SetMenubar(self, menu gio.Menu) void {
         self.Native.SetMenubar(menu)
+        watchMenubar(self.Native, menu)
+        extendMenubar(self.Native.Pointer())
+    }
+
+    // Sets what the automatic About dialog shows. Empty fields fall back
+    // to the desktop entry and the application id.
+    fn SetAbout(self, $info AboutInfo) void {
+        addAboutAction(self.Native, $info)
+    }
+
+    // Opens the About dialog over the active window, filled from info
+    // like the automatic app.about action.
+    fn ShowAbout(self, info AboutInfo) void {
+        showAbout(self.Native.Pointer(), info)
+    }
+
+    // Opens the keyboard shortcuts dialog built from the menu bar and the
+    // accelerators, as app.shortcuts and Ctrl+? do.
+    fn ShowShortcuts(self) void {
+        showShortcuts(self.Native.Pointer())
     }
 
     // Returns the session bus connection of the application.
@@ -270,6 +290,7 @@ fn NewApplication(
             0
         }
     )
+    installAppActions(native)
     Application { Native = native emitter = emitter }
 }
 

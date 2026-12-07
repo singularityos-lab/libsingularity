@@ -24,6 +24,20 @@ fn NewAppDialog(
     width i32,
     modal bool
 ) AppDialog {
+    newDialog(
+        .Some(gtk.WindowFrom(parent.Pointer(), false)),
+        title,
+        width,
+        modal
+    )
+}
+
+fn newDialog(
+    parent Option<gtk.Window>,
+    title String,
+    width i32,
+    modal bool
+) AppDialog {
     const window = gtk.NewWindow()
     window.AddCssClass("singularity")
     window.AddCssClass("singularity-app")
@@ -31,7 +45,12 @@ fn NewAppDialog(
     window.SetTitle(title)
     window.SetDecorated(false)
     window.SetModal(modal)
-    window.SetTransientFor(gtk.WindowFrom(parent.Pointer(), false))
+    match parent {
+        Some(owner): {
+            window.SetTransientFor(owner)
+        }
+        None: {}
+    }
     window.SetDefaultSize(width, -1)
     const titlebar = gtk.NewBox(.Horizontal, 0)
     titlebar.AddCssClass("dialog-titlebar")

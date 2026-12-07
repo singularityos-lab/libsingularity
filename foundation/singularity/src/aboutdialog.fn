@@ -1,0 +1,108 @@
+package singularity
+
+import std.text
+import sit.gtk
+
+// Holds what the About dialog shows. Empty fields are left out.
+struct AboutInfo {
+    // Holds the human-readable application name.
+    Name String
+    // Holds the icon name of the application.
+    Icon String
+    // Holds the version, such as "1.0.0".
+    Version String
+    // Holds a one-line description of the application.
+    Description String
+    // Holds the project website URI.
+    Website String
+    // Holds the human-readable license name.
+    License String
+    // Holds a credits line, such as data providers.
+    Credits String
+}
+
+// Returns an AboutInfo with every field empty.
+fn NewAboutInfo() AboutInfo {
+    AboutInfo {
+        Name = ""
+        Icon = ""
+        Version = ""
+        Description = ""
+        Website = ""
+        License = ""
+        Credits = ""
+    }
+}
+
+// Creates a dialog presenting an application: icon, name, version,
+// description and a Project group with the website, license and credits.
+fn NewAboutDialog(parent Option<gtk.Window>, info AboutInfo) AppDialog {
+    const dialog = newDialog(parent, "About " + info.Name, 400, true)
+    const body = gtk.NewBox(.Vertical, 10)
+    body.SetMarginTop(12)
+    body.SetMarginBottom(20)
+    body.SetMarginStart(24)
+    body.SetMarginEnd(24)
+    const image = gtk.NewImageFromIconName(info.Icon)
+    image.SetPixelSize(96)
+    body.Append(image)
+    const title = gtk.NewLabel(info.Name)
+    title.AddCssClass("title-1")
+    body.Append(title)
+    if info.Version != "" {
+        const version = gtk.NewLabel("Version " + info.Version)
+        version.AddCssClass("dim-label")
+        body.Append(version)
+    }
+    if info.Description != "" {
+        const description = gtk.NewLabel(info.Description)
+        description.SetWrap(true)
+        description.SetJustify(.Center)
+        description.SetMaxWidthChars(40)
+        body.Append(description)
+    }
+    const group = projectGroup(dialog.Window, info)
+    match group {
+        Some(found): {
+            body.Append(found.Root)
+        }
+        None: {}
+    }
+    dialog.Content.Append(body)
+    dialog
+}
+
+fn projectGroup(window gtk.Window, info AboutInfo) Option<PreferencesGroup> {
+    if info.Website == "" && info.License == "" && info.Credits == "" {
+        return .None
+    }
+    const group = NewPreferencesGroup("Project")
+    group.Root.SetMarginTop(8)
+    if info.Website != "" {
+        group.AddRow(websiteRow(window, info.Website).Row)
+    }
+    if info.License != "" {
+        group.AddRow(NewActionRow("License", info.License).Row)
+    }
+    if info.Credits != "" {
+        group.AddRow(NewActionRow("Credits", info.Credits).Row)
+    }
+    .Some(group)
+}
+
+fn websiteRow(window gtk.Window, website String) ActionRow {
+    const row = NewActionRow("Website", website)
+    const open = gtk.NewButtonFromIconName("web-browser-symbolic")
+    open.AddCssClass("flat")
+    open.SetValign(.Center)
+    open.SetTooltipText("Open Website")
+    const pointer = window.Pointer()
+    const uri = text.Copy(website)
+    discard open.ConnectClicked(
+        fn() void capture(pointer, uri) {
+            Launch(gtk.WindowFrom(pointer, false), uri)
+        }
+    )
+    row.AddSuffix(open)
+    row
+}

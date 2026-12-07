@@ -1,0 +1,392 @@
+package singularity
+
+import std.text
+import sit.glib
+import sit.gobject
+import sit.gio
+import sit.gtk
+import texts
+
+extern c fn desktopAppInfo(identifier *const u8) *void as g_desktop_app_info_new
+
+extern c fn appInfoName(info *void) *const u8 as g_app_info_get_display_name
+
+extern c fn appInfoDescription(
+    info *void
+) *const u8 as g_app_info_get_description
+
+extern c fn applicationName() *const u8 as g_get_application_name
+
+extern c fn programName() *const u8 as g_get_prgname
+
+extern c fn actionsForAccel(
+    application *void,
+    accel *const u8
+) **u8 as gtk_application_get_actions_for_accel
+
+extern c fn setActionEnabled(
+    command *void,
+    enabled i32
+) void as g_simple_action_set_enabled
+
+extern c fn applicationObjectPath(
+    application *void
+) *const u8 as g_application_get_dbus_object_path
+
+extern c fn applicationWindowType() usize as gtk_application_window_get_type
+
+extern c fn lookupAction(
+    map *void,
+    name *const u8
+) *void as g_action_map_lookup_action
+
+extern c fn applicationWindowId(
+    window *void
+) u32 as gtk_application_window_get_id
+
+fn dataOf(item *void, key String) *void {
+    const named = glib.NewCText(key)
+    // SAFETY: the item is a live GObject.
+    unsafe {
+        return pointerCast<*void>(objectData(item, named.Pointer()))
+    }
+}
+
+fn setDataOf(item *void, key String, value *void) void {
+    const named = glib.NewCText(key)
+    // SAFETY: the item is a live GObject; the value is a plain marker.
+    unsafe {
+        setObjectDataPlain(item, named.Pointer(), value)
+    }
+}
+
+fn desktopInfoOf(identifier String) AboutInfo {
+    var info = NewAboutInfo()
+    if identifier == "" return info
+    const named = glib.NewCText(identifier + ".desktop")
+    // SAFETY: the lookup returns null or a new reference released here.
+    unsafe {
+        const found = desktopAppInfo(named.Pointer())
+        if isNull(found) return info
+        info.Name = glib.TextFromPointer(appInfoName(found))
+        info.Description = glib.TextFromPointer(appInfoDescription(found))
+        invocationUnref(found)
+    }
+    info
+}
+
+fn firstWindowTitle(application gtk.Application) String {
+    var found = ""
+    // SAFETY: the window list is borrowed and read during the call.
+    unsafe {
+        const windows = applicationWindows(application.Pointer())
+        const count = listLength(windows)
+        var index u32 = 0
+        while index < count && found == "" {
+            found = glib.TextFromPointer(windowTitle(listFirst(windows, index)))
+            index += 1
+        }
+    }
+    found
+}
+
+fn applicationId(application gtk.Application) String {
+    gio.ApplicationFrom(application.Pointer(), false).GetApplicationId()
+}
+
+fn displayName(application gtk.Application, info AboutInfo) String {
+    if info.Name != "" return text.Copy(info.Name)
+    const identifier = applicationId(application)
+    const desktop = desktopInfoOf(identifier)
+    if desktop.Name != "" return text.Copy(desktop.Name)
+    var name = ""
+    var program = ""
+    // SAFETY: both names are borrowed strings owned by GLib.
+    unsafe {
+        name = glib.TextFromPointer(applicationName())
+        program = glib.TextFromPointer(programName())
+    }
+    if name != "" && name != program && name != identifier return name
+    const title = firstWindowTitle(application)
+    if title != "" return title
+    identifier
+}
+
+fn completeAbout(application gtk.Application, info AboutInfo) AboutInfo {
+    const identifier = applicationId(application)
+    var icon = text.Copy(info.Icon)
+    if icon == "" {
+        icon = text.Copy(identifier)
+    }
+    if icon == "" {
+        icon = "application-x-executable"
+    }
+    var description = text.Copy(info.Description)
+    if description == "" {
+        const desktop = desktopInfoOf(identifier)
+        description = text.Copy(desktop.Description)
+    }
+    AboutInfo {
+        Name = displayName(application, info)
+        Icon = icon
+        Version = text.Copy(info.Version)
+        Description = description
+        Website = text.Copy(info.Website)
+        License = text.Copy(info.License)
+        Credits = text.Copy(info.Credits)
+    }
+}
+
+fn showAbout(pointer *void, info AboutInfo) void {
+    const application = gtk.ApplicationFrom(pointer, false)
+    const dialog = NewAboutDialog(
+        application.GetActiveWindow(),
+        completeAbout(application, info)
+    )
+    dialog.Window.Present()
+}
+
+fn showShortcuts(pointer *void) void {
+    const application = gtk.ApplicationFrom(pointer, false)
+    const dialog = NewShortcutsDialog(
+        application.GetActiveWindow(),
+        application
+    )
+    dialog.Window.Present()
+}
+
+fn addAboutAction(native gtk.Application, $info AboutInfo) void {
+    const command = newSimpleAction("about")
+    const pointer = native.Pointer()
+    discard gobject.ConnectNotice(
+        command.Pointer(),
+        "activate",
+        fn() void capture(pointer, $info) {
+            showAbout(pointer, info)
+        }
+    )
+    gio.ActionMapFrom(native.Pointer(), false).AddAction(command)
+}
+
+fn accelTaken(native gtk.Application, accel String) bool {
+    const named = glib.NewCText(accel)
+    var taken = texts.NewList()
+    // SAFETY: the vector is new and takeVector frees it.
+    unsafe {
+        taken = takeVector(actionsForAccel(native.Pointer(), named.Pointer()))
+    }
+    taken.Len() > 0
+}
+
+fn addShortcutsAction(native gtk.Application) void {
+    const command = newSimpleAction("shortcuts")
+    const pointer = native.Pointer()
+    discard gobject.ConnectNotice(
+        command.Pointer(),
+        "activate",
+        fn() void capture(pointer) {
+            showShortcuts(pointer)
+        }
+    )
+    gio.ActionMapFrom(native.Pointer(), false).AddAction(command)
+    if accelTaken(native, "<Control>question") return
+    var accels = texts.NewList()
+    accels.Append("<Control>question")
+    const named = glib.NewCText("app.shortcuts")
+    const vector = newtextVector(accels)
+    // SAFETY: the name and the vector outlive the call, which copies them.
+    unsafe {
+        setAccels(
+            native.Pointer(),
+            named.Pointer(),
+            pointerCast<**const u8>(vector.Pointer())
+        )
+    }
+}
+
+fn windowPath(pointer *void) String {
+    const application = gtk.ApplicationFrom(pointer, false)
+    const active = application.GetActiveWindow()
+    match active {
+        Some(window): {
+            var path = ""
+            var id u32 = 0
+            // SAFETY: the window and the application are live.
+            unsafe {
+                if !isInstanceOf(window.Pointer(), applicationWindowType()) {
+                    return ""
+                }
+                id = applicationWindowId(window.Pointer())
+                path = glib.TextFromPointer(applicationObjectPath(pointer))
+            }
+            if id == 0 || path == "" return ""
+            return path + "/window/" + texts.FormatUnsigned(u64.From(id), 10)
+        }
+        None: {
+            return ""
+        }
+    }
+}
+
+fn addWindowPathAction(native gtk.Application) void {
+    const named = glib.NewCText("active-window-path")
+    const empty = glib.NewCText("")
+    var command = nullPointer()
+    // SAFETY: the action takes its own reference on the floating state.
+    unsafe {
+        command = statefulAction(
+            named.Pointer(),
+            nullPointer(),
+            variantNewString(empty.Pointer())
+        )
+        setActionEnabled(command, 0)
+    }
+    const stateful = gio.SimpleActionFrom(command, true)
+    gio.ActionMapFrom(native.Pointer(), false).AddAction(stateful)
+    const pointer = native.Pointer()
+    const held = stateful.Pointer()
+    discard gobject.ConnectNotice(
+        native.Pointer(),
+        "notify::active-window",
+        fn() void capture(pointer, held) {
+            const path = glib.NewCText(windowPath(pointer))
+            // SAFETY: the action lives as long as the application.
+            unsafe {
+                setActionState(held, variantNewString(path.Pointer()))
+            }
+        }
+    )
+}
+
+fn installAppActions(native gtk.Application) void {
+    addAboutAction(native, NewAboutInfo())
+    addShortcutsAction(native)
+    addWindowPathAction(native)
+    const pointer = native.Pointer()
+    discard gobject.ConnectNotice(
+        native.Pointer(),
+        "window-added",
+        fn() void capture(pointer) {
+            queueMenubarUpdate(pointer)
+        }
+    )
+}
+
+fn isHelpLabel(label String) bool {
+    withoutMnemonic(label) == "Help"
+}
+
+fn hasHelpMenu(menu *void) bool {
+    const count = menuCount(menu)
+    var index = 0
+    while index < count {
+        if isHelpLabel(menuText(menu, index, "label")) return true
+        index += 1
+    }
+    false
+}
+
+fn applicationHasAction(native gtk.Application, name String) bool {
+    const named = glib.NewCText(name)
+    // SAFETY: the application is live; the action is borrowed.
+    unsafe {
+        return !isNull(lookupAction(native.Pointer(), named.Pointer()))
+    }
+}
+
+fn addHelpMenu(native gtk.Application, menu gio.Menu) void {
+    const help = gio.NewMenu()
+    const keys = gio.NewMenu()
+    keys.Append("Keyboard Shortcuts", "app.shortcuts")
+    help.AppendSection("", keys)
+    const about = gio.NewMenu()
+    about.Append(
+        "About " + displayName(native, NewAboutInfo()),
+        "app.about"
+    )
+    help.AppendSection("", about)
+    menu.AppendSubmenu("Help", help)
+    setDataOf(native.Pointer(), "singularity-help-menu", help.Pointer())
+}
+
+fn keepHelpLast(native gtk.Application, menu gio.Menu) void {
+    const help = dataOf(native.Pointer(), "singularity-help-menu")
+    if isNull(help) return
+    const last = menuCount(menu.Pointer()) - 1
+    var index = 0
+    while index < last {
+        const child = menuLink(menu.Pointer(), index, "submenu")
+        match child {
+            Some(found): {
+                if found.Pointer() == help {
+                    const kept = gio.MenuModelFrom(help, false)
+                    // SAFETY: the menu is live and index is in range.
+                    unsafe {
+                        removeMenuItem(menu.Pointer(), index)
+                    }
+                    menu.AppendSubmenu("Help", kept)
+                    return
+                }
+            }
+            None: {}
+        }
+        index += 1
+    }
+}
+
+fn extendMenubar(pointer *void) void {
+    const native = gtk.ApplicationFrom(pointer, false)
+    var bar = nullPointer()
+    // SAFETY: the application is live; the menu bar is borrowed.
+    unsafe {
+        bar = applicationMenubar(pointer)
+    }
+    if isNull(bar) || !isMenu(bar) || menuCount(bar) == 0 return
+    setDataOf(pointer, "singularity-menubar-busy", pointer)
+    const menu = gio.MenuFrom(bar, false)
+    if !hasHelpMenu(bar) && applicationHasAction(native, "about") &&
+        applicationHasAction(native, "shortcuts") {
+        addHelpMenu(native, menu)
+    }
+    keepHelpLast(native, menu)
+    annotateAccels(native, bar)
+    setDataOf(pointer, "singularity-menubar-busy", nullPointer())
+}
+
+fn queueMenubarUpdate(pointer *void) void {
+    if !isNull(dataOf(pointer, "singularity-menubar-queued")) return
+    if !isNull(dataOf(pointer, "singularity-menubar-busy")) return
+    setDataOf(pointer, "singularity-menubar-queued", pointer)
+    discard glib.IdleAddFull(
+        200,
+        fn() bool capture(pointer) {
+            setDataOf(pointer, "singularity-menubar-queued", nullPointer())
+            extendMenubar(pointer)
+            false
+        }
+    )
+}
+
+fn watchMenubar(application gtk.Application, menu gio.Menu) void {
+    const pointer = application.Pointer()
+    const callback = cCallback<extern c fn(*void, i32, i32, i32, *void) void>(
+        fn(model *void, position i32, removed i32, added i32) void capture(
+            pointer
+        ) {
+            discard model
+            discard position
+            discard removed
+            discard added
+            queueMenubarUpdate(pointer)
+        },
+        userData = 5
+    )
+    const native = $callback.IntoNative()
+    discard gobject.Connect(
+        menu.Pointer(),
+        "items-changed",
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}
