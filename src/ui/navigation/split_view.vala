@@ -10,6 +10,7 @@ namespace Singularity.Widgets {
         private bool _show_detail = false;
         private uint _sync_source = 0;
         private Button? _back = null;
+        private ulong _fold_handler = 0;
 
         public int list_width { get; set; default = 320; }
         public double list_fraction { get; set; default = 0.0; }
@@ -40,6 +41,7 @@ namespace Singularity.Widgets {
             notify["list-width"].connect (() => queue_resize ());
             notify["list-fraction"].connect (() => queue_resize ());
             notify["detail-min-width"].connect (() => queue_resize ());
+            _fold_handler = Singularity.Fold.get_default ().changed.connect (() => queue_resize ());
         }
 
         public void attach_back_bubble (Singularity.Widgets.Window window) {
@@ -83,7 +85,11 @@ namespace Singularity.Widgets {
             _list.measure (Orientation.HORIZONTAL, -1, out lmin, out lnat, null, null);
             int list_w = int.max (lmin, list_width);
             if (list_fraction > 0.0) list_w = int.max (lmin, (int) Math.round (width * list_fraction));
-            bool collapsed = width < list_w + snat + detail_min_width;
+            int hinge = 0;
+            bool on_hinge = Singularity.Fold.get_default ().hinge_offset (this, out hinge)
+                && hinge - snat / 2 >= lmin && width - hinge >= detail_min_width / 2;
+            if (on_hinge) list_w = hinge - snat / 2;
+            bool collapsed = !on_hinge && width < list_w + snat + detail_min_width;
 
             if (collapsed) {
                 _list.set_child_visible (!_show_detail);
@@ -118,6 +124,10 @@ namespace Singularity.Widgets {
         }
 
         public override void dispose () {
+            if (_fold_handler != 0) {
+                Singularity.Fold.get_default ().disconnect (_fold_handler);
+                _fold_handler = 0;
+            }
             if (_sync_source != 0) {
                 Source.remove (_sync_source);
                 _sync_source = 0;

@@ -61,6 +61,7 @@ if host_machine.system() == 'android'
     'src/core/durable_file.vala',
     'src/core/environment.vala',
     'src/core/focus_status.vala',
+    'src/core/fold.vala',
     'src/core/form_factor.vala',
     'src/core/frame_probe.vala',
     'src/core/managed_policy.vala',
@@ -513,6 +514,7 @@ libsingularity_sources = files(
   'src/assets/asset_library.vala',
   'src/calendar/account_provider.vala',
   'src/core/environment.vala',
+  'src/core/fold.vala',
   'src/core/form_factor.vala',
   'src/core/frame_probe.vala',
   'src/core/managed_policy.vala',
@@ -1461,6 +1463,15 @@ one_time_codes_test = executable(
   dependencies: [libsingularity_dep],
 )
 test('one-time-codes', one_time_codes_test)
+
+fold_test = executable(
+  'fold-test',
+  files('tests/fold_test.vala'),
+  dependencies: [libsingularity_dep],
+)
+test('fold', fold_test, env: ['FOLD_CATALOG_FILE=' + meson.current_source_dir() / 'data' / 'folds.json'])
+
+install_data('data/folds.json', install_dir: get_option('datadir') / 'singularity')
 
 form_factor_test = executable(
   'form-factor-test',

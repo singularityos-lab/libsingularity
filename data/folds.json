@@ -1,0 +1,9 @@
+[
+  {
+    "id": "google/pixel-fold",
+    "match": { "compatible": ["google,felix"] },
+    "inner": { "size": "2208x1840" },
+    "cover": { "size": "2092x1080" },
+    "hinge": "splits-long-side"
+  }
+]

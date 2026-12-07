@@ -189,6 +189,8 @@ namespace Singularity.Widgets {
         private ulong _map_clamp_handler       = 0;
         private ulong _close_handler           = 0;
         private ulong _maximized_handler       = 0;
+        private ulong _fold_handler            = 0;
+        private int _hinge_sidebar_width       = 0;
 
         private ContentBin? _content_bin     = null;
         private EdgeSheet   _drawer_sheet;
@@ -501,6 +503,9 @@ namespace Singularity.Widgets {
                 _update_shadow_margin();
             });
             notify["fullscreened"].connect(_update_shadow_margin);
+            notify["maximized"].connect(_queue_adaptive_update);
+            notify["fullscreened"].connect(_queue_adaptive_update);
+            _fold_handler = Fold.get_default().changed.connect(() => _queue_adaptive_update());
             _update_shadow_margin();
 
             _shell_present = Singularity.Runtime.is_shell_running();
@@ -570,6 +575,10 @@ namespace Singularity.Widgets {
             if (_close_handler != 0) {
                 disconnect(_close_handler);
                 _close_handler = 0;
+            }
+            if (_fold_handler != 0) {
+                Fold.get_default().disconnect(_fold_handler);
+                _fold_handler = 0;
             }
             if (_maximized_handler != 0) {
                 disconnect(_maximized_handler);
@@ -1174,6 +1183,16 @@ namespace Singularity.Widgets {
                 narrow = _narrow ? width < threshold + ADAPTIVE_HYSTERESIS : width < threshold;
             }
             if (narrow != _narrow) _set_narrow(narrow);
+            _sync_hinge_sidebar();
+        }
+
+        private void _sync_hinge_sidebar() {
+            int at = 0;
+            bool split = !_narrow && _has_sidebar() && Fold.get_default().hinge_offset(this, out at);
+            int wanted = split ? int.max(_sidebar_width, at) : 0;
+            if (wanted == _hinge_sidebar_width) return;
+            _hinge_sidebar_width = wanted;
+            sidebar_scroll_wrap.set_size_request(wanted > 0 ? wanted : _sidebar_width, -1);
         }
 
         private void _set_narrow(bool narrow) {

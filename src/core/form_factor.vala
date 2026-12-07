@@ -149,11 +149,23 @@ namespace Singularity {
             var display = Gdk.Display.get_default();
             if (display == null) return;
             _watching_monitors = true;
-            display.get_monitors().items_changed.connect(() => {
-                if (_settings != null && !forced) reload();
-                outputs_changed();
+            var monitors = display.get_monitors();
+            monitors.items_changed.connect((position, removed, added) => {
+                for (uint i = position; i < position + added; i++) track_monitor((Gdk.Monitor) monitors.get_item(i));
+                monitors_moved();
             });
+            for (uint i = 0; i < monitors.get_n_items(); i++) track_monitor((Gdk.Monitor) monitors.get_item(i));
+            Fold.get_default().changed.connect(() => monitors_moved());
             if (_settings != null && !forced) reload();
+        }
+
+        private void track_monitor(Gdk.Monitor monitor) {
+            monitor.notify["connector"].connect(() => monitors_moved());
+        }
+
+        private void monitors_moved() {
+            if (_settings != null && !forced) reload();
+            outputs_changed();
         }
 
         public bool outputs_configurable {
@@ -234,6 +246,7 @@ namespace Singularity {
             if (monitor != null && projected_kind(monitor, out chosen)) return chosen;
             if (monitor == null || is_main(monitor)) return kind;
             if (FormFactorKind.try_parse(output_preference(monitor.get_connector() ?? ""), out chosen)) return chosen;
+            if (Fold.get_default().wants_tablet(monitor)) return FormFactorKind.TABLET;
             return detect(monitor);
         }
 
@@ -305,6 +318,7 @@ namespace Singularity {
             watch_monitors();
             var main = pick_main_monitor();
             if (main == null) return FormFactorKind.DESKTOP;
+            if (Fold.get_default().wants_tablet(main)) return FormFactorKind.TABLET;
             return classify_main(main.get_connector() ?? "", main.get_width_mm(), main.get_height_mm());
         }
 
