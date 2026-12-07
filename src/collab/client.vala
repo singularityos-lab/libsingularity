@@ -77,6 +77,7 @@ namespace Singularity.Collab {
                 case "Database": return _("Database");
                 case "Formula": return _("Formula");
                 case "Publication": return _("Publication");
+                case "Mail": return _("Email");
                 default: return kind;
             }
         }
