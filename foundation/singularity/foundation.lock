@@ -1,10 +1,11 @@
 format foundation.lock/v1
 root singularity 0.1.0
 target linux
-package linux 0.2.7 sha256:8134a6d175f37629ee4fda506f32f52acaa1ba3fa760d7225561498c0c0a550a path ../../../foundation-linux
+package linux 0.2.7 sha256:8134a6d175f37629ee4fda506f32f52acaa1ba3fa760d7225561498c0c0a550a registry foundation
 package reals 0.1.4 sha256:ff4baa3e7e3e3c7e963f0d016fac9bfda77aea7fbc4105cd24ccb1773ed8786c registry foundation
-package singularity.collections 0.1.0 sha256:fbe62cfaa6667c645368ee2bce39033a4d2c94267e7cef9c86c7d37febbd8b35 path ../collections
+package singularity.collections 0.1.0 sha256:2113f62852364554a174da6c0a8bdbd137f382db4548bdd20132dc6fd3290d8a path ../collections
 package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022d3e924a61ce1508f84edf24 path ../../src
+package sit.cairo 0.1.0 sha256:d8c60cbee85a23fcc3a8f419e9dd2fd1b3e63d9f8c450ff89f0b462e664eb6c6 path ../../../sit/foundation/cairo
 package sit.gdk 0.1.0 sha256:50d642d3f9bdafef3212cd6b020e10e57dd8f170e6a7cc987ed80eeeab9a43d9 path ../../../sit/foundation/gdk
 package sit.gio 0.1.0 sha256:ac844faf1c14c07313c1a149869dccdce6e0eeffb45868663786f758d93c0416 path ../../../sit/foundation/gio
 package sit.glib 0.1.0 sha256:1c24f77cdc4e61aa17662acb8b6d9ab80927dfd94da0ee05ff81e3a8a40b3704 path ../../../sit/foundation/glib
@@ -17,6 +18,7 @@ edge singularity linux
 edge singularity reals
 edge singularity singularity.collections
 edge singularity singularity.style
+edge singularity sit.cairo
 edge singularity sit.gdk
 edge singularity sit.gio
 edge singularity sit.glib
@@ -24,6 +26,7 @@ edge singularity sit.gobject
 edge singularity sit.gtk
 edge singularity sit.pango
 edge singularity texts
+edge sit.cairo sit.glib
 edge sit.gdk sit.gio
 edge sit.gdk sit.glib
 edge sit.gdk sit.gobject

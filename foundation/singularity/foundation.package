@@ -4,6 +4,7 @@ version 0.1.0
 language 1
 fcs strict
 source src
+test_source tests
 dependency sit.glib 0.1.0 path ../../../sit/foundation/glib
 dependency sit.gobject 0.1.0 path ../../../sit/foundation/gobject
 dependency sit.gio 0.1.0 path ../../../sit/foundation/gio
@@ -15,4 +16,4 @@ dependency singularity.style 0.1.0 path ../../src
 dependency reals ^0.1.4 registry foundation
 dependency texts ^0.1.13 registry foundation
 dependency singularity.collections 0.1.0 path ../collections
-dependency linux 0.2.7 path ../../../foundation-linux
+dependency linux ^0.2.7 registry foundation
