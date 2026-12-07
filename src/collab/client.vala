@@ -86,6 +86,7 @@ namespace Singularity.Collab {
                 case "Map": return _("Trip Plan");
                 case "Video": return _("Video");
                 case "Music": return _("Music");
+                case "Contacts": return _("Address Book");
                 default: return kind;
             }
         }
