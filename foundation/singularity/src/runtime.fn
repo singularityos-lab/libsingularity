@@ -52,6 +52,7 @@ struct Emitter {
 struct Runtime {
     queue glib.Queue
     running bool
+    theme ThemeWatch
 
     // Returns the emitter widgets use to post messages.
     fn Emitter(self) Emitter {
@@ -108,6 +109,6 @@ fn Start(identifier String, name String) Runtime {
     glib.SetApplicationName(name)
     gtk.Init()
     gtk.WindowSetDefaultIconName(identifier)
-    LoadTheme()
-    Runtime { queue = glib.NewQueue() running = true }
+    const theme = LoadTheme()
+    Runtime { queue = glib.NewQueue() running = true theme = $theme }
 }

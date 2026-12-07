@@ -419,10 +419,10 @@ struct Menu {
         line.Append(image)
         line.Append(gtk.NewLabel(label))
         button.SetChild(line)
-        const popover = gtk.PopoverFrom(self.Popover.Pointer(), false)
+        const popover = self.Popover.Pointer()
         discard button.ConnectClicked(
-            fn() void capture($popover, $handler) {
-                popover.Popdown()
+            fn() void capture(popover, $handler) {
+                gtk.PopoverFrom(popover, false).Popdown()
                 handler()
             }
         )
@@ -448,7 +448,14 @@ fn NewMenu(anchor gtk.IsWidget) Menu {
     popover.SetPosition(.Bottom)
     const box = gtk.NewBox(.Vertical, 0)
     popover.SetChild(box)
-    popover.SetParent(gtk.WidgetFrom(anchor.Pointer(), false))
+    const parent = gtk.WidgetFrom(anchor.Pointer(), false)
+    popover.SetParent(parent)
+    const pointer = popover.Pointer()
+    discard parent.ConnectDestroy(
+        fn() void capture(pointer) {
+            gtk.WidgetFrom(pointer, false).Unparent()
+        }
+    )
     Menu { Popover = popover box = box }
 }
 

@@ -4,6 +4,7 @@ import reals
 import std.env
 import std.fs
 import std.text
+import std.collections
 import sit.glib
 import sit.gobject
 import sit.gio
@@ -21,6 +22,59 @@ struct providers {
     scale *void
     user *void
     variant *void
+}
+
+struct connection {
+    instance *void
+    handler u64
+}
+
+// Keeps the Singularity look in step with the system until it is dropped.
+struct ThemeWatch {
+    slots providers
+    objects own collections.List<*void>
+    connections own collections.List<connection>
+    edge glib.Cell
+
+    fn drop(&self) void {
+        while !self.connections.IsEmpty() {
+            const next = self.connections.PopFront()
+            match next {
+                Some(item): gobject.Disconnect(item.instance, item.handler)
+                None: {}
+            }
+        }
+        while !self.objects.IsEmpty() {
+            const next = self.objects.PopFront()
+            match next {
+                Some(item): gobject.Unref(item)
+                None: {}
+            }
+        }
+        const source = self.edge.Get()
+        if source != 0 {
+            discard glib.SourceRemove(source)
+        }
+        dropProvider(self.slots.base)
+        dropProvider(self.slots.accent)
+        dropProvider(self.slots.toggles)
+        dropProvider(self.slots.contrast)
+        dropProvider(self.slots.scale)
+        dropProvider(self.slots.user)
+        dropProvider(self.slots.variant)
+    }
+}
+
+fn dropProvider(pointer *void) void {
+    const display = gdk.DisplayGetDefault()
+    match display {
+        Some(screen): gtk.StyleContextRemoveProviderForDisplay(
+            screen,
+            gtk.CssProviderFrom(pointer, false)
+        )
+        None: {}
+    }
+    gobject.Unref(pointer)
 }
 
 struct look {
@@ -513,73 +567,88 @@ fn fontPoints(scale f64) String {
     texts.FormatUnsigned(points, 10)
 }
 
-fn watch(schema String, keys String, slots providers) void {
+fn watch(schema String, keys String, &state ThemeWatch) void {
     if !hasKey(schema, "") return
+    const slots = state.slots
     const settings = gio.NewSettings(schema)
     const pointer = gobject.Ref(settings.Pointer())
+    state.objects.PushFront(pointer)
     const names = texts.Split(keys, 44)
     var index = 0
     while index < names.Len() {
         const key = names.At(index)
         index += 1
         if !hasKey(schema, key) continue
-        const connected = gobject.ConnectNotice(
+        const handler = gobject.ConnectNotice(
             pointer,
             "changed::" + key,
             fn() void capture(slots) {
                 applyLook(slots, currentLook())
             }
         )
-        discard connected
+        state.connections.PushFront(connection {
+            instance = pointer
+            handler = handler
+        })
     }
 }
 
-fn guardToolkit(slots providers) void {
+fn guardToolkit(&state ThemeWatch) void {
     const found = gtk.SettingsGetDefault()
     match found {
         Some(settings): {
-            const pointer = settings.Pointer()
+            const pointer = gobject.Ref(settings.Pointer())
+            state.objects.PushFront(pointer)
             const themeGuard = gobject.ConnectNotice(
                 pointer,
                 "notify::gtk-theme-name",
-                fn() void capture(slots) {
+                fn() void {
                     applyToolkit(currentLook())
                 }
             )
-            discard themeGuard
+            state.connections.PushFront(connection {
+                instance = pointer
+                handler = themeGuard
+            })
             const iconGuard = gobject.ConnectNotice(
                 pointer,
                 "notify::gtk-icon-theme-name",
-                fn() void capture(slots) {
+                fn() void {
                     applyToolkit(currentLook())
                 }
             )
-            discard iconGuard
+            state.connections.PushFront(connection {
+                instance = pointer
+                handler = iconGuard
+            })
         }
         None: {}
     }
 }
 
-fn scheduleEdge(slots providers) void {
+fn scheduleEdge(slots providers, edge glib.CellRef) void {
     const seconds = nextEdgeSeconds()
-    if seconds == 0 return
-    const source = glib.TimeoutAddFull(
-        0,
-        seconds * 1000,
-        fn() bool capture(slots) {
-            applyLook(slots, currentLook())
-            scheduleEdge(slots)
-            false
-        }
-    )
-    discard source
+    var source u32 = 0
+    if seconds != 0 {
+        source = glib.TimeoutAddFull(
+            0,
+            seconds * 1000,
+            fn() bool capture(slots, edge) {
+                applyLook(slots, currentLook())
+                scheduleEdge(slots, edge)
+                false
+            }
+        )
+    }
+    edge.Set(source)
 }
 
 // Loads the shared Singularity look and keeps it in step with the system.
 //
 // The style sheets are built into the program; a copy below the XDG data
-// directories in singularity/style overrides the built-in one.
-fn LoadTheme() void {
+// directories in singularity/style overrides the built-in one. Dropping
+// the returned watch stops following the system and removes the look.
+fn LoadTheme() ThemeWatch {
     const slots = providers {
         base = newProvider(599)
         accent = newProvider(800)
@@ -590,6 +659,12 @@ fn LoadTheme() void {
         variant = newProvider(804)
     }
     applyLook(slots, currentLook())
+    var state = ThemeWatch {
+        slots = slots
+        objects = collections.NewList<*void>()
+        connections = collections.NewList<connection>()
+        edge = glib.NewCell()
+    }
     watch(
         desktopSchema(),
         "theme-mode,theme-adaptive,theme-adaptive-from,theme-adaptive-to," +
@@ -599,16 +674,17 @@ fn LoadTheme() void {
         "night-light-sun-from,night-light-sun-to,accent-color," +
         "custom-accent-color,singularity-theme,icon-theme," +
         "high-contrast,large-text",
-        slots
+        &state
     )
     watch(
         interfaceSchema(),
         "color-scheme,accent-color,text-scaling-factor",
-        slots
+        &state
     )
-    watch(contrastSchema(), "high-contrast", slots)
-    guardToolkit(slots)
-    scheduleEdge(slots)
+    watch(contrastSchema(), "high-contrast", &state)
+    guardToolkit(&state)
+    scheduleEdge(slots, state.edge.Ref())
+    state
 }
 
 // Loads an application style sheet above the shared theme.
