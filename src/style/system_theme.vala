@@ -73,13 +73,13 @@ namespace Singularity.Style {
                 for (int i = 0; i < GTK4_FILES.length; i++) {
                     string sheet = i == 0 ? scheme : SCHEMES[i];
                     FileUtils.set_contents(Path.build_filename(dir, "gtk-4.0", GTK4_FILES[i]),
-                        import(base_dir, "gtk-4.0", "singularity-%s.css".printf(sheet)) + colors);
+                        sheet_of(base_dir, "gtk-4.0", "singularity-%s.css".printf(sheet)) + colors);
                 }
                 bool dark = scheme.has_suffix("dark");
                 FileUtils.set_contents(Path.build_filename(dir, "gtk-3.0", "gtk.css"),
-                    import(base_dir, "gtk-3.0", dark ? "gtk-dark.css" : "gtk.css") + colors);
+                    sheet_of(base_dir, "gtk-3.0", dark ? "gtk-dark.css" : "gtk.css") + colors);
                 FileUtils.set_contents(Path.build_filename(dir, "gtk-3.0", "gtk-dark.css"),
-                    import(base_dir, "gtk-3.0", "gtk-dark.css") + colors);
+                    sheet_of(base_dir, "gtk-3.0", "gtk-dark.css") + colors);
                 FileUtils.set_contents(Path.build_filename(dir, "index.theme"),
                     "[Desktop Entry]\nType=X-GNOME-Metatheme\nName=%s\nHidden=true\n".printf(name));
             } catch (Error e) {
@@ -105,9 +105,10 @@ namespace Singularity.Style {
             return dark ? "dark" : "light";
         }
 
-        private static string import(string base_dir, string version, string file) {
-            string uri = File.new_for_path(Path.build_filename(base_dir, version, file)).get_uri();
-            return "@import url(\"%s\");\n".printf(uri);
+        private static string sheet_of(string base_dir, string version, string file) throws Error {
+            string contents;
+            FileUtils.get_contents(Path.build_filename(base_dir, version, file), out contents);
+            return contents;
         }
 
         private static string? find_base() {
