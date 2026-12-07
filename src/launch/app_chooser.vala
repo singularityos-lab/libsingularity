@@ -65,7 +65,7 @@ namespace Singularity.Widgets {
             var suggested = new PreferencesGroup(_("Suggested Apps"));
             int count = 0;
             foreach (var info in AppInfo.get_recommended_for_type(content_type)) {
-                if (!info.should_show() || listed.contains(info.get_id())) continue;
+                if (listed.contains(info.get_id())) continue;
                 listed.add(info.get_id());
                 suggested.add_row(app_row(info));
                 count++;
@@ -73,7 +73,7 @@ namespace Singularity.Widgets {
             var others = new PreferencesGroup(_("Other Apps That Support This File"));
             int other_count = 0;
             foreach (var info in AppInfo.get_all_for_type(content_type)) {
-                if (!info.should_show() || listed.contains(info.get_id())) continue;
+                if (listed.contains(info.get_id())) continue;
                 listed.add(info.get_id());
                 others.add_row(app_row(info));
                 other_count++;
@@ -143,10 +143,7 @@ namespace Singularity.Widgets {
                 launch(chosen, file, parent);
                 return;
             }
-            var candidates = new List<AppInfo>();
-            foreach (var info in AppInfo.get_all_for_type(type)) {
-                if (info.should_show()) candidates.append(info);
-            }
+            var candidates = AppInfo.get_all_for_type(type);
             if (candidates.length() == 1) {
                 launch(candidates.nth_data(0), file, parent);
                 return;

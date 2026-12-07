@@ -880,7 +880,7 @@ namespace Singularity.Widgets {
             foreach (var info in AppInfo.get_all_for_type(types[0])) first.add(info);
             foreach (var info in first) {
                 string id = info.get_id() ?? info.get_name();
-                if (id in seen || !info.should_show() || id == own + ".desktop") continue;
+                if (id in seen || id == own + ".desktop") continue;
                 bool all = true;
                 for (int i = 1; i < types.length && all; i++) {
                     bool found = false;
