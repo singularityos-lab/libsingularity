@@ -1,0 +1,174 @@
+package singularity
+
+import sit.gtk
+
+// Holds a frameless button showing one icon.
+struct IconButton {
+    // Holds the button.
+    Button gtk.Button
+    image gtk.Image
+
+    // Changes the icon.
+    fn SetIcon(self, icon String) void {
+        self.image.SetFromIconName(icon)
+        SetObjectText(self.Button.Pointer(), "icon", icon)
+    }
+
+    // Returns the icon name.
+    fn Icon(self) String {
+        ObjectText(self.Button.Pointer(), "icon")
+    }
+
+    // Changes the icon size in pixels.
+    fn SetIconSize(self, size i32) void {
+        self.image.SetPixelSize(size)
+    }
+
+    // Runs a handler when the button is clicked.
+    fn OnClicked(self, $handler fn() void) void {
+        discard self.Button.ConnectClicked($handler)
+    }
+}
+
+// Creates a frameless icon button; an empty tooltip sets none.
+fn NewIconButton(icon String, tooltip String, size i32) IconButton {
+    const button = gtk.NewButton()
+    button.SetHasFrame(false)
+    button.AddCssClass("singularity-button")
+    button.AddCssClass("singularity-icon-button")
+    const image = gtk.NewImageFromIconName(icon)
+    image.SetPixelSize(size)
+    button.SetChild(image)
+    if tooltip != "" {
+        button.SetTooltipText(tooltip)
+    }
+    SetObjectText(button.Pointer(), "icon", icon)
+    IconButton { Button = button image = image }
+}
+
+// Creates the round icon button used for secondary actions.
+fn NewCircularButton(icon String, tooltip String, size i32) IconButton {
+    const button = NewIconButton(icon, tooltip, size)
+    button.Button.AddCssClass("circular-button")
+    button
+}
+
+// Creates the button that closes a window or panel.
+fn NewCloseButton() IconButton {
+    NewIconButton("window-close-symbolic", "Close", 16)
+}
+
+// Holds a menu entry with an optional icon, subtitle, check mark and
+// submenu arrow.
+struct MenuRow {
+    // Holds the button.
+    Button gtk.Button
+    label gtk.Label
+    icon gtk.Image
+    subtitle gtk.Label
+    check gtk.Image
+    arrow gtk.Image
+
+    // Changes the label.
+    fn SetLabel(self, label String) void {
+        self.label.SetLabel(label)
+        SetObjectText(self.Button.Pointer(), "label", label)
+    }
+
+    // Returns the label.
+    fn Label(self) String {
+        ObjectText(self.Button.Pointer(), "label")
+    }
+
+    // Changes the icon; empty hides it.
+    fn SetIcon(self, icon String) void {
+        self.icon.SetFromIconName(icon)
+        self.icon.SetVisible(icon != "")
+    }
+
+    // Changes the subtitle; empty hides it.
+    fn SetSubtitle(self, subtitle String) void {
+        self.subtitle.SetLabel(subtitle)
+        self.subtitle.SetVisible(subtitle != "")
+    }
+
+    // Shows or hides the check mark.
+    fn SetChecked(self, checked bool) void {
+        self.check.SetVisible(checked)
+    }
+
+    // Tells whether the check mark shows.
+    fn Checked(self) bool {
+        self.check.GetVisible()
+    }
+
+    // Shows or hides the submenu arrow.
+    fn SetHasSubmenu(self, submenu bool) void {
+        self.arrow.SetVisible(submenu)
+        if submenu {
+            self.Button.AddCssClass("has-submenu")
+            return
+        }
+        self.Button.RemoveCssClass("has-submenu")
+    }
+
+    // Runs a handler when the row is clicked.
+    fn OnClicked(self, $handler fn() void) void {
+        discard self.Button.ConnectClicked($handler)
+    }
+}
+
+fn menuImage(icon String, size i32) gtk.Image {
+    const image = gtk.NewImageFromIconName(icon)
+    image.SetPixelSize(size)
+    image.SetValign(.Center)
+    image.SetVisible(false)
+    image
+}
+
+fn startLabel(text String) gtk.Label {
+    const label = gtk.NewLabel(text)
+    label.SetHalign(.Start)
+    label.SetXalign(0.0)
+    label
+}
+
+// Creates a menu row; an empty icon shows none.
+fn NewMenuRow(label String, icon String) MenuRow {
+    const button = gtk.NewButton()
+    button.AddCssClass("flat")
+    button.AddCssClass("menu-row")
+    const box = gtk.NewBox(.Horizontal, 8)
+    box.SetHalign(.Fill)
+    box.SetValign(.Center)
+    const leading = menuImage(icon, 16)
+    leading.SetVisible(icon != "")
+    box.Append(leading)
+    const title = startLabel(label)
+    title.SetValign(.Center)
+    const subtitle = startLabel("")
+    subtitle.AddCssClass("caption")
+    subtitle.AddCssClass("dim-label")
+    subtitle.SetVisible(false)
+    const texts = gtk.NewBox(.Vertical, 0)
+    texts.SetHexpand(true)
+    texts.SetValign(.Center)
+    texts.Append(title)
+    texts.Append(subtitle)
+    box.Append(texts)
+    const check = menuImage("object-select-symbolic", 16)
+    box.Append(check)
+    const arrow = menuImage("pan-end-symbolic", 12)
+    arrow.AddCssClass("submenu-arrow")
+    box.Append(arrow)
+    button.SetChild(box)
+    SetObjectText(button.Pointer(), "label", label)
+    MenuRow {
+        Button = button
+        label = title
+        icon = leading
+        subtitle = subtitle
+        check = check
+        arrow = arrow
+    }
+}

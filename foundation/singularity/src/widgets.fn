@@ -92,7 +92,7 @@ struct PreferencesGroup {
 
 // Creates a group of rows; an empty title leaves the header out.
 fn NewPreferencesGroup(title String) PreferencesGroup {
-    const root = gtk.NewBox(.Vertical, 2)
+    const root = gtk.NewBox(.Vertical, 6)
     root.AddCssClass("preferences-group")
     root.SetMarginBottom(10)
     if title != "" {

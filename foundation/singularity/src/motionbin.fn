@@ -2,20 +2,6 @@ package singularity
 
 import sit.gtk
 
-extern c fn transformScale(
-    transform *void,
-    x f32,
-    y f32
-) *void as gsk_transform_scale
-
-extern c fn computeBounds(
-    widget *void,
-    target *void,
-    bounds *f32
-) i32 as gtk_widget_compute_bounds
-
-extern c fn queueAllocateNative(widget *void) void as gtk_widget_queue_allocate
-
 export c var motionBinType usize as singularity_motion_bin_type = 0
 
 fn binTranslateX() usize {
@@ -88,7 +74,7 @@ fn binTransform(widget *void, width i32, height i32) *void {
             null<*void>(),
             addressOf(origin[0])
         )
-        transform = transformScale(
+        transform = gtk.TransformScale(
             transform,
             narrowFloat(scaleX),
             narrowFloat(scaleY)
@@ -101,7 +87,7 @@ fn binChanged(widget *void) void {
     if customNumber(widget, binTransformInput()) != 0.0 {
         // SAFETY: the widget is a live motion bin.
         unsafe {
-            queueAllocateNative(widget)
+            gtk.QueueAllocate(widget)
         }
         return
     }
@@ -261,7 +247,7 @@ struct MotionBin implements Animatable {
         setCustomNumber(self.Widget.Pointer(), binTransformInput(), flag)
         // SAFETY: the widget is a live motion bin.
         unsafe {
-            queueAllocateNative(self.Widget.Pointer())
+            gtk.QueueAllocate(self.Widget.Pointer())
         }
     }
 
@@ -411,12 +397,12 @@ fn WidgetBounds(widget gtk.IsWidget, relative gtk.IsWidget) Option<Bounds> {
     var area [4]f32 = [0.0, 0.0, 0.0, 0.0]
     // SAFETY: both widgets are live and the array is a graphene_rect_t.
     unsafe {
-        const found = computeBounds(
+        const found = gtk.ComputeBounds(
             widget.Pointer(),
             relative.Pointer(),
             addressOf(area[0])
         )
-        if found == 0 return .None
+        if !found return .None
     }
     .Some(
         Bounds {

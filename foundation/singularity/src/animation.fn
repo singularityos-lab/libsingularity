@@ -2,6 +2,7 @@ package singularity
 
 import reals
 import sit.glib
+import sit.gobject
 import sit.gtk
 
 extern c fn frameTime(clock *void) i64 as gdk_frame_clock_get_frame_time
@@ -440,7 +441,11 @@ fn releaseCore(core *f64) void {
         }
         const widget = pointerAt(core, slotWidget())
         if !isNull(widget) {
-            invocationUnref(widget)
+            gobject.WeakUnref(
+                widget,
+                widgetGonePointer(),
+                pointerCast<*void>(core)
+            )
         }
         freeMemory(pointerCast<*void>(core))
     }
@@ -885,6 +890,25 @@ fn animationUnrealizeRemovedPointer() extern c fn(*void, *void) void {
     animationUnrealizeRemoved
 }
 
+extern c fn widgetGone(
+    data *void,
+    instance *void
+) void as singularity_animation_widget_gone {
+    discard instance
+    const core = asCore(data)
+    retainCore(core)
+    if wordAt(core, slotState()) == statePlaying() {
+        resetCore(core)
+    }
+    detachCore(core)
+    setWord(core, slotWidget(), 0)
+    releaseCore(core)
+}
+
+fn widgetGonePointer() extern c fn(*void, *void) void {
+    widgetGone
+}
+
 fn attachCore(core *f64) void {
     const widget = pointerAt(core, slotWidget())
     if isNull(widget) || MotionManualClock() return
@@ -929,7 +953,7 @@ fn detachCore(core *f64) void {
     const handler = wordAt(core, slotUnrealize())
     setWord(core, slotTick(), 0)
     setWord(core, slotUnrealize(), 0)
-    // SAFETY: both ids belong to the live widget the core references.
+    // SAFETY: both ids belong to the widget the core still points at.
     unsafe {
         if tick != 0 {
             const id = u32.From(tick) else {
@@ -946,7 +970,7 @@ fn detachCore(core *f64) void {
 fn nowFor(widget *void) f64 {
     if MotionManualClock() return MotionManualTime()
     if isNull(widget) return -1.0
-    // SAFETY: the widget is referenced by the core that asks.
+    // SAFETY: the core drops the widget when the widget is disposed.
     unsafe {
         const clock = widgetFrameClock(widget)
         if isNull(clock) return -1.0
@@ -971,20 +995,20 @@ struct Animation {
     }
 
     // Drives the animation with the frame clock of a widget; without one
-    // it advances only with the manual clock or a fallback timer.
+    // it advances only with the manual clock or a fallback timer. The
+    // animation does not keep the widget alive: it resets when the widget
+    // is disposed.
     fn Drive(self, widget gtk.IsWidget) void {
         const old = pointerAt(self.core, slotWidget())
         detachCore(self.core)
-        // SAFETY: the core owns the new reference and drops the old.
+        // SAFETY: the core outlives both notifies; release removes them.
         unsafe {
-            setWord(
-                self.core,
-                slotWidget(),
-                pointerAddress(objectRef(widget.Pointer()))
-            )
+            const data = pointerCast<*void>(self.core)
             if !isNull(old) {
-                invocationUnref(old)
+                gobject.WeakUnref(old, widgetGonePointer(), data)
             }
+            setWord(self.core, slotWidget(), pointerAddress(widget.Pointer()))
+            gobject.WeakRef(widget.Pointer(), widgetGonePointer(), data)
         }
         if wordAt(self.core, slotState()) == statePlaying() {
             attachCore(self.core)

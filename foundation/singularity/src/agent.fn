@@ -36,8 +36,6 @@ extern c fn activateAction(
     parameter *void
 ) void as g_action_group_activate_action
 
-extern c fn variantTypeDup(kind *void) *u8 as g_variant_type_dup_string
-
 extern c fn accelsForAction(
     application *void,
     detailed *const u8
@@ -286,7 +284,7 @@ struct AppAgent {
             enabled = actionEnabled(group, named.Pointer()) != 0
             const kind = actionParameterType(group, named.Pointer())
             if !isNull(kind) {
-                parameter = glib.TextFromFull(variantTypeDup(kind))
+                parameter = glib.VariantTypeText(pointerCast<*const void>(kind))
             }
             const current = actionState(group, named.Pointer())
             if !isNull(current) {
@@ -375,7 +373,7 @@ struct AppAgent {
             enabled = actionEnabled(group, named.Pointer()) != 0
             const typed = actionParameterType(group, named.Pointer())
             if !isNull(typed) {
-                kind = glib.TextFromFull(variantTypeDup(typed))
+                kind = glib.VariantTypeText(pointerCast<*const void>(typed))
             }
             const current = actionState(group, named.Pointer())
             if !isNull(current) {

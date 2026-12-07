@@ -1,0 +1,361 @@
+package singularity
+
+import sit.glib
+import texts
+
+fn dataKey(key String) glib.CText {
+    glib.NewCText("singularity-" + key)
+}
+
+fn readData(instance *void, key String) *void {
+    const name = dataKey(key)
+    // SAFETY: the instance is live; the data pointer is only read.
+    unsafe {
+        return pointerCast<*void>(objectData(instance, name.Pointer()))
+    }
+}
+
+extern c fn releaseBlock(block *void) void as singularity_release_block {
+    // SAFETY: GObject calls this once for a g_malloc0 block it owned.
+    unsafe {
+        freeMemory(block)
+    }
+}
+
+fn releaseBlockPointer() extern c fn(*void) void {
+    releaseBlock
+}
+
+// Stores a number on an object, kept until the object dies.
+//
+// SAFETY: the pointer must be a live GObject.
+fn SetObjectNumber(instance *void, key String, value f64) void {
+    const found = readData(instance, key)
+    if !isNull(found) {
+        // SAFETY: the block holds one f64 stored by this function.
+        unsafe {
+            *pointerCast<*f64>(found) = value
+        }
+        return
+    }
+    const name = dataKey(key)
+    const size usize = 8
+    // SAFETY: the object owns the block and frees it with the data.
+    unsafe {
+        const block = nativeAllocate(size)
+        *pointerCast<*f64>(block) = value
+        setObjectData(
+            instance,
+            name.Pointer(),
+            pointerCast<*void>(block),
+            releaseBlockPointer()
+        )
+    }
+}
+
+// Reads a number stored with SetObjectNumber, or a fallback.
+//
+// SAFETY: the pointer must be a live GObject.
+fn ObjectNumber(instance *void, key String, fallback f64) f64 {
+    const found = readData(instance, key)
+    if isNull(found) return fallback
+    // SAFETY: the block holds one f64 stored by SetObjectNumber.
+    unsafe {
+        return *pointerCast<*f64>(found)
+    }
+}
+
+// Stores text on an object, kept until the object dies.
+//
+// SAFETY: the pointer must be a live GObject.
+fn SetObjectText(instance *void, key String, value String) void {
+    const name = dataKey(key)
+    const copy = glib.NewCText(value)
+    // SAFETY: the object owns the copy and frees it with the data.
+    unsafe {
+        setObjectData(
+            instance,
+            name.Pointer(),
+            duplicateText(copy.Pointer()),
+            freeMemoryPointer()
+        )
+    }
+}
+
+fn freeMemoryPointer() extern c fn(*void) void {
+    freeMemory
+}
+
+// Reads text stored with SetObjectText, or an empty text.
+//
+// SAFETY: the pointer must be a live GObject.
+fn ObjectText(instance *void, key String) String {
+    const found = readData(instance, key)
+    if isNull(found) return ""
+    // SAFETY: the data is a NUL-terminated copy made by SetObjectText.
+    unsafe {
+        return glib.TextFromPointer(pointerCast<*const u8>(found))
+    }
+}
+
+// Tells whether a key is stored on an object.
+//
+// SAFETY: the pointer must be a live GObject.
+fn ObjectHas(instance *void, key String) bool {
+    !isNull(readData(instance, key))
+}
+
+extern c fn releaseHandler(block *void) void as singularity_release_handler {
+    // SAFETY: the block holds a callback triple from IntoNative.
+    unsafe {
+        const slots = pointerCast<*usize>(block)
+        const destroy = pointerFromAddress<
+        extern c fn(*void) void
+        >(*(slots + 2))
+        destroy(pointerFromAddress<*void>(*(slots + 1)))
+        freeMemory(block)
+    }
+}
+
+fn releaseHandlerPointer() extern c fn(*void) void {
+    releaseHandler
+}
+
+fn handlerCount(instance *void, key String) i32 {
+    RoundToInt(ObjectNumber(instance, key + "#count", 0.0))
+}
+
+fn storeHandler(
+    instance *void,
+    key String,
+    function usize,
+    data *void,
+    destroy usize
+) void {
+    const index = handlerCount(instance, key)
+    SetObjectNumber(instance, key + "#count", FloatOfInt(index + 1))
+    const name = dataKey(key + "#" + indexText(index))
+    const size usize = 24
+    // SAFETY: the object owns the block and its callback until it dies.
+    unsafe {
+        const block = pointerCast<*usize>(nativeAllocate(size))
+        *block = function
+        *(block + 1) = pointerAddress(data)
+        *(block + 2) = destroy
+        setObjectData(
+            instance,
+            name.Pointer(),
+            pointerCast<*void>(block),
+            releaseHandlerPointer()
+        )
+    }
+}
+
+fn handlerBlock(instance *void, key String, index i32) *usize {
+    const name = dataKey(key + "#" + indexText(index))
+    // SAFETY: the data, when set, is a block stored by storeHandler.
+    unsafe {
+        return pointerCast<*usize>(
+            pointerCast<*void>(objectData(instance, name.Pointer()))
+        )
+    }
+}
+
+// Adds a handler that gets text when EmitObjectText runs with the key.
+//
+// SAFETY: the pointer must be a live GObject.
+fn OnObjectText(instance *void, key String, $handler fn(String) void) void {
+    const callback = cCallback<
+    extern c fn(*const u8, *void) void
+    >(fn(value *const u8) void capture($handler) {
+        handler(glib.TextFromPointer(value))
+    })
+    const native = $callback.IntoNative()
+    storeHandler(
+        instance,
+        key,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}
+
+// Runs the text handlers added with OnObjectText for a key.
+//
+// SAFETY: the pointer must be a live GObject.
+fn EmitObjectText(instance *void, key String, value String) void {
+    const count = handlerCount(instance, key)
+    const native = glib.NewCText(value)
+    var index = 0
+    while index < count {
+        const block = handlerBlock(instance, key, index)
+        if !isNull(block) {
+            // SAFETY: the block holds a live callback from IntoNative.
+            unsafe {
+                const handler = pointerFromAddress<
+                extern c fn(*const u8, *void) void
+                >(*block)
+                const data = pointerFromAddress<*void>(*(block + 1))
+                handler(native.Pointer(), data)
+            }
+        }
+        index = index + 1
+    }
+}
+
+// Adds a handler that gets a number when EmitObjectNumber runs.
+//
+// SAFETY: the pointer must be a live GObject.
+fn OnObjectNumber(instance *void, key String, $handler fn(f64) void) void {
+    const callback = cCallback<
+    extern c fn(f64, *void) void
+    >(fn(value f64) void capture($handler) {
+        handler(value)
+    })
+    const native = $callback.IntoNative()
+    storeHandler(
+        instance,
+        key,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}
+
+// Runs the number handlers added with OnObjectNumber for a key.
+//
+// SAFETY: the pointer must be a live GObject.
+fn EmitObjectNumber(instance *void, key String, value f64) void {
+    const count = handlerCount(instance, key)
+    var index = 0
+    while index < count {
+        const block = handlerBlock(instance, key, index)
+        if !isNull(block) {
+            // SAFETY: the block holds a live callback from IntoNative.
+            unsafe {
+                const handler = pointerFromAddress<
+                extern c fn(f64, *void) void
+                >(*block)
+                handler(value, pointerFromAddress<*void>(*(block + 1)))
+            }
+        }
+        index = index + 1
+    }
+}
+
+// Adds a handler run when EmitObjectEvent runs with the key.
+//
+// SAFETY: the pointer must be a live GObject.
+fn OnObjectEvent(instance *void, key String, $handler fn() void) void {
+    const callback = cCallback<
+    extern c fn(*void) void
+    >(fn() void capture($handler) {
+        handler()
+    })
+    const native = $callback.IntoNative()
+    storeHandler(
+        instance,
+        key,
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+}
+
+// Runs the handlers added with OnObjectEvent for a key.
+//
+// SAFETY: the pointer must be a live GObject.
+fn EmitObjectEvent(instance *void, key String) void {
+    const count = handlerCount(instance, key)
+    var index = 0
+    while index < count {
+        const block = handlerBlock(instance, key, index)
+        if !isNull(block) {
+            // SAFETY: the block holds a live callback from IntoNative.
+            unsafe {
+                const handler = pointerFromAddress<
+                extern c fn(*void) void
+                >(*block)
+                handler(pointerFromAddress<*void>(*(block + 1)))
+            }
+        }
+        index = index + 1
+    }
+}
+
+// Keeps an animation alive on an object under a key, replacing and
+// releasing the one stored before. An animation driven by the same
+// widget keeps it alive too: call ForgetAnimation when it is destroyed.
+//
+// SAFETY: the pointer must be a live GObject.
+fn KeepAnimation(instance *void, key String, animation Animation) void {
+    const name = dataKey(key)
+    retainCore(animation.core)
+    // SAFETY: the object owns the reference taken above.
+    unsafe {
+        setObjectData(
+            instance,
+            name.Pointer(),
+            pointerCast<*void>(animation.core),
+            coreDataReleasedPointer()
+        )
+    }
+}
+
+// Returns the animation kept on an object under a key.
+//
+// SAFETY: the pointer must be a live GObject.
+fn KeptAnimation(instance *void, key String) Option<Animation> {
+    const found = readData(instance, key)
+    if isNull(found) return .None
+    const core = asCore(found)
+    retainCore(core)
+    .Some(Animation { core = core })
+}
+
+fn indexText(index i32) String {
+    const unsigned = u64.From(index) else {
+        return "0"
+    }
+    texts.FormatUnsigned(unsigned, 10)
+}
+
+fn unrefPointer() extern c fn(*void) void {
+    invocationUnref
+}
+
+// Keeps a reference on another object under a key until the object dies.
+//
+// SAFETY: both pointers must be live GObjects.
+fn SetObjectReference(instance *void, key String, other *void) void {
+    const name = dataKey(key)
+    // SAFETY: the reference taken here is dropped with the data.
+    unsafe {
+        setObjectData(
+            instance,
+            name.Pointer(),
+            objectRef(other),
+            unrefPointer()
+        )
+    }
+}
+
+// Stops and releases the animation kept on an object under a key.
+//
+// SAFETY: the pointer must be a live GObject.
+fn ForgetAnimation(instance *void, key String) void {
+    const kept = KeptAnimation(instance, key)
+    match kept {
+        Some(animation): {
+            animation.Reset()
+        }
+        None: {
+            return
+        }
+    }
+    const name = dataKey(key)
+    // SAFETY: clearing the data runs its destroy, which drops the core.
+    unsafe {
+        setObjectDataPlain(instance, name.Pointer(), null<*void>())
+    }
+}
