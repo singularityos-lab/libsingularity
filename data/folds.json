@@ -1,9 +1,103 @@
 [
   {
     "id": "google/pixel-fold",
-    "match": { "compatible": ["google,felix"] },
-    "inner": { "size": "2208x1840" },
-    "cover": { "size": "2092x1080" },
+    "match": {
+      "compatible": [
+        "google,felix"
+      ]
+    },
+    "inner": {
+      "size": "2208x1840"
+    },
+    "cover": {
+      "size": "2092x1080"
+    },
+    "hinge": "splits-long-side"
+  },
+  {
+    "id": "samsung/galaxy-z-flip5",
+    "match": {
+      "compatible": [
+        "samsung,b5q"
+      ],
+      "model": [
+        "Samsung Galaxy Z Flip5"
+      ]
+    },
+    "kind": "clamshell",
+    "inner": {
+      "size": "1080x2640"
+    },
+    "cover": {
+      "size": "720x748"
+    },
+    "hinge": "splits-long-side"
+  },
+  {
+    "id": "samsung/galaxy-z-flip6",
+    "match": {
+      "compatible": [
+        "samsung,b6q"
+      ],
+      "model": [
+        "Samsung Galaxy Z Flip6"
+      ]
+    },
+    "kind": "clamshell",
+    "inner": {
+      "size": "1080x2640"
+    },
+    "cover": {
+      "size": "720x748"
+    },
+    "hinge": "splits-long-side"
+  },
+  {
+    "id": "samsung/galaxy-z-flip7-fe",
+    "match": {
+      "model": [
+        "Samsung Galaxy Z Flip7 FE"
+      ]
+    },
+    "kind": "clamshell",
+    "inner": {
+      "size": "1080x2640"
+    },
+    "cover": {
+      "size": "720x748"
+    },
+    "hinge": "splits-long-side"
+  },
+  {
+    "id": "samsung/galaxy-z-flip7",
+    "match": {
+      "model": [
+        "Samsung Galaxy Z Flip7"
+      ]
+    },
+    "kind": "clamshell",
+    "inner": {
+      "size": "1080x2520"
+    },
+    "cover": {
+      "size": "948x1048"
+    },
+    "hinge": "splits-long-side"
+  },
+  {
+    "id": "samsung/galaxy-z-flip8",
+    "match": {
+      "model": [
+        "Samsung Galaxy Z Flip8"
+      ]
+    },
+    "kind": "clamshell",
+    "inner": {
+      "size": "1080x2520"
+    },
+    "cover": {
+      "size": "948x1048"
+    },
     "hinge": "splits-long-side"
   }
 ]

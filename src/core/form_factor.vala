@@ -246,6 +246,7 @@ namespace Singularity {
             if (monitor != null && projected_kind(monitor, out chosen)) return chosen;
             if (monitor == null || is_main(monitor)) return kind;
             if (FormFactorKind.try_parse(output_preference(monitor.get_connector() ?? ""), out chosen)) return chosen;
+            if (Fold.get_default().wants_glance(monitor)) return FormFactorKind.WATCH;
             if (Fold.get_default().wants_tablet(monitor)) return FormFactorKind.TABLET;
             return detect(monitor);
         }
@@ -318,6 +319,7 @@ namespace Singularity {
             watch_monitors();
             var main = pick_main_monitor();
             if (main == null) return FormFactorKind.DESKTOP;
+            if (Fold.get_default().wants_glance(main)) return FormFactorKind.WATCH;
             if (Fold.get_default().wants_tablet(main)) return FormFactorKind.TABLET;
             return classify_main(main.get_connector() ?? "", main.get_width_mm(), main.get_height_mm());
         }

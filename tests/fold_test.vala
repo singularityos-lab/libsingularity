@@ -87,6 +87,52 @@ void test_the_shipped_catalog_parses() {
     assert(fold.is_cover("Unknown-2", 1080, 2092));
 }
 
+void test_flip_phones_are_clamshells() {
+    string contents;
+    try {
+        FileUtils.get_contents(Environment.get_variable("FOLD_CATALOG_FILE"), out contents);
+    } catch (Error e) {
+        assert_not_reached();
+    }
+    var five = FoldDescription.pick(contents, { "samsung,b5q", "qcom,sm8550" }, "");
+    assert(five != null && five.id == "samsung/galaxy-z-flip5" && five.clamshell && !five.convertible);
+    assert(five.is_inner("DSI-1", 1080, 2640) && five.is_cover("DSI-2", 720, 748));
+    assert(!five.hinge_is_vertical(1080, 2640));
+    assert(five.hinge_is_vertical(2640, 1080));
+    var six = FoldDescription.pick(contents, {}, "", "Samsung Galaxy Z Flip6");
+    assert(six != null && six.id == "samsung/galaxy-z-flip6");
+    var fe = FoldDescription.pick(contents, {}, "", "Samsung Galaxy Z Flip7 FE (SM-F761B)");
+    assert(fe != null && fe.id == "samsung/galaxy-z-flip7-fe" && fe.is_cover("DSI-2", 720, 748));
+    var seven = FoldDescription.pick(contents, {}, "", "Samsung Galaxy Z Flip7 (SM-F766B)");
+    assert(seven != null && seven.id == "samsung/galaxy-z-flip7" && seven.is_inner("DSI-1", 2520, 1080));
+    assert(seven.is_cover("DSI-2", 948, 1048) && !seven.is_cover("DSI-1", 1080, 2520));
+    var eight = FoldDescription.pick(contents, {}, "", "Samsung Galaxy Z Flip8");
+    assert(eight != null && eight.id == "samsung/galaxy-z-flip8");
+    assert(FoldDescription.pick(contents, {}, "", "Samsung Galaxy Z Flip50") == null);
+    assert(FoldDescription.pick(contents, {}, "", "Samsung Galaxy Z Fold5") == null);
+    var pixel = FoldDescription.pick(contents, { "google,felix" }, "");
+    assert(pixel != null && !pixel.clamshell);
+}
+
+void test_models_match_whole_names() {
+    assert(FoldDescription.model_matches("Samsung Galaxy Z Flip7", "Samsung Galaxy Z Flip7"));
+    assert(FoldDescription.model_matches("Samsung Galaxy Z Flip7 FE", "Samsung Galaxy Z Flip7"));
+    assert(!FoldDescription.model_matches("Samsung Galaxy Z Flip70", "Samsung Galaxy Z Flip7"));
+    assert(!FoldDescription.model_matches("Samsung Galaxy Z Flip7", ""));
+}
+
+void test_the_fold_splits_top_and_bottom() {
+    int top, y, h;
+    Singularity.Widgets.HingeSplit.split(2640, 300, false, true, 1320, out top, out y, out h);
+    assert(top == 1320 && y == 1320 && h == 1320);
+    Singularity.Widgets.HingeSplit.split(2640, 300, false, false, 0, out top, out y, out h);
+    assert(top == 2340 && y == 2340 && h == 300);
+    Singularity.Widgets.HingeSplit.split(2640, 300, true, false, 0, out top, out y, out h);
+    assert(top == 2640 && y == 2340 && h == 300);
+    Singularity.Widgets.HingeSplit.split(200, 300, false, false, 0, out top, out y, out h);
+    assert(top == 0 && y == 0 && h == 200);
+}
+
 int main(string[] args) {
     Test.init(ref args);
     Test.add_func("/fold/lid", test_postures_from_the_lid_alone);
@@ -97,5 +143,8 @@ int main(string[] args) {
     Test.add_func("/fold/hinge", test_hinge_direction_follows_rotation);
     Test.add_func("/fold/convertible", test_convertibles_come_from_the_catalog_or_the_chassis);
     Test.add_func("/fold/catalog", test_the_shipped_catalog_parses);
+    Test.add_func("/fold/clamshell", test_flip_phones_are_clamshells);
+    Test.add_func("/fold/model", test_models_match_whole_names);
+    Test.add_func("/fold/hinge-split", test_the_fold_splits_top_and_bottom);
     return Test.run();
 }

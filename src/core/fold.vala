@@ -71,11 +71,12 @@ namespace Singularity {
         public FoldScreen? cover { get; construct; }
         public bool hinge_splits_long_side { get; construct; }
         public bool convertible { get; construct; }
+        public bool clamshell { get; construct; }
 
         public FoldDescription(string id, FoldScreen inner, FoldScreen? cover, bool hinge_splits_long_side,
-                bool convertible = false) {
+                bool convertible = false, bool clamshell = false) {
             Object(id: id, inner: inner, cover: cover, hinge_splits_long_side: hinge_splits_long_side,
-                convertible: convertible);
+                convertible: convertible, clamshell: clamshell);
         }
 
         public static FoldDescription for_convertible() {
@@ -89,10 +90,11 @@ namespace Singularity {
             string hinge = node.has_member("hinge") ? node.get_string_member("hinge") : "splits-long-side";
             string id = node.has_member("id") ? node.get_string_member("id") : "";
             string kind = node.has_member("kind") ? node.get_string_member("kind") : "foldable";
-            return new FoldDescription(id, inner, cover, hinge != "splits-short-side", kind == "convertible");
+            return new FoldDescription(id, inner, cover, hinge != "splits-short-side", kind == "convertible",
+                kind == "clamshell");
         }
 
-        public static FoldDescription? pick(string catalog, string[] compatibles, string product) {
+        public static FoldDescription? pick(string catalog, string[] compatibles, string product, string model = "") {
             var parser = new Json.Parser();
             try {
                 parser.load_from_data(catalog);
@@ -104,18 +106,18 @@ namespace Singularity {
             if (root.get_node_type() == Json.NodeType.OBJECT) {
                 var single = root.get_object();
                 if (!single.has_member("match")) return from_json(single);
-                return matches(single, compatibles, product) ? from_json(single) : null;
+                return matches(single, compatibles, product, model) ? from_json(single) : null;
             }
             if (root.get_node_type() != Json.NodeType.ARRAY) return null;
             foreach (var element in root.get_array().get_elements()) {
                 if (element.get_node_type() != Json.NodeType.OBJECT) continue;
                 var entry = element.get_object();
-                if (matches(entry, compatibles, product)) return from_json(entry);
+                if (matches(entry, compatibles, product, model)) return from_json(entry);
             }
             return null;
         }
 
-        private static bool matches(Json.Object entry, string[] compatibles, string product) {
+        private static bool matches(Json.Object entry, string[] compatibles, string product, string model) {
             if (!entry.has_member("match")) return false;
             var match = entry.get_object_member("match");
             if (match.has_member("compatible")) {
@@ -131,7 +133,19 @@ namespace Singularity {
                     if (wanted.get_string() == product) return true;
                 }
             }
+            if (match.has_member("model") && model != "") {
+                foreach (var wanted in match.get_array_member("model").get_elements()) {
+                    if (model_matches(model, wanted.get_string())) return true;
+                }
+            }
             return false;
+        }
+
+        public static bool model_matches(string model, string wanted) {
+            if (wanted == "" || !model.has_prefix(wanted)) return false;
+            if (model.length == wanted.length) return true;
+            char next = model[wanted.length];
+            return !next.isalnum();
         }
 
         public bool is_inner(string connector, int width, int height) {
@@ -227,6 +241,7 @@ namespace Singularity {
             }
             string[] compatibles = read_compatibles();
             string product = read_line("/sys/class/dmi/id/product_name");
+            string model = read_line("/proc/device-tree/model");
             foreach (string source in sources) {
                 string contents;
                 try {
@@ -234,7 +249,7 @@ namespace Singularity {
                 } catch (Error e) {
                     continue;
                 }
-                var found = FoldDescription.pick(contents, compatibles, product);
+                var found = FoldDescription.pick(contents, compatibles, product, model);
                 if (found != null) return found;
             }
             if (path != null && path != "") return null;
@@ -298,8 +313,16 @@ namespace Singularity {
             return is_inner(monitor) && !convertible && posture == FoldPosture.HALF_OPEN;
         }
 
+        public bool clamshell {
+            get { return description != null && description.clamshell; }
+        }
+
+        public bool wants_glance(Gdk.Monitor? monitor) {
+            return clamshell && is_cover(monitor);
+        }
+
         public bool wants_tablet(Gdk.Monitor? monitor) {
-            if (!is_inner(monitor)) return false;
+            if (clamshell || !is_inner(monitor)) return false;
             return !convertible || posture.is_tablet();
         }
 
@@ -313,6 +336,20 @@ namespace Singularity {
             if (!widget.compute_point(root, Graphene.Point() { x = 0, y = 0 }, out origin)) return false;
             int at = monitor.get_geometry().width / 2 - (int) Math.round(origin.x);
             if (at <= 0 || at >= widget.get_width()) return false;
+            offset = at;
+            return true;
+        }
+
+        public bool tabletop(Gtk.Widget widget, out int offset) {
+            offset = 0;
+            var monitor = FormFactor.monitor_of(widget);
+            if (monitor == null || !hinge_crosses(monitor) || hinge_is_vertical(monitor)) return false;
+            var root = widget.get_root() as Gtk.Window;
+            if (root == null || !(root.maximized || root.fullscreened)) return false;
+            Graphene.Point origin;
+            if (!widget.compute_point(root, Graphene.Point() { x = 0, y = 0 }, out origin)) return false;
+            int at = monitor.get_geometry().height / 2 - (int) Math.round(origin.y);
+            if (at <= 0 || at >= widget.get_height()) return false;
             offset = at;
             return true;
         }
