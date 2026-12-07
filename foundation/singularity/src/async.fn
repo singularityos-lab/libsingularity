@@ -235,16 +235,16 @@ struct Async<A> {
         $apply
     }
 
-    fn runningIndex(self, id u64) i32 {
-        var found = -1
-        self.running.Each(
-            fn(index i32, entry asyncRunning) void capture(id, &found) {
-                if entry.id == id {
-                    found = index
-                }
-            }
-        )
-        found
+    fn runningIndex(&self, id u64) i32 {
+        var index = 0
+        while index < self.running.Len() {
+            const entry = self.running.Take(index)
+            const found = entry.id == id
+            self.running.Put(index, $entry)
+            if found return index
+            index += 1
+        }
+        -1
     }
 
     fn release(&self, entry asyncRunning) void {

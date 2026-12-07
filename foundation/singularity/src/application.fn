@@ -263,6 +263,15 @@ struct Application {
     }
 }
 
+// Ends the application once its loop is over, as a run would: emits
+// shutdown, releases the application and runs the pending main loop work,
+// so every handler, action and export is freed before the program ends.
+fn EndApplication($application Application) void {
+    discard gobject.EmitSignal(application.Native.Pointer(), "shutdown")
+    discard $application
+    while glib.Iterate(false) {}
+}
+
 // Creates the application. Activation and command lines forwarded by
 // other instances post activateCode and commandCode; the command line
 // comes as the event item, read with CommandLineArguments.

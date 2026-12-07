@@ -8,8 +8,8 @@ package singularity.style 0.1.0 sha256:94a9509b5515b98a4dbdcab73d542e2f713aa2022
 package sit.cairo 0.1.0 sha256:d8c60cbee85a23fcc3a8f419e9dd2fd1b3e63d9f8c450ff89f0b462e664eb6c6 path ../../../sit/foundation/cairo
 package sit.gdk 0.1.0 sha256:50d642d3f9bdafef3212cd6b020e10e57dd8f170e6a7cc987ed80eeeab9a43d9 path ../../../sit/foundation/gdk
 package sit.gio 0.1.0 sha256:ac844faf1c14c07313c1a149869dccdce6e0eeffb45868663786f758d93c0416 path ../../../sit/foundation/gio
-package sit.glib 0.1.0 sha256:1c24f77cdc4e61aa17662acb8b6d9ab80927dfd94da0ee05ff81e3a8a40b3704 path ../../../sit/foundation/glib
-package sit.gobject 0.1.0 sha256:bf71afb396451626267c54e42806af59b88bfe5ac2f0058bbd3d14a2cf399a6c path ../../../sit/foundation/gobject
+package sit.glib 0.1.0 sha256:9ea05b8619766d9b73123f380f7dd1bea8bcf12be611d03d63e615fe6f04907b path ../../../sit/foundation/glib
+package sit.gobject 0.1.0 sha256:0f1c1fdda74d03d33186f8f5923383cbb21047668a59ed726a223d29e6b5abf5 path ../../../sit/foundation/gobject
 package sit.gtk 0.1.0 sha256:2757899283b436598c4df8003cf6da648b979edd9310b43b8bfdcb7c24478ec3 path ../../../sit/foundation/gtk
 package sit.pango 0.1.0 sha256:ba20a4a8ad7ec63d94256e135d32ef7b5698bbf471ad3dc04fe473b525327815 path ../../../sit/foundation/pango
 package texts 0.1.13 sha256:ab79182f14549ba1a68f6a2b6538d8a146d5d1ae2da0faaadceecc5fdee9231f registry foundation

@@ -382,9 +382,29 @@ fn watchMenubar(application gtk.Application, menu gio.Menu) void {
         userData = 5
     )
     const native = $callback.IntoNative()
-    discard gobject.Connect(
-        menu.Pointer(),
+    const model = menu.Pointer()
+    const handler = gobject.Connect(
+        model,
         "items-changed",
+        pointerAddress(native.Function),
+        native.Data,
+        pointerAddress(native.Destroy)
+    )
+    forgetOnShutdown(pointer, model, handler)
+}
+
+fn forgetOnShutdown(application *void, instance *void, handler u64) void {
+    const callback = cCallback<extern c fn(*void, *void) void>(
+        fn(source *void) void capture(instance, handler) {
+            discard source
+            gobject.Disconnect(instance, handler)
+        },
+        userData = 2
+    )
+    const native = $callback.IntoNative()
+    discard gobject.Connect(
+        application,
+        "shutdown",
         pointerAddress(native.Function),
         native.Data,
         pointerAddress(native.Destroy)

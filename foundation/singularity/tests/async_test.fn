@@ -1,0 +1,77 @@
+package singularity
+
+import std.concurrent
+import sit.glib
+
+struct asyncTally {
+    sum i64
+    count i32
+    running i32
+}
+
+fn asyncAdd(value i64) AsyncWork<asyncTally> {
+    NewAsyncWork<asyncTally>(
+        fn(token concurrent.Cancellation) Option<
+        transferable fn(&asyncTally) void
+        > capture(value) {
+            discard token
+            .Some(
+                fn(&tally asyncTally) void capture(value) {
+                    tally.sum += value
+                    tally.count += 1
+                }
+            )
+        }
+    )
+}
+
+fn asyncTallyOf(jobs i32, qos Qos) asyncTally {
+    const queue = glib.NewQueue()
+    const code u64 = 7
+    var work = NewAsync<asyncTally>(Emitter { queue = queue.Ref() }, code)
+    const source = concurrent.NewCancellationSource()
+    var tally = asyncTally { sum = 0 count = 0 running = 0 }
+    var index i32 = 0
+    while index < jobs {
+        work.Run(qos, source.Token(), asyncAdd(i64.From(index)))
+        index += 1
+    }
+    var waited = 0
+    while tally.count < jobs && waited < 20000 {
+        const message = queue.Pop()
+        match message {
+            Some(posted): {
+                if posted.Code == code {
+                    const finished = work.Next()
+                    match finished {
+                        Some(apply): {
+                            apply(&tally)
+                        }
+                        None: {}
+                    }
+                }
+            }
+            None: {
+                glib.Usleep(1000)
+                waited += 1
+            }
+        }
+    }
+    tally.running = work.running.Len()
+    work.Shutdown()
+    tally
+}
+
+test "every user job applies its own value once" {
+    const tally = asyncTallyOf(64, .User)
+    expect(tally.count == 64)
+    expect(tally.sum == 2016)
+    expect(tally.running == 0)
+}
+
+test "background jobs drain past the thread limit" {
+    const tally = asyncTallyOf(40, .Background)
+    expect(tally.count == 40)
+    expect(tally.sum == 780)
+    expect(tally.running == 0)
+}
