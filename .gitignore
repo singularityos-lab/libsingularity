@@ -2,3 +2,4 @@ CHANGELOG.md
 build/.zig-cache/
 zig-out/
 .zig-cache/
+src/foundation.lock
