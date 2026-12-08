@@ -1,5 +1,7 @@
 #if defined(__clang__)
 #pragma clang diagnostic ignored "-Wc23-extensions"
+#elif defined(__GNUC__)
+#pragma GCC diagnostic ignored "-Wpedantic"
 #endif
 
 #if defined(__has_embed)
