@@ -798,12 +798,12 @@ install_data(
 )
 
 install_data(
-  'src/style/style.css',
-  'src/style/style.light.css',
-  'src/style/style.dark.css',
-  'src/style/button-defaults.css',
-  'src/style/singularity-button.css',
-  'src/style/high-contrast.css',
+  'src/style/sheets/style.css',
+  'src/style/sheets/style.light.css',
+  'src/style/sheets/style.dark.css',
+  'src/style/sheets/button-defaults.css',
+  'src/style/sheets/singularity-button.css',
+  'src/style/sheets/high-contrast.css',
   install_dir: get_option('datadir') / 'singularity' / 'style',
 )
 

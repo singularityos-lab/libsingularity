@@ -1,4 +1,4 @@
 format foundation.lock/v1
-root sinty.style 0.1.0
+root sinty.style 0.1.1
 target linux
-foreign c sinty-style 0.1.0 path native abi c/v1 sha256:58dd1bd3cff256ec4aadf08a9f7ef625f5f52760ddb25b21bfc8aee7114c4c2f
+foreign c sinty-style 0.1.1 path style/sheets abi c/v1 sha256:db079d2c06717fe679e292373a9a7ad047e47cbc54fb42ec33872304c6d3e24b
