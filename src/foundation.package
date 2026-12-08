@@ -1,8 +1,8 @@
 format foundation.package/v1
 name sinty.style
-version 0.1.1
+version 0.1.2
 language 1
 fcs strict
 source stylesheets
 native_source style/sheets/embed.c
-foreign c sinty-style 0.1.1 path style/sheets abi c/v1
+foreign c sinty-style 0.1.2 path style/sheets abi c/v1
