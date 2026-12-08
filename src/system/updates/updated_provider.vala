@@ -36,8 +36,27 @@ namespace Singularity.Updates {
             can_unschedule = false;
             can_cancel = true;
             has_history = true;
+            try {
+                yield automatic_download();
+                system_downloads = true;
+            } catch (Error e) {
+                debug("Updates: %s keeps automatic downloads to the session: %s", socket_path, e.message);
+                system_downloads = false;
+            }
             description = _("Updated as a whole system image. Your files and apps stay as they are.");
             return true;
+        }
+
+        public override async bool automatic_download() throws Error {
+            var reply = yield request("GET", "/download/auto", 5);
+            return reply.get_boolean_member_with_default("auto", false);
+        }
+
+        public override async void set_automatic_download(bool enabled) throws Error {
+            var reply = yield request("POST", "/download/auto?enable=" + (enabled ? "1" : "0"), 5);
+            if (reply.get_boolean_member_with_default("auto", !enabled) != enabled) {
+                throw new IOError.FAILED(_("The update service did not change automatic downloads"));
+            }
         }
 
         internal async Json.Object request(string method, string path, uint timeout) throws Error {
