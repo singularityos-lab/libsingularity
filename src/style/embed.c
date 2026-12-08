@@ -65,3 +65,13 @@ sinty_embedded_style(int which)
         return "";
     }
 }
+
+unsigned long
+sinty_embedded_style_length(int which)
+{
+    const char *sheet = sinty_embedded_style(which);
+    unsigned long length = 0;
+    while (sheet[length] != '\0')
+        length++;
+    return length;
+}
