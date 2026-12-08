@@ -4,5 +4,5 @@ version 0.1.0
 language 1
 fcs strict
 source stylesheets
-native_source style/embed.c
-foreign c sinty-style 0.1.0 path style abi c/v1
+native_source native/embed.c
+foreign c sinty-style 0.1.0 path native abi c/v1
