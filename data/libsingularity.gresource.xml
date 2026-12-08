@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/dev/sinty/libsingularity">
-    <file>style.css</file>
-    <file>button-defaults.css</file>
-    <file>singularity-button.css</file>
-    <file>style.dark.css</file>
-    <file>style.light.css</file>
-    <file>high-contrast.css</file>
+    <file alias="style.css">sheets/style.css</file>
+    <file alias="button-defaults.css">sheets/button-defaults.css</file>
+    <file alias="singularity-button.css">sheets/singularity-button.css</file>
+    <file alias="style.dark.css">sheets/style.dark.css</file>
+    <file alias="style.light.css">sheets/style.light.css</file>
+    <file alias="high-contrast.css">sheets/high-contrast.css</file>
     <file>accent.css</file>
     <file>accent-switch.css</file>
   </gresource>

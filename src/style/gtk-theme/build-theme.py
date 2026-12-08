@@ -6,19 +6,20 @@ import sys
 
 variant, out = sys.argv[1:3]
 here = os.path.dirname(os.path.abspath(__file__))
-sheets = os.path.dirname(here)
+style = os.path.dirname(here)
+sheets = os.path.join(style, "sheets")
 gtk3 = variant.startswith("gtk3-")
 mode = variant[5:] if gtk3 else variant
 dark = mode.endswith("dark")
 hc = mode.startswith("hc")
 
 
-def read(name):
-    with open(os.path.join(sheets, name)) as f:
+def read(name, folder=sheets):
+    with open(os.path.join(folder, name)) as f:
         return f.read()
 
 
-palette = json.loads(read("palette.json"))
+palette = json.loads(read("palette.json", style))
 scheme = palette["dark" if dark else "light"]
 accent_hex = dict(palette["accents"])[palette["accent"]]
 
@@ -31,7 +32,7 @@ tint = "mix(%s, @accent_color, 0.08)" % scheme["base"]
 toolbar = "mix(%s, mix(%s, @accent_color, 0.05), %s)" % (
     scheme["base"], scheme["toolbar"], scheme["toolbar_alpha"])
 
-accent = read("accent.css") + "\n" + read("accent-switch.css")
+accent = read("accent.css", style) + "\n" + read("accent-switch.css", style)
 accent = (accent
           .replace("@define-color accent_color {HEX};", "@define-color accent_color %s;" % accent_hex)
           .replace("@define-color accent_fg_color {FG};", "@define-color accent_fg_color %s;" % palette["accent_fg"])

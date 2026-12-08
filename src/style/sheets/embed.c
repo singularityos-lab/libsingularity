@@ -5,32 +5,32 @@
 #if defined(__has_embed)
 
 static const char structure[] = {
-#embed "../style/style.css"
+#embed "style.css"
     , 0
 };
 
 static const char light[] = {
-#embed "../style/style.light.css"
+#embed "style.light.css"
     , 0
 };
 
 static const char dark[] = {
-#embed "../style/style.dark.css"
+#embed "style.dark.css"
     , 0
 };
 
 static const char button_defaults[] = {
-#embed "../style/button-defaults.css"
+#embed "button-defaults.css"
     , 0
 };
 
 static const char singularity_button[] = {
-#embed "../style/singularity-button.css"
+#embed "singularity-button.css"
     , 0
 };
 
 static const char high_contrast[] = {
-#embed "../style/high-contrast.css"
+#embed "high-contrast.css"
     , 0
 };
 
