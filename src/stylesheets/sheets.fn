@@ -7,7 +7,7 @@ extern c fn nativeEmbeddedStyle(
     which i32
 ) *const u8 as sinty_embedded_style
 
-extern c fn nativeLength(value *const u8) usize as strlen
+extern c fn nativeLength(which i32) u64 as sinty_embedded_style_length
 
 // Returns a built-in style sheet.
 //
@@ -17,7 +17,7 @@ fn Sheet(which i32) String {
     // SAFETY: the style sheets are static NUL-terminated strings.
     unsafe {
         const raw = nativeEmbeddedStyle(which)
-        const length = u64.From(nativeLength(raw))
+        const length = nativeLength(which)
         const copied = bytes.CopyFromRaw(raw, length) else {
             return ""
         }
