@@ -789,6 +789,16 @@ install_data(
   install_dir: get_option('datadir') / 'vala' / 'vapi',
 )
 
+install_data(
+  'src/style/style.css',
+  'src/style/style.light.css',
+  'src/style/style.dark.css',
+  'src/style/button-defaults.css',
+  'src/style/singularity-button.css',
+  'src/style/high-contrast.css',
+  install_dir: get_option('datadir') / 'singularity' / 'style',
+)
+
 install_data('data/schemas/dev.sinty.toolbar.gschema.xml',
   install_dir: get_option('datadir') / 'glib-2.0' / 'schemas',
 )

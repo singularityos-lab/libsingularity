@@ -1,4 +1,8 @@
+#if defined(__clang__)
 #pragma clang diagnostic ignored "-Wc23-extensions"
+#endif
+
+#if defined(__has_embed)
 
 static const char structure[] = {
 #embed "style.css"
@@ -29,6 +33,17 @@ static const char high_contrast[] = {
 #embed "high-contrast.css"
     , 0
 };
+
+#else
+
+static const char structure[] = "";
+static const char light[] = "";
+static const char dark[] = "";
+static const char button_defaults[] = "";
+static const char singularity_button[] = "";
+static const char high_contrast[] = "";
+
+#endif
 
 const char *
 sinty_embedded_style(int which)
