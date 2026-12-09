@@ -7,7 +7,7 @@ namespace Singularity.Widgets {
         public int rows { get; private set; default = 8; }
         public bool editable { get; set; default = false; }
         public bool show_grid { get; set; default = false; }
-        public Gdk.RGBA color { get; set; }
+        public Sit.RGBA color { get; set; }
         public int cell_size { get; set; default = 0; }
         public int padding { get; set; default = 12; }
 
@@ -21,7 +21,7 @@ namespace Singularity.Widgets {
         public signal void stroke_finished();
 
         public LedMatrixView() {
-            var c = Gdk.RGBA();
+            var c = Sit.RGBA();
             c.parse("#ff5a3c");
             color = c;
             add_css_class("led-matrix-view");
@@ -58,13 +58,13 @@ namespace Singularity.Widgets {
                 if (!editable) return;
                 last_x = -1;
                 last_y = -1;
-                stroke(x, y, drag.get_current_button() == Gdk.BUTTON_SECONDARY, true);
+                stroke(x, y, drag.get_current_button() == Sit.BUTTON_SECONDARY, true);
             });
             drag.drag_update.connect((dx, dy) => {
                 if (!editable) return;
                 double sx, sy;
                 drag.get_start_point(out sx, out sy);
-                stroke(sx + dx, sy + dy, drag.get_current_button() == Gdk.BUTTON_SECONDARY, false);
+                stroke(sx + dx, sy + dy, drag.get_current_button() == Sit.BUTTON_SECONDARY, false);
             });
             drag.drag_end.connect(() => {
                 if (editable) stroke_finished();

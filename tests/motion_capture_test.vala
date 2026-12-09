@@ -12,20 +12,20 @@ Subprocess? start_private_display(string runtime_dir) {
     try {
         var launcher = new SubprocessLauncher(SubprocessFlags.STDOUT_SILENCE | SubprocessFlags.STDERR_SILENCE);
         launcher.setenv("XDG_RUNTIME_DIR", runtime_dir, true);
-        string[] argv = { daemon, ":%d".printf(number), "-u", Path.build_filename(runtime_dir, "http.sock") };
+        string[] argv = { daemon, ":%d".printf(number), "-u", GLib.Path.build_filename(runtime_dir, "http.sock") };
         string? timeout = Environment.find_program_in_path("timeout");
-        if (timeout != null) argv = { timeout, "120", daemon, ":%d".printf(number), "-u", Path.build_filename(runtime_dir, "http.sock") };
+        if (timeout != null) argv = { timeout, "120", daemon, ":%d".printf(number), "-u", GLib.Path.build_filename(runtime_dir, "http.sock") };
         var process = launcher.spawnv(argv);
-        string socket = Path.build_filename(runtime_dir, "broadway%d.socket".printf(number + 1));
+        string socket = GLib.Path.build_filename(runtime_dir, "broadway%d.socket".printf(number + 1));
         for (int i = 0; i < 100 && !FileUtils.test(socket, FileTest.EXISTS); i++) Thread.usleep(20000);
         if (!FileUtils.test(socket, FileTest.EXISTS)) {
             process.send_signal(Posix.Signal.TERM);
             return null;
         }
         Environment.set_variable("XDG_RUNTIME_DIR", runtime_dir, true);
-        Environment.set_variable("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + Path.build_filename(runtime_dir, "no-bus"), true);
-        Environment.set_variable("GDK_BACKEND", "broadway", true);
-        Environment.set_variable("GSK_RENDERER", "cairo", true);
+        Environment.set_variable("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + GLib.Path.build_filename(runtime_dir, "no-bus"), true);
+        Environment.set_variable("SIT_BACKEND", "broadway", true);
+        Environment.set_variable("SIT_RENDERER", "cairo", true);
         Environment.set_variable("BROADWAY_DISPLAY", ":%d".printf(number), true);
         return process;
     } catch (Error e) {
@@ -42,7 +42,7 @@ bool wait_for(Widget widget) {
     return widget.get_mapped() && widget.get_width() > 0;
 }
 
-double coverage(Gdk.Texture texture) {
+double coverage(Sit.Texture texture) {
     int width = texture.get_width();
     int height = texture.get_height();
     var pixels = new uint8[width * height * 4];
@@ -97,7 +97,7 @@ void test_capture_follows_manual_clock() {
     assert(seen[1] > seen[0] && seen[2] > seen[1]);
     assert(seen[seen.length - 1] > 0.2);
 
-    string path = Path.build_filename(output_dir, "capture.png");
+    string path = GLib.Path.build_filename(output_dir, "capture.png");
     assert(Motion.capture(outer, path));
     assert(FileUtils.test(path, FileTest.EXISTS));
     FileUtils.unlink(path);
@@ -125,7 +125,7 @@ void test_capture_rejects_unmapped() {
     }
     var label = new Label("Hidden");
     assert(Motion.capture_texture(label) == null);
-    assert(!Motion.capture(label, Path.build_filename(output_dir, "hidden.png")));
+    assert(!Motion.capture(label, GLib.Path.build_filename(output_dir, "hidden.png")));
 }
 
 void test_disabled_animations() {
@@ -134,11 +134,11 @@ void test_disabled_animations() {
         return;
     }
     var settings = Sit.Settings.get_default();
-    bool enabled = settings.gtk_enable_animations;
+    bool enabled = settings.sit_enable_animations;
     var motion = Motion.get_default();
     motion.reduce_motion = false;
     motion.use_manual_clock(0);
-    settings.gtk_enable_animations = false;
+    settings.sit_enable_animations = false;
     var bin = new MotionBin(new Label("Immediate visual state"));
     var group = Motion.reveal(bin, Motion.Preset.SCALE_FADE);
     int done = 0;
@@ -173,7 +173,7 @@ void test_disabled_animations() {
     assert(full.value > 0 && full.value < 1);
     full.skip();
 
-    settings.gtk_enable_animations = true;
+    settings.sit_enable_animations = true;
     motion.reduce_motion = true;
     group = Motion.reveal(bin);
     assert(bin.opacity == 0 && group.is_running);
@@ -183,7 +183,7 @@ void test_disabled_animations() {
     assert(bin.opacity == 1 && motion.active_count == 0);
     motion.reduce_motion = false;
     motion.use_frame_clock();
-    settings.gtk_enable_animations = enabled;
+    settings.sit_enable_animations = enabled;
 }
 
 int main(string[] args) {
@@ -198,7 +198,7 @@ int main(string[] args) {
         string? user_runtime = Environment.get_variable("XDG_RUNTIME_DIR");
         if (runtime_dir.length > 80 && user_runtime != null) {
             DirUtils.remove(runtime_dir);
-            runtime_dir = DirUtils.mkdtemp(Path.build_filename(user_runtime, "motion-capture-XXXXXX"));
+            runtime_dir = DirUtils.mkdtemp(GLib.Path.build_filename(user_runtime, "motion-capture-XXXXXX"));
         }
         display = start_private_display(runtime_dir);
     } catch (Error e) {
@@ -223,7 +223,7 @@ int main(string[] args) {
         } catch (Error e) {
         }
         string? name = null;
-        while (dir != null && (name = dir.read_name()) != null) FileUtils.unlink(Path.build_filename(runtime_dir, name));
+        while (dir != null && (name = dir.read_name()) != null) FileUtils.unlink(GLib.Path.build_filename(runtime_dir, name));
         DirUtils.remove(runtime_dir);
     }
     return result;

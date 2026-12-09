@@ -144,7 +144,7 @@ namespace Singularity.Widgets {
             key.propagation_phase = PropagationPhase.CAPTURE;
             key.key_pressed.connect((keyval, _kc, _st) => {
                 if (_tv_keys != null && _tv_keys.key(this, keyval)) return true;
-                if (keyval != Gdk.Key.Escape) return false;
+                if (keyval != Sit.Key.Escape) return false;
                 if (_cancel_btn != null) {
                     if (_cancel_btn.is_sensitive()) _cancel_btn.clicked();
                     return true;
@@ -205,8 +205,8 @@ namespace Singularity.Widgets {
                 int pw = parent.get_width();
                 int ph = parent.get_height();
                 var surface = parent.get_surface();
-                Gdk.Monitor? monitor = surface != null ? parent.get_display().get_monitor_at_surface(surface) : null;
-                if (monitor == null) monitor = parent.get_display().get_monitors().get_item(0) as Gdk.Monitor;
+                Sit.Monitor? monitor = surface != null ? parent.get_display().get_monitor_at_surface(surface) : null;
+                if (monitor == null) monitor = parent.get_display().get_monitors().get_item(0) as Sit.Monitor;
                 if (monitor != null) {
                     var geo = monitor.geometry;
                     if (pw <= 0 || geo.width < pw) pw = geo.width;

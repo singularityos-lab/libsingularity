@@ -14,7 +14,7 @@ namespace Singularity {
         }
 
         private static FrameProbe? instance;
-        private HashTable<Gdk.FrameClock, Track> tracks = new HashTable<Gdk.FrameClock, Track>(direct_hash, direct_equal);
+        private HashTable<Sit.FrameClock, Track> tracks = new HashTable<Sit.FrameClock, Track>(direct_hash, direct_equal);
         private int64 window_start;
 
         public static void install() {

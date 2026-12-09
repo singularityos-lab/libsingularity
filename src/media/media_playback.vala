@@ -35,7 +35,7 @@ namespace Singularity.Widgets {
         public int64 position { get; private set; default = 0; }
 
         /** Cover art embedded in the stream tags, or null. */
-        public Gdk.Texture? cover { get; private set; default = null; }
+        public Sit.Texture? cover { get; private set; default = null; }
 
         /** Title from the stream tags, or null. */
         public string? title { get; private set; default = null; }
@@ -277,7 +277,7 @@ namespace Singularity.Widgets {
             var bytes = new Bytes(map.data);
             buffer.unmap(map);
             try {
-                cover = Gdk.Texture.from_bytes(bytes);
+                cover = Sit.Texture.from_bytes(bytes);
             } catch (Error e) {
                 cover = null;
             }

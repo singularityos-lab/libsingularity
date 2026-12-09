@@ -4,10 +4,10 @@ namespace Singularity.Style {
         private const int SIZE = 32;
 
         private static HashTable<string, string>? _cache = null;
-        private static Gsk.Renderer? _renderer = null;
+        private static Sit.Renderer? _renderer = null;
 
-        public static bool sample(GLib.Icon icon, out Gdk.RGBA color) {
-            color = Gdk.RGBA() { red = 0.5f, green = 0.5f, blue = 0.5f, alpha = 1 };
+        public static bool sample(GLib.Icon icon, out Sit.RGBA color) {
+            color = Sit.RGBA() { red = 0.5f, green = 0.5f, blue = 0.5f, alpha = 1 };
             if (_cache == null) _cache = new HashTable<string, string>(str_hash, str_equal);
             string? key = icon.to_string();
             if (key != null) {
@@ -20,7 +20,7 @@ namespace Singularity.Style {
         }
 
         private static string? compute(GLib.Icon icon) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return null;
             var paintable = Sit.IconTheme.get_for_display(display).lookup_by_gicon(icon, SIZE, 1, Sit.TextDirection.NONE, 0);
             var snapshot = new Sit.Snapshot();
@@ -28,7 +28,7 @@ namespace Singularity.Style {
             var node = snapshot.to_node();
             if (node == null) return null;
             if (_renderer == null) {
-                var renderer = new Gsk.CairoRenderer();
+                var renderer = new Sit.CairoRenderer();
                 try {
                     renderer.realize_for_display(display);
                 } catch (Error e) {

@@ -49,7 +49,7 @@ namespace Singularity.Widgets {
             });
         }
 
-        private static Gdk.Monitor? monitor_of(Widget widget) {
+        private static Sit.Monitor? monitor_of(Widget widget) {
             var native = widget.get_native();
             var surface = native != null ? native.get_surface() : null;
             if (surface == null) return null;
@@ -133,7 +133,7 @@ namespace Singularity.Widgets {
             item.halign = Align.FILL;
             item.has_submenu = true;
             item.clicked.connect(() => {
-                Gdk.Rectangle rect;
+                Sit.Rectangle rect;
                 bool has_rect = get_pointing_to(out rect);
                 popdown();
                 if (has_rect) sub.set_pointing_to(rect);
@@ -148,11 +148,11 @@ namespace Singularity.Widgets {
 
         public static void attach_editable(Widget host, bool with_undo = false) {
             var click = new Sit.GestureClick();
-            click.button = Gdk.BUTTON_SECONDARY;
+            click.button = Sit.BUTTON_SECONDARY;
             click.set_propagation_phase(Sit.PropagationPhase.CAPTURE);
             click.pressed.connect((n, x, y) => {
                 var menu = new ContextMenu(host);
-                Gdk.Rectangle rect = { (int) x, (int) y, 1, 1 };
+                Sit.Rectangle rect = { (int) x, (int) y, 1, 1 };
                 menu.set_pointing_to(rect);
 
                 if (with_undo) {

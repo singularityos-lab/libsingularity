@@ -1,5 +1,4 @@
 using Sit;
-using Gdk;
 
 namespace Singularity.Widgets {
 
@@ -95,7 +94,7 @@ namespace Singularity.Widgets {
             recent.margin_end = 6;
             recent.margin_bottom = 6;
             recent.picked.connect((hex) => {
-                var c = Gdk.RGBA();
+                var c = Sit.RGBA();
                 if (!c.parse(hex)) return;
                 _color = c;
                 _swatch.queue_draw();

@@ -40,8 +40,8 @@ namespace Singularity.Git {
             tag_meta = buffer.create_tag("meta", "foreground", "#888888");
         }
 
-        private Gdk.RGBA rgba(string hex) {
-            var c = Gdk.RGBA();
+        private Sit.RGBA rgba(string hex) {
+            var c = Sit.RGBA();
             c.parse(hex);
             return c;
         }

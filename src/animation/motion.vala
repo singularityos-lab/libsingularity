@@ -198,7 +198,7 @@ namespace Singularity {
             if (_gtk_settings != null) return;
             _gtk_settings = Sit.Settings.get_default();
             if (_gtk_settings == null) return;
-            _gtk_settings.notify["gtk-enable-animations"].connect(() => emit_changed());
+            _gtk_settings.notify["sit-enable-animations"].connect(() => emit_changed());
         }
 
         private void emit_changed() {
@@ -209,7 +209,7 @@ namespace Singularity {
         public bool animations_enabled {
             get {
                 track_gtk_settings();
-                return _gtk_settings == null || _gtk_settings.gtk_enable_animations;
+                return _gtk_settings == null || _gtk_settings.sit_enable_animations;
             }
         }
 
@@ -377,7 +377,7 @@ namespace Singularity {
             return Sit.get_major_version() > 4 || Sit.get_minor_version() >= 16;
         }
 
-        public void install_css(Gdk.Display? display = Gdk.Display.get_default()) {
+        public void install_css(Sit.Display? display = Sit.Display.get_default()) {
             track_gtk_settings();
             if (display == null || !css_variables_supported()) return;
             if (_css_provider == null) {
@@ -445,7 +445,7 @@ namespace Singularity {
             return animation;
         }
 
-        public static TimedAnimation tween_color(Sit.Widget widget, Gdk.RGBA from, Gdk.RGBA to,
+        public static TimedAnimation tween_color(Sit.Widget widget, Sit.RGBA from, Sit.RGBA to,
                                                  owned ColorCallback apply,
                                                  uint duration_ms = Duration.SMALL,
                                                  Curve curve = Curve.STANDARD) {
@@ -474,8 +474,8 @@ namespace Singularity {
             widget.set_size_request(width, height);
         }
 
-        public static Gdk.RGBA mix_rgba(Gdk.RGBA from, Gdk.RGBA to, double progress) {
-            Gdk.RGBA result = {
+        public static Sit.RGBA mix_rgba(Sit.RGBA from, Sit.RGBA to, double progress) {
+            Sit.RGBA result = {
                 (float) (from.red + (to.red - from.red) * progress),
                 (float) (from.green + (to.green - from.green) * progress),
                 (float) (from.blue + (to.blue - from.blue) * progress),
@@ -612,7 +612,7 @@ namespace Singularity {
             return texture.save_to_png(png_path);
         }
 
-        public static Gdk.Texture? capture_texture(Sit.Widget widget) {
+        public static Sit.Texture? capture_texture(Sit.Widget widget) {
             int width = widget.get_width();
             int height = widget.get_height();
             var native = widget.get_native();
@@ -633,7 +633,7 @@ namespace Singularity {
             }
             var viewport = Graphene.Rect();
             viewport.init(0, 0, width, height);
-            var node = snapshot.to_node() ?? new Gsk.ColorNode({ 0.0f, 0.0f, 0.0f, 0.0f }, viewport);
+            var node = snapshot.to_node() ?? new Sit.ColorNode({ 0.0f, 0.0f, 0.0f, 0.0f }, viewport);
             return renderer.render_texture(node, viewport);
         }
 
@@ -687,5 +687,5 @@ namespace Singularity {
         }
     }
 
-    public delegate void ColorCallback(Gdk.RGBA color);
+    public delegate void ColorCallback(Sit.RGBA color);
 }

@@ -1,5 +1,4 @@
 using Sit;
-using Gdk;
 
 namespace Singularity.Widgets {
 
@@ -149,7 +148,7 @@ namespace Singularity.Widgets {
          *
          * @param rect The rectangle (in the parent widget's coordinates) to point at.
          */
-        public void show_at_rect(Gdk.Rectangle rect) {
+        public void show_at_rect(Sit.Rectangle rect) {
             if (!visible) {
                 pointing_to = rect;
                 position = PositionType.TOP;

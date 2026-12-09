@@ -21,14 +21,14 @@ namespace Singularity.Animation {
             events.propagation_phase = Sit.PropagationPhase.CAPTURE;
             events.event.connect((event) => {
                 switch (event.get_event_type()) {
-                    case Gdk.EventType.BUTTON_PRESS:
-                    case Gdk.EventType.TOUCH_BEGIN:
+                    case Sit.EventType.BUTTON_PRESS:
+                    case Sit.EventType.TOUCH_BEGIN:
                         press.down();
                         break;
-                    case Gdk.EventType.BUTTON_RELEASE:
-                    case Gdk.EventType.TOUCH_END:
-                    case Gdk.EventType.TOUCH_CANCEL:
-                    case Gdk.EventType.GRAB_BROKEN:
+                    case Sit.EventType.BUTTON_RELEASE:
+                    case Sit.EventType.TOUCH_END:
+                    case Sit.EventType.TOUCH_CANCEL:
+                    case Sit.EventType.GRAB_BROKEN:
                         press.up();
                         break;
                     default:

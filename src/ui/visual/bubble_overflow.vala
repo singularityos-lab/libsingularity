@@ -705,7 +705,7 @@ namespace Singularity.Widgets {
 
         private static void _place (Widget w, bool rtl, int width, int x, int w_width, int height) {
             Graphene.Point origin = { rtl ? width - x - w_width : x, 0 };
-            w.allocate (w_width, height, -1, new Gsk.Transform ().translate (origin));
+            w.allocate (w_width, height, -1, new Sit.Transform ().translate (origin));
         }
 
         private void _park (BubbleItem item) {

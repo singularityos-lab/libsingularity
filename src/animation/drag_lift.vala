@@ -91,7 +91,7 @@ namespace Singularity.Animation {
                 Singularity.Motion.Duration.SMALL, Singularity.Motion.Curve.STANDARD);
         }
 
-        private void on_begin(Gdk.Drag drag) {
+        private void on_begin(Sit.DragOperation drag) {
             Singularity.Motion.tween(item, "opacity", DIM_OPACITY,
                 Singularity.Motion.Duration.SMALL, Singularity.Motion.Curve.STANDARD);
             if (!use_icon || item.get_width() <= 0) return;

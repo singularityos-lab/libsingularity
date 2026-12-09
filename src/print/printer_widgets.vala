@@ -78,15 +78,15 @@ namespace Singularity.Print {
             float w = get_width();
             float h = get_height();
             var rect = Graphene.Rect().init(0, 0, w, h);
-            var rr = Gsk.RoundedRect();
+            var rr = Sit.RoundedRect();
             rr.init_from_rect(rect, h / 2);
             var fg = get_color();
             snapshot.push_rounded_clip(rr);
-            var track = Gdk.RGBA() { red = fg.red, green = fg.green, blue = fg.blue, alpha = 0.12f };
+            var track = Sit.RGBA() { red = fg.red, green = fg.green, blue = fg.blue, alpha = 0.12f };
             snapshot.append_color(track, rect);
             if (marker.known) {
                 var c = marker.rgba();
-                if (c.red > 0.95 && c.green > 0.95 && c.blue > 0.95) c = Gdk.RGBA() { red = 0.8f, green = 0.8f, blue = 0.8f, alpha = 1 };
+                if (c.red > 0.95 && c.green > 0.95 && c.blue > 0.95) c = Sit.RGBA() { red = 0.8f, green = 0.8f, blue = 0.8f, alpha = 1 };
                 float fill = w * marker.level / 100.0f;
                 snapshot.append_color(c, Graphene.Rect().init(0, 0, fill, h));
             }

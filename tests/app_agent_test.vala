@@ -11,13 +11,13 @@ Subprocess? start_display(string runtime_dir) {
     try {
         var launcher = new SubprocessLauncher(SubprocessFlags.STDOUT_SILENCE | SubprocessFlags.STDERR_SILENCE);
         launcher.setenv("XDG_RUNTIME_DIR", runtime_dir, true);
-        var process = launcher.spawnv({ daemon, ":%d".printf(number), "-u", Path.build_filename(runtime_dir, "http.sock") });
-        string socket = Path.build_filename(runtime_dir, "broadway%d.socket".printf(number + 1));
+        var process = launcher.spawnv({ daemon, ":%d".printf(number), "-u", GLib.Path.build_filename(runtime_dir, "http.sock") });
+        string socket = GLib.Path.build_filename(runtime_dir, "broadway%d.socket".printf(number + 1));
         for (int i = 0; i < 100 && !FileUtils.test(socket, FileTest.EXISTS); i++) Thread.usleep(20000);
         if (!FileUtils.test(socket, FileTest.EXISTS)) return null;
         Environment.set_variable("XDG_RUNTIME_DIR", runtime_dir, true);
-        Environment.set_variable("GDK_BACKEND", "broadway", true);
-        Environment.set_variable("GSK_RENDERER", "cairo", true);
+        Environment.set_variable("SIT_BACKEND", "broadway", true);
+        Environment.set_variable("SIT_RENDERER", "cairo", true);
         Environment.set_variable("BROADWAY_DISPLAY", ":%d".printf(number), true);
         return process;
     } catch (Error e) {

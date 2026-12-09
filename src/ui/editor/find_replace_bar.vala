@@ -146,7 +146,7 @@ namespace Singularity.Widgets {
             var keys = new EventControllerKey();
             keys.propagation_phase = PropagationPhase.CAPTURE;
             keys.key_pressed.connect((keyval, keycode, state) => {
-                if (keyval != Gdk.Key.Escape || !_revealer.reveal_child) return false;
+                if (keyval != Sit.Key.Escape || !_revealer.reveal_child) return false;
                 _revealer.reveal_child = false;
                 closed();
                 return true;

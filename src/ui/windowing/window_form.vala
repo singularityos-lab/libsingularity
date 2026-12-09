@@ -68,7 +68,7 @@ namespace Singularity.Widgets {
                 _child.allocate(width, height, baseline, null);
                 return;
             }
-            var t = new Gsk.Transform().scale((float) f, (float) f);
+            var t = new Sit.Transform().scale((float) f, (float) f);
             _child.allocate((int) (width / f), (int) (height / f), -1, t);
         }
     }
@@ -141,14 +141,14 @@ namespace Singularity.Widgets {
         private const int POINTER_SIZE = 26;
 
         private unowned Window _win;
-        private Gdk.Surface? _surface = null;
+        private Sit.Surface? _surface = null;
         private ulong _enter_id = 0;
         private ulong _leave_id = 0;
         private ulong _ff_id = 0;
         private ulong _outputs_id = 0;
         private ulong _visible_id = 0;
-        private GenericArray<Gdk.Monitor> _entered = new GenericArray<Gdk.Monitor>();
-        private Gdk.Monitor? _monitor = null;
+        private GenericArray<Sit.Monitor> _entered = new GenericArray<Sit.Monitor>();
+        private Sit.Monitor? _monitor = null;
         private bool _we_fullscreened = false;
         private ulong _fullscreen_id = 0;
         private uint _moves = 0;
@@ -246,7 +246,7 @@ namespace Singularity.Widgets {
             _entered.remove_range(0, _entered.length);
         }
 
-        private Gdk.Monitor? pick_monitor() {
+        private Sit.Monitor? pick_monitor() {
             if (_monitor != null && _entered.find(_monitor, null)) return _monitor;
             if (_entered.length > 0) return _entered[0];
             return FormFactor.monitor_of(_win);
@@ -687,17 +687,17 @@ namespace Singularity.Widgets {
             }
         }
 
-        private bool on_key(uint keyval, uint keycode, Gdk.ModifierType state) {
-            var held = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK;
+        private bool on_key(uint keyval, uint keycode, Sit.ModifierType state) {
+            var held = Sit.ModifierType.CONTROL_MASK | Sit.ModifierType.ALT_MASK | Sit.ModifierType.SUPER_MASK;
             if ((state & held) != 0) return false;
             if (compat) return pointer_key(keyval);
-            bool nav = keyval == Gdk.Key.Up || keyval == Gdk.Key.Down || keyval == Gdk.Key.Left || keyval == Gdk.Key.Right
-                || keyval == Gdk.Key.Return || keyval == Gdk.Key.KP_Enter || keyval == Gdk.Key.Escape || keyval == Gdk.Key.BackSpace;
+            bool nav = keyval == Sit.Key.Up || keyval == Sit.Key.Down || keyval == Sit.Key.Left || keyval == Sit.Key.Right
+                || keyval == Sit.Key.Return || keyval == Sit.Key.KP_Enter || keyval == Sit.Key.Escape || keyval == Sit.Key.BackSpace;
             if (nav && _restore_source != 0) {
                 Source.remove(_restore_source);
                 _restore_source = 0;
             }
-            if (keyval == Gdk.Key.Up || keyval == Gdk.Key.Down || keyval == Gdk.Key.Left || keyval == Gdk.Key.Right) {
+            if (keyval == Sit.Key.Up || keyval == Sit.Key.Down || keyval == Sit.Key.Left || keyval == Sit.Key.Right) {
                 _win.focus_visible = true;
                 _user_moved = true;
                 _moves++;
@@ -710,31 +710,31 @@ namespace Singularity.Widgets {
             bool at_end = editing && editable.get_position() >= editable.get_text().char_count();
             if (editing && _text_keys.key(_win, keyval)) return true;
             bool custom = focus != null && !editing && !is_target(focus) && !in_head(focus) && !in_chrome(focus) && is_candidate(focus);
-            bool arrow = keyval == Gdk.Key.Up || keyval == Gdk.Key.Down || keyval == Gdk.Key.Left || keyval == Gdk.Key.Right;
+            bool arrow = keyval == Sit.Key.Up || keyval == Sit.Key.Down || keyval == Sit.Key.Left || keyval == Sit.Key.Right;
             if (custom && arrow && focus is ScrolledWindow) {
-                int sdx = keyval == Gdk.Key.Left ? -1 : (keyval == Gdk.Key.Right ? 1 : 0);
-                int sdy = keyval == Gdk.Key.Up ? -1 : (keyval == Gdk.Key.Down ? 1 : 0);
+                int sdx = keyval == Sit.Key.Left ? -1 : (keyval == Sit.Key.Right ? 1 : 0);
+                int sdy = keyval == Sit.Key.Up ? -1 : (keyval == Sit.Key.Down ? 1 : 0);
                 scroll_content(focus, sdx, sdy);
                 return true;
             }
-            if (custom && (keyval == Gdk.Key.Up || keyval == Gdk.Key.Down || keyval == Gdk.Key.Left || keyval == Gdk.Key.Right)) return false;
+            if (custom && (keyval == Sit.Key.Up || keyval == Sit.Key.Down || keyval == Sit.Key.Left || keyval == Sit.Key.Right)) return false;
             switch (keyval) {
-                case Gdk.Key.Up:
+                case Sit.Key.Up:
                     return move(0, -1);
-                case Gdk.Key.Down:
+                case Sit.Key.Down:
                     return move(0, 1);
-                case Gdk.Key.Left:
+                case Sit.Key.Left:
                     return editing && !at_start ? false : move(-1, 0);
-                case Gdk.Key.Right:
+                case Sit.Key.Right:
                     return editing && !at_end ? false : move(1, 0);
-                case Gdk.Key.Escape:
+                case Sit.Key.Escape:
                     return go_back();
-                case Gdk.Key.BackSpace:
+                case Sit.Key.BackSpace:
                     return editing ? false : go_back();
-                case Gdk.Key.Menu:
+                case Sit.Key.Menu:
                     return _win.popup_app_menu();
-                case Gdk.Key.Return:
-                case Gdk.Key.KP_Enter:
+                case Sit.Key.Return:
+                case Sit.Key.KP_Enter:
                     return editing ? false : ok_down(focus);
                 default:
                     return false;
@@ -790,8 +790,8 @@ namespace Singularity.Widgets {
             return true;
         }
 
-        private void on_key_up(uint keyval, uint keycode, Gdk.ModifierType state) {
-            if (keyval != Gdk.Key.Return && keyval != Gdk.Key.KP_Enter) return;
+        private void on_key_up(uint keyval, uint keycode, Sit.ModifierType state) {
+            if (keyval != Sit.Key.Return && keyval != Sit.Key.KP_Enter) return;
             var target = _ok_target;
             _ok_target = null;
             if (_ok_source != 0) {
@@ -1046,15 +1046,15 @@ namespace Singularity.Widgets {
         private bool pointer_key(uint keyval) {
             int dx = 0, dy = 0;
             switch (keyval) {
-                case Gdk.Key.Up: dy = -1; break;
-                case Gdk.Key.Down: dy = 1; break;
-                case Gdk.Key.Left: dx = -1; break;
-                case Gdk.Key.Right: dx = 1; break;
-                case Gdk.Key.Return:
-                case Gdk.Key.KP_Enter:
+                case Sit.Key.Up: dy = -1; break;
+                case Sit.Key.Down: dy = 1; break;
+                case Sit.Key.Left: dx = -1; break;
+                case Sit.Key.Right: dx = 1; break;
+                case Sit.Key.Return:
+                case Sit.Key.KP_Enter:
                     click_at_pointer();
                     return true;
-                case Gdk.Key.Escape:
+                case Sit.Key.Escape:
                     _win.minimize();
                     return true;
                 default:

@@ -8,16 +8,16 @@
 #include <string.h>
 #include <gmodule.h>
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 #include <wayland-client.h>
-#include <gdk/wayland/gdkwayland.h>
+#include <sit/display/wayland/sitwayland.h>
 #include "singularity-blur-unstable-v1-client-protocol.h"
 #endif
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 
-typedef gboolean (*NativeSurfaceEffect)(GdkSurface *, int,
-		const GdkRectangle *, guint);
+typedef gboolean (*NativeSurfaceEffect)(SitSurface *, int,
+		const SitRectangle *, guint);
 
 static NativeSurfaceEffect
 get_native_surface_effect(void)
@@ -140,14 +140,14 @@ void
 singularity_surface_effect_set(SitWidget *widget, uint32_t mode,
 		int x, int y, int width, int height, uint32_t strength)
 {
-#ifdef GDK_WINDOWING_WAYLAND
-	GdkDisplay *gdk_display = sit_widget_get_display(widget);
-	if (!GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
+#ifdef SIT_WINDOWING_WAYLAND
+	SitDisplay *sit_display = sit_widget_get_display(widget);
+	if (!SIT_IS_WAYLAND_DISPLAY(sit_display)) {
 		return;
 	}
 
-	GdkSurface *gdk_surface = sit_native_get_surface(SIT_NATIVE(widget));
-	if (!gdk_surface || !GDK_IS_WAYLAND_SURFACE(gdk_surface)) {
+	SitSurface *sit_surface = sit_native_get_surface(SIT_NATIVE(widget));
+	if (!sit_surface || !SIT_IS_WAYLAND_SURFACE(sit_surface)) {
 		return;
 	}
 
@@ -162,21 +162,21 @@ singularity_surface_effect_set(SitWidget *widget, uint32_t mode,
 		mode = ZSINGULARITY_BLUR_V1_MODE_GLASS;
 	}
 	if (native_set) {
-		GdkRectangle region = {x, y, width, height};
-		native_set(gdk_surface, (int)mode,
+		SitRectangle region = {x, y, width, height};
+		native_set(sit_surface, (int)mode,
 			width > 0 && height > 0 ? &region : NULL, strength);
 		return;
 	}
 
-	struct wl_display *display = gdk_wayland_display_get_wl_display(
-		GDK_WAYLAND_DISPLAY(gdk_display));
+	struct wl_display *display = sit_wayland_display_get_wl_display(
+		SIT_WAYLAND_DISPLAY(sit_display));
 	struct zsingularity_blur_manager_v1 *manager = get_manager(display);
 	if (!manager) {
 		return;
 	}
 
-	struct wl_surface *surface = gdk_wayland_surface_get_wl_surface(
-		GDK_WAYLAND_SURFACE(gdk_surface));
+	struct wl_surface *surface = sit_wayland_surface_get_wl_surface(
+		SIT_WAYLAND_SURFACE(sit_surface));
 	if (!surface) {
 		return;
 	}
@@ -225,8 +225,8 @@ singularity_surface_effect_set(SitWidget *widget, uint32_t mode,
 		}
 		if (width > 0 && height > 0) {
 			struct wl_compositor *compositor =
-				gdk_wayland_display_get_wl_compositor(
-					GDK_WAYLAND_DISPLAY(gdk_display));
+				sit_wayland_display_get_wl_compositor(
+					SIT_WAYLAND_DISPLAY(sit_display));
 			if (compositor) {
 				struct wl_region *region =
 					wl_compositor_create_region(compositor);
@@ -255,12 +255,12 @@ singularity_surface_effect_set(SitWidget *widget, uint32_t mode,
 #endif
 }
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 
-typedef cairo_region_t *(*NativeBorderRegion)(SitWidget *, SitWidget *, GskTransform *);
-typedef gboolean (*NativeRegionEffect)(GdkSurface *, int,
+typedef cairo_region_t *(*NativeBorderRegion)(SitWidget *, SitWidget *, SitTransform *);
+typedef gboolean (*NativeRegionEffect)(SitSurface *, int,
         const cairo_region_t *, guint);
-typedef gboolean (*NativeCornerRadius)(GdkSurface *, guint);
+typedef gboolean (*NativeCornerRadius)(SitSurface *, guint);
 
 struct card_effect {
 	cairo_region_t *region;
@@ -277,7 +277,7 @@ destroy_card_effect(gpointer data)
 
 #endif
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 
 static gboolean
 get_region_api(NativeBorderRegion *border_region, NativeRegionEffect *set_region)
@@ -302,7 +302,7 @@ get_region_api(NativeBorderRegion *border_region, NativeRegionEffect *set_region
 }
 
 static void
-set_corner_radius(GdkSurface *surface, SitWidget **shapes, int n_shapes)
+set_corner_radius(SitSurface *surface, SitWidget **shapes, int n_shapes)
 {
 	static gsize initialized;
 	static NativeCornerRadius native_set_radius;
@@ -321,17 +321,17 @@ set_corner_radius(GdkSurface *surface, SitWidget **shapes, int n_shapes)
 	}
 	float radius = 0;
 	for (int i = 0; i < n_shapes; i++) {
-		GskRoundedRect box;
+		SitRoundedRect box;
 		if (shapes[i] && sit_widget_get_mapped(shapes[i])
 				&& singularity_widget_get_border_box(shapes[i], &box)) {
-			radius = fmaxf(radius, box.corner[GSK_CORNER_TOP_LEFT].width);
+			radius = fmaxf(radius, box.corner[SIT_RECT_CORNER_TOP_LEFT].width);
 		}
 	}
 	native_set_radius(surface, (guint)roundf(radius));
 }
 
 static gboolean
-apply_region(GdkSurface *surface, NativeRegionEffect set_region,
+apply_region(SitSurface *surface, NativeRegionEffect set_region,
 		cairo_region_t *region, uint32_t mode, uint32_t strength,
 		gboolean update_input)
 {
@@ -348,7 +348,7 @@ apply_region(GdkSurface *surface, NativeRegionEffect set_region,
 		return FALSE;
 	}
 	if (update_input) {
-		gdk_surface_set_input_region(surface, region);
+		sit_surface_set_input_region(surface, region);
 	}
 	if (!effect) {
 		effect = calloc(1, sizeof(*effect));
@@ -367,17 +367,17 @@ apply_region(GdkSurface *surface, NativeRegionEffect set_region,
 
 static gboolean
 set_widget_effect(SitWidget *window, SitWidget *bin,
-		SitWidget *card, GskTransform *transform, uint32_t mode,
+		SitWidget *card, SitTransform *transform, uint32_t mode,
 		uint32_t strength, gboolean visible, gboolean update_input)
 {
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 	NativeBorderRegion border_region;
 	NativeRegionEffect set_region;
 	if (!get_region_api(&border_region, &set_region) || !sit_widget_get_mapped(window)) {
 		return FALSE;
 	}
-	GdkSurface *surface = sit_native_get_surface(SIT_NATIVE(window));
-	if (!surface || !GDK_IS_WAYLAND_SURFACE(surface)) {
+	SitSurface *surface = sit_native_get_surface(SIT_NATIVE(window));
+	if (!surface || !SIT_IS_WAYLAND_SURFACE(surface)) {
 		return FALSE;
 	}
 
@@ -397,14 +397,14 @@ gboolean
 singularity_surface_effect_set_shapes(SitWidget *window, SitWidget **shapes,
 		int n_shapes, uint32_t mode, uint32_t strength)
 {
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 	NativeBorderRegion border_region;
 	NativeRegionEffect set_region;
 	if (!get_region_api(&border_region, &set_region) || !sit_widget_get_mapped(window)) {
 		return FALSE;
 	}
-	GdkSurface *surface = sit_native_get_surface(SIT_NATIVE(window));
-	if (!surface || !GDK_IS_WAYLAND_SURFACE(surface)) {
+	SitSurface *surface = sit_native_get_surface(SIT_NATIVE(window));
+	if (!surface || !SIT_IS_WAYLAND_SURFACE(surface)) {
 		return FALSE;
 	}
 
@@ -431,7 +431,7 @@ singularity_surface_effect_set_shapes(SitWidget *window, SitWidget **shapes,
 
 gboolean
 singularity_surface_effect_set_card(SitWidget *window, SitWidget *bin,
-		SitWidget *card, GskTransform *transform, uint32_t mode,
+		SitWidget *card, SitTransform *transform, uint32_t mode,
 		uint32_t strength, gboolean visible)
 {
 	return set_widget_effect(window, bin, card, transform, mode, strength,
@@ -447,9 +447,9 @@ singularity_surface_effect_set_frame(SitWidget *window, SitWidget *frame,
 }
 
 gboolean
-singularity_widget_get_border_box(SitWidget *widget, GskRoundedRect *box)
+singularity_widget_get_border_box(SitWidget *widget, SitRoundedRect *box)
 {
-	typedef void (*NativeBorderBox)(SitWidget *, GskRoundedRect *);
+	typedef void (*NativeBorderBox)(SitWidget *, SitRoundedRect *);
 	static gsize initialized;
 	static NativeBorderBox border_box;
 	if (g_once_init_enter(&initialized)) {
@@ -488,9 +488,9 @@ singularity_window_set_border_widget(SitWindow *window, SitWidget *frame)
 }
 
 gboolean
-singularity_widget_set_visual_transform(SitWidget *widget, GskTransform *transform)
+singularity_widget_set_visual_transform(SitWidget *widget, SitTransform *transform)
 {
-	typedef gboolean (*NativeTransform)(SitWidget *, GskTransform *);
+	typedef gboolean (*NativeTransform)(SitWidget *, SitTransform *);
 	static gsize initialized;
 	static NativeTransform set_transform;
 	if (g_once_init_enter(&initialized)) {
@@ -524,9 +524,9 @@ singularity_widget_set_visual_opacity(SitWidget *widget, double opacity)
 }
 
 gboolean
-singularity_widget_set_visual_clip(SitWidget *widget, const GskRoundedRect * clip)
+singularity_widget_set_visual_clip(SitWidget *widget, const SitRoundedRect * clip)
 {
-	typedef gboolean (*NativeVisual)(SitWidget *, const GskRoundedRect *);
+	typedef gboolean (*NativeVisual)(SitWidget *, const SitRoundedRect *);
 	static gsize initialized;
 	static NativeVisual set_visual;
 	if (g_once_init_enter(&initialized)) {
@@ -551,7 +551,7 @@ typedef struct {
 } NativeGlass;
 
 typedef gboolean (*NativeWidgetGlass)(SitWidget *, const NativeGlass *);
-typedef void (*NativeSnapshotGlass)(SitSnapshot *, const GskRoundedRect *, const NativeGlass *);
+typedef void (*NativeSnapshotGlass)(SitSnapshot *, const SitRoundedRect *, const NativeGlass *);
 
 typedef gboolean (*NativeGlassAccelerated)(SitWidget *);
 
@@ -606,7 +606,7 @@ singularity_widget_set_glass(SitWidget *widget, gboolean enabled, float blur,
 }
 
 gboolean
-singularity_snapshot_append_glass(SitSnapshot *snapshot, const GskRoundedRect *shape,
+singularity_snapshot_append_glass(SitSnapshot *snapshot, const SitRoundedRect *shape,
 		float blur, float refraction, float bezel, float zoom, float saturation, float opacity)
 {
 	NativeGlass glass = { blur, refraction, bezel, zoom, saturation, opacity };

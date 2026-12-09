@@ -13,7 +13,7 @@ namespace Singularity.Remote {
         private const int TOLERANCE = 6;
         private const uint OPAQUE = 250;
 
-        public static Gdk.RGBA? sample (int fd, uint fourcc, uint width, uint height, uint stride, uint offset, uint row) {
+        public static Sit.RGBA? sample (int fd, uint fourcc, uint width, uint height, uint stride, uint offset, uint row) {
             int red_at;
             int blue_at;
             bool alpha;
@@ -39,7 +39,7 @@ namespace Singularity.Remote {
             return agreed (seen);
         }
 
-        public static bool same (Gdk.RGBA? first, Gdk.RGBA? second) {
+        public static bool same (Sit.RGBA? first, Sit.RGBA? second) {
             if (first == null || second == null) return first == null && second == null;
             return first.equal (second);
         }
@@ -54,7 +54,7 @@ namespace Singularity.Remote {
             return fourcc == FOURCC_ARGB8888 || fourcc == FOURCC_XRGB8888;
         }
 
-        private static Gdk.RGBA? agreed (uint32[] seen) {
+        private static Sit.RGBA? agreed (uint32[] seen) {
             int best = 0;
             int most = 0;
             for (int i = 0; i < seen.length; i++) {
@@ -69,7 +69,7 @@ namespace Singularity.Remote {
             }
             uint32 chosen = seen[best];
             if (most < AGREEING || (chosen & 0xff) < OPAQUE) return null;
-            return Gdk.RGBA () {
+            return Sit.RGBA () {
                 red = (float) (chosen >> 24) / 255f,
                 green = (float) ((chosen >> 16) & 0xff) / 255f,
                 blue = (float) ((chosen >> 8) & 0xff) / 255f,

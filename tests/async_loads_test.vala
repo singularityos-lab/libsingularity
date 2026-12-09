@@ -67,7 +67,7 @@ static void test_load_bytes_missing() {
 static void test_load_texture() {
     var file = File.new_for_path(write_png("full.png", 300, 200));
     bool done = false;
-    Gdk.Texture? texture = null;
+    Sit.Texture? texture = null;
     Async.load_texture.begin(file, Async.Qos.INTERACTIVE, null, (o, r) => {
         try {
             texture = Async.load_texture.end(r);
@@ -84,8 +84,8 @@ static void test_load_image_scaled() {
     var file = File.new_for_path(write_png("big.png", 1000, 500));
     var small = File.new_for_path(write_png("small.png", 40, 30));
     bool done = false;
-    Gdk.Texture? scaled = null;
-    Gdk.Texture? kept = null;
+    Sit.Texture? scaled = null;
+    Sit.Texture? kept = null;
     Async.load_image.begin(file, 200, Async.Qos.USER, null, (o, r) => {
         try {
             scaled = Async.load_image.end(r);
@@ -110,8 +110,8 @@ static void test_thumbnails() {
     var thumbs = new Async.Thumbnails("async-loads-test");
     var file = File.new_for_path(write_png("photo.png", 800, 600));
     int finished = 0;
-    Gdk.Texture? first = null;
-    Gdk.Texture? second = null;
+    Sit.Texture? first = null;
+    Sit.Texture? second = null;
     unowned Thread<void*> main_thread = Thread.self<void*>();
     thumbs.load.begin(file, 128, Async.Qos.UTILITY, null, (o, r) => {
         try {
@@ -145,7 +145,7 @@ static void test_thumbnails() {
 
     var again = new Async.Thumbnails("async-loads-test");
     bool done = false;
-    Gdk.Texture? cached = null;
+    Sit.Texture? cached = null;
     again.load.begin(file, 128, Async.Qos.UTILITY, null, (o, r) => {
         try {
             cached = again.load.end(r);
@@ -169,7 +169,7 @@ static void test_thumbnails_not_image() {
         error("%s", e.message);
     }
     bool done = false;
-    Gdk.Texture? texture = null;
+    Sit.Texture? texture = null;
     thumbs.load.begin(File.new_for_path(path), 128, Async.Qos.UTILITY, null, (o, r) => {
         try {
             texture = thumbs.load.end(r);

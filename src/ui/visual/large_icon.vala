@@ -10,7 +10,7 @@ namespace Singularity.Widgets {
     public string large_icon_name (string name) {
         if (!name.has_suffix ("-symbolic")) return name;
         string color = name.substring (0, name.length - "-symbolic".length);
-        var display = Gdk.Display.get_default ();
+        var display = Sit.Display.get_default ();
         if (display == null) return name;
         var paintable = Sit.IconTheme.get_for_display (display).lookup_icon (color, null, 64, 1, Sit.TextDirection.NONE, 0);
         var file = paintable.get_file ();

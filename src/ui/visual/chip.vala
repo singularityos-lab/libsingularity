@@ -96,7 +96,7 @@ namespace Singularity.Widgets {
             _rename_text.activate.connect (() => _finish_rename (true));
             var rename_keys = new EventControllerKey ();
             rename_keys.key_pressed.connect ((keyval, code, state) => {
-                if (keyval != Gdk.Key.Escape) return false;
+                if (keyval != Sit.Key.Escape) return false;
                 _finish_rename (false);
                 return true;
             });
@@ -114,7 +114,7 @@ namespace Singularity.Widgets {
             append (_close_btn);
 
             var menu_click = new GestureClick ();
-            menu_click.button = Gdk.BUTTON_SECONDARY;
+            menu_click.button = Sit.BUTTON_SECONDARY;
             menu_click.propagation_phase = PropagationPhase.CAPTURE;
             menu_click.pressed.connect ((n_press, x, y) => {
                 if (_renaming) return;
@@ -135,7 +135,7 @@ namespace Singularity.Widgets {
         private void _on_body_clicked () {
             if (_renaming) return;
             int64 now = get_monotonic_time ();
-            int interval = get_settings ().gtk_double_click_time;
+            int interval = get_settings ().sit_double_click_time;
             bool is_double = _last_click > 0 && now - _last_click <= interval * 1000;
             _last_click = is_double ? 0 : now;
             activated ();
@@ -149,7 +149,7 @@ namespace Singularity.Widgets {
             pop.add_css_class ("singularity-app-menu");
             pop.has_arrow = false;
             pop.set_parent (this);
-            Gdk.Rectangle rect = { (int) x, (int) y, 1, 1 };
+            Sit.Rectangle rect = { (int) x, (int) y, 1, 1 };
             pop.pointing_to = rect;
             pop.closed.connect (() => Idle.add (() => {
                 pop.unparent ();
@@ -201,12 +201,12 @@ namespace Singularity.Widgets {
          *
          * @param color The dot colour, or null to remove the dot.
          */
-        public void set_color (Gdk.RGBA? color) {
+        public void set_color (Sit.RGBA? color) {
             if (color == null) {
                 set_prefix (null);
                 return;
             }
-            Gdk.RGBA fill = color;
+            Sit.RGBA fill = color;
             var dot = new DrawingArea ();
             dot.content_width  = 8;
             dot.content_height = 8;
@@ -214,7 +214,7 @@ namespace Singularity.Widgets {
             dot.set_draw_func ((area, cr, width, height) => {
                 cr.arc (width / 2.0, height / 2.0,
                         double.min (width, height) / 2.0, 0, 2 * Math.PI);
-                Gdk.cairo_set_source_rgba (cr, fill);
+                Sit.cairo_set_source_rgba (cr, fill);
                 cr.fill ();
             });
             set_prefix (dot);
@@ -479,12 +479,12 @@ namespace Singularity.Widgets {
             chip.set_data<bool> ("singularity-chip-drag-installed", true);
 
             var src = new Sit.DragSource ();
-            src.set_actions (Gdk.DragAction.MOVE);
+            src.set_actions (Sit.DragAction.MOVE);
             string cid = chip.chip_id;
             ChipDragPayload? payload = null;
             src.prepare.connect ((x, y) => {
                 payload = new ChipDragPayload (this, cid);
-                return new Gdk.ContentProvider.for_value (payload);
+                return new Sit.ContentProvider.for_value (payload);
             });
             // A translucent live copy of the chip follows the cursor (the
             // "ghost"); the original is dimmed in place so it reads as the slot
@@ -506,7 +506,7 @@ namespace Singularity.Widgets {
                 chip.remove_css_class ("chip-dragging");
                 _clear_drop_marks ();
                 if (payload == null) return false;
-                payload.cancelled = reason == Gdk.DragCancelReason.ERROR;
+                payload.cancelled = reason == Sit.DragCancelReason.ERROR;
                 if (detachable && !payload.handled && !payload.cancelled) {
                     _queue_detach (payload);
                     return true;
@@ -518,12 +518,12 @@ namespace Singularity.Widgets {
 
             if (!reorderable) return;
 
-            var tgt = new Sit.DropTarget (typeof (ChipDragPayload), Gdk.DragAction.MOVE);
+            var tgt = new Sit.DropTarget (typeof (ChipDragPayload), Sit.DragAction.MOVE);
             // While hovering, mark which side of this chip the drop will land on
             // so the user sees where the dragged chip is going.
             tgt.motion.connect ((x, y) => {
                 _mark_drop (chip, x > (chip.get_width () / 2));
-                return Gdk.DragAction.MOVE;
+                return Sit.DragAction.MOVE;
             });
             tgt.leave.connect (() => {
                 chip.remove_css_class ("drop-before");
@@ -592,7 +592,7 @@ namespace Singularity.Widgets {
             if (!detachable || root == null) return;
 
             var target = new DropTarget (typeof (ChipDragPayload),
-                                         Gdk.DragAction.MOVE);
+                                         Sit.DragAction.MOVE);
             target.drop.connect ((value, x, y) => {
                 var payload = value.get_object () as ChipDragPayload;
                 if (payload == null || payload.owner != this) return false;
@@ -773,7 +773,7 @@ namespace Singularity.Widgets {
          * @param id    The chip's unique identifier.
          * @param color The dot colour, or null to remove the dot.
          */
-        public void set_chip_color (string id, Gdk.RGBA? color) {
+        public void set_chip_color (string id, Sit.RGBA? color) {
             var chip = _find (id);
             if (chip != null) chip.set_color (color);
         }

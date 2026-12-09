@@ -87,7 +87,7 @@ namespace Singularity.Print {
             return true;
         }
 
-        public static Cairo.ImageSurface surface_from_texture(Gdk.Texture texture) {
+        public static Cairo.ImageSurface surface_from_texture(Sit.Texture texture) {
             var surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, texture.get_width(), texture.get_height());
             surface.flush();
             unowned uint8[] data = surface.get_data();

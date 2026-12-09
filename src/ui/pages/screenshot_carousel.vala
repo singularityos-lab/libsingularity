@@ -19,7 +19,7 @@ namespace Singularity.Widgets {
         private Sit.Box        _dots_box;
         private Sit.Widget[]   _dot_widgets;
 
-        private Gdk.Paintable?[] _images;
+        private Sit.Paintable?[] _images;
         private int _current = 0;
         private ImageViewer? _viewer = null;
 
@@ -29,7 +29,7 @@ namespace Singularity.Widgets {
             Object (orientation: Sit.Orientation.VERTICAL, spacing: 8);
 
             count   = urls.length;
-            _images = new Gdk.Paintable?[count];
+            _images = new Sit.Paintable?[count];
 
             if (count == 0) {
                 visible = false;
@@ -104,7 +104,7 @@ namespace Singularity.Widgets {
         }
 
         /** Provide a loaded texture for slot @index. */
-        public void set_image (int index, Gdk.Paintable paintable) {
+        public void set_image (int index, Sit.Paintable paintable) {
             if (index < 0 || index >= count) return;
             _images[index] = paintable;
             if (index == _current)

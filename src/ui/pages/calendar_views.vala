@@ -84,7 +84,7 @@ namespace Singularity.Widgets {
         public static void tint(Widget widget, string? color) {
             if (color_providers == null) color_providers = new HashMap<string, CssProvider>();
             string hex = color != null && color != "" ? color : "#3584e4";
-            var rgba = Gdk.RGBA();
+            var rgba = Sit.RGBA();
             if (!rgba.parse(hex)) {
                 hex = "#3584e4";
                 rgba.parse(hex);
@@ -100,7 +100,7 @@ namespace Singularity.Widgets {
                     + ".%s.cal-event-chip { padding: 1px 2px; min-height: 18px; border-radius: 5px; }\n".printf(key)
                     + ".%s.cal-timed-event { padding: 1px 4px; border-radius: 6px; }\n".printf(key));
                 color_providers[key] = provider;
-                StyleContext.add_provider_for_display(Gdk.Display.get_default(), provider, STYLE_PROVIDER_PRIORITY_USER + 5);
+                StyleContext.add_provider_for_display(Sit.Display.get_default(), provider, STYLE_PROVIDER_PRIORITY_USER + 5);
             }
             widget.add_css_class(key);
         }
@@ -776,8 +776,8 @@ namespace Singularity.Widgets {
             }
         }
 
-        private bool _position_child (Overlay ov, Widget widget, out Gdk.Rectangle rect) {
-            rect = Gdk.Rectangle ();
+        private bool _position_child (Overlay ov, Widget widget, out Sit.Rectangle rect) {
+            rect = Sit.Rectangle ();
             int width = ov.get_width ();
             if (widget == _now_line) {
                 var now = new DateTime.now_local ();
@@ -926,7 +926,7 @@ namespace Singularity.Widgets {
                 drag.set_state (EventSequenceState.CLAIMED);
                 chip.set_data<bool> ("dragged", true);
                 chip.add_css_class ("dragging");
-                if ((drag.get_current_event_state () & Gdk.ModifierType.CONTROL_MASK) != 0) chip.add_css_class ("copying");
+                if ((drag.get_current_event_state () & Sit.ModifierType.CONTROL_MASK) != 0) chip.add_css_class ("copying");
                 else chip.remove_css_class ("copying");
                 var slot = chip.get_data<TimedSlot> ("slot");
                 slot.offset_x = (int) dx;
@@ -934,7 +934,7 @@ namespace Singularity.Widgets {
                 chip.get_parent ().queue_allocate ();
             });
             drag.drag_end.connect ((dx, dy) => {
-                bool copy = (drag.get_current_event_state () & Gdk.ModifierType.CONTROL_MASK) != 0;
+                bool copy = (drag.get_current_event_state () & Sit.ModifierType.CONTROL_MASK) != 0;
                 chip.remove_css_class ("dragging");
                 chip.remove_css_class ("copying");
                 var slot = chip.get_data<TimedSlot> ("slot");

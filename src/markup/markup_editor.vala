@@ -56,10 +56,10 @@ namespace Singularity.Widgets {
             return key.str;
         }
 
-        private Gdk.Texture source_texture() {
+        private Sit.Texture source_texture() {
             var surface = document.redacted_source();
             var bytes = new Bytes(surface.get_data()[0:surface.get_stride() * surface.get_height()]);
-            return new Gdk.MemoryTexture(surface.get_width(), surface.get_height(), Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride());
+            return new Sit.MemoryTexture(surface.get_width(), surface.get_height(), Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride());
         }
 
         private void build() {
@@ -197,7 +197,7 @@ namespace Singularity.Widgets {
 
             var colors = new Box(Orientation.HORIZONTAL, 6);
             foreach (var spec in PALETTE) {
-                var rgba = Gdk.RGBA();
+                var rgba = Sit.RGBA();
                 rgba.parse(spec);
                 var swatch = new Button();
                 swatch.add_css_class("markup-color");
@@ -295,35 +295,35 @@ namespace Singularity.Widgets {
             redo_button.sensitive = document.can_redo;
         }
 
-        private bool on_key(uint keyval, uint keycode, Gdk.ModifierType state) {
+        private bool on_key(uint keyval, uint keycode, Sit.ModifierType state) {
             if (text_entry != null) return false;
-            bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-            bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-            if (ctrl && (keyval == Gdk.Key.z || keyval == Gdk.Key.Z)) {
+            bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+            bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+            if (ctrl && (keyval == Sit.Key.z || keyval == Sit.Key.Z)) {
                 if (shift) document.redo(); else document.undo();
                 return true;
             }
-            if (ctrl && (keyval == Gdk.Key.y || keyval == Gdk.Key.Y)) {
+            if (ctrl && (keyval == Sit.Key.y || keyval == Sit.Key.Y)) {
                 document.redo();
                 return true;
             }
-            if (ctrl || (state & Gdk.ModifierType.ALT_MASK) != 0) return false;
+            if (ctrl || (state & Sit.ModifierType.ALT_MASK) != 0) return false;
             if (live_text.active) return false;
             switch (keyval) {
-                case Gdk.Key.Delete:
-                case Gdk.Key.BackSpace:
+                case Sit.Key.Delete:
+                case Sit.Key.BackSpace:
                     canvas.delete_selected();
                     return true;
-                case Gdk.Key.v: set_tool(Tool.SELECT); return true;
-                case Gdk.Key.a: set_tool(Tool.ARROW); return true;
-                case Gdk.Key.r: set_tool(Tool.RECTANGLE); return true;
-                case Gdk.Key.o: set_tool(Tool.ELLIPSE); return true;
-                case Gdk.Key.p: set_tool(Tool.PEN); return true;
-                case Gdk.Key.h: set_tool(Tool.HIGHLIGHTER); return true;
-                case Gdk.Key.t: set_tool(Tool.TEXT); return true;
-                case Gdk.Key.n: set_tool(Tool.STEP); return true;
-                case Gdk.Key.b: set_tool(Tool.REDACT); return true;
-                case Gdk.Key.c: set_tool(Tool.CROP); return true;
+                case Sit.Key.v: set_tool(Tool.SELECT); return true;
+                case Sit.Key.a: set_tool(Tool.ARROW); return true;
+                case Sit.Key.r: set_tool(Tool.RECTANGLE); return true;
+                case Sit.Key.o: set_tool(Tool.ELLIPSE); return true;
+                case Sit.Key.p: set_tool(Tool.PEN); return true;
+                case Sit.Key.h: set_tool(Tool.HIGHLIGHTER); return true;
+                case Sit.Key.t: set_tool(Tool.TEXT); return true;
+                case Sit.Key.n: set_tool(Tool.STEP); return true;
+                case Sit.Key.b: set_tool(Tool.REDACT); return true;
+                case Sit.Key.c: set_tool(Tool.CROP); return true;
                 default: return false;
             }
         }
@@ -347,7 +347,7 @@ namespace Singularity.Widgets {
             text_entry.activate.connect(() => commit_text());
             var keys = new EventControllerKey();
             keys.key_pressed.connect((keyval) => {
-                if (keyval == Gdk.Key.Escape) {
+                if (keyval == Sit.Key.Escape) {
                     cancel_text();
                     return true;
                 }

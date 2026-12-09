@@ -127,9 +127,9 @@ namespace Singularity.Widgets {
         public override void snapshot(Snapshot snapshot) {
             var bounds = Graphene.Rect().init(0, 0, get_width(), get_height());
             var cr = snapshot.append_cairo(bounds);
-            Gdk.RGBA ink = get_color();
+            Sit.RGBA ink = get_color();
             if (error) {
-                ink = Gdk.RGBA();
+                ink = Sit.RGBA();
                 ink.parse("#e5534b");
             }
             double radius = cell() * 0.12;

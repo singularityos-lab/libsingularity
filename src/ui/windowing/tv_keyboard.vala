@@ -47,8 +47,8 @@ namespace Singularity.Widgets {
                 _typed_on = focus;
                 _typed = false;
             }
-            if (Gdk.keyval_to_unicode(keyval) > 31) _typed = true;
-            if (keyval != Gdk.Key.Return && keyval != Gdk.Key.KP_Enter) return false;
+            if (Sit.keyval_to_unicode(keyval) > 31) _typed = true;
+            if (keyval != Sit.Key.Return && keyval != Sit.Key.KP_Enter) return false;
             if (_typed) return false;
             return open(win, focus, editable);
         }
@@ -61,24 +61,24 @@ namespace Singularity.Widgets {
             }
             try {
                 switch (keyval) {
-                    case Gdk.Key.Up:
+                    case Sit.Key.Up:
                         keyboard.navigate("up");
                         return true;
-                    case Gdk.Key.Down:
+                    case Sit.Key.Down:
                         keyboard.navigate("down");
                         return true;
-                    case Gdk.Key.Left:
+                    case Sit.Key.Left:
                         keyboard.navigate("left");
                         return true;
-                    case Gdk.Key.Right:
+                    case Sit.Key.Right:
                         keyboard.navigate("right");
                         return true;
-                    case Gdk.Key.Return:
-                    case Gdk.Key.KP_Enter:
+                    case Sit.Key.Return:
+                    case Sit.Key.KP_Enter:
                         keyboard.activate();
                         return true;
-                    case Gdk.Key.Escape:
-                    case Gdk.Key.Back:
+                    case Sit.Key.Escape:
+                    case Sit.Key.Back:
                         keyboard.close();
                         return true;
                     default:

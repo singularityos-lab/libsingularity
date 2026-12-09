@@ -106,9 +106,9 @@ namespace Singularity.Scene {
 
     public class Material : Object {
         [GIR (visible = false)]
-        public Gdk.RGBA color = Gdk.RGBA () { red = 0.8f, green = 0.8f, blue = 0.8f, alpha = 1 };
+        public Sit.RGBA color = Sit.RGBA () { red = 0.8f, green = 0.8f, blue = 0.8f, alpha = 1 };
         [GIR (visible = false)]
-        public Gdk.RGBA? back_color;
+        public Sit.RGBA? back_color;
         public double roughness = 0.7;
         public double metallic;
         public double sheen;
@@ -345,7 +345,7 @@ namespace Singularity.Scene {
             public float[] data = new float[256];
             public int used;
 
-            public void push (Vec3 p, Gdk.RGBA c) {
+            public void push (Vec3 p, Sit.RGBA c) {
                 if (used + 7 > data.length) data.resize (data.length * 2);
                 data[used++] = (float) p.x;
                 data[used++] = (float) p.y;
@@ -372,17 +372,17 @@ namespace Singularity.Scene {
             return b;
         }
 
-        public void point (Vec3 p, Gdk.RGBA color, double size = 8, bool depth = false) {
+        public void point (Vec3 p, Sit.RGBA color, double size = 8, bool depth = false) {
             batch (0, size, depth).push (p, color);
         }
 
-        public void line (Vec3 a, Vec3 b, Gdk.RGBA color, double width = 2, bool depth = false) {
+        public void line (Vec3 a, Vec3 b, Sit.RGBA color, double width = 2, bool depth = false) {
             var bt = batch (1, width, depth);
             bt.push (a, color);
             bt.push (b, color);
         }
 
-        public void polyline (Vec3[] pts, Gdk.RGBA color, double width = 2, bool depth = false, bool closed = false) {
+        public void polyline (Vec3[] pts, Sit.RGBA color, double width = 2, bool depth = false, bool closed = false) {
             var bt = batch (1, width, depth);
             for (int i = 0; i + 1 < pts.length; i++) {
                 bt.push (pts[i], color);
@@ -394,14 +394,14 @@ namespace Singularity.Scene {
             }
         }
 
-        public void triangle (Vec3 a, Vec3 b, Vec3 c, Gdk.RGBA color, bool depth = false) {
+        public void triangle (Vec3 a, Vec3 b, Vec3 c, Sit.RGBA color, bool depth = false) {
             var bt = batch (2, 0, depth);
             bt.push (a, color);
             bt.push (b, color);
             bt.push (c, color);
         }
 
-        public void circle (Vec3 center, Vec3 normal, double radius, Gdk.RGBA color, double width = 2, bool depth = false) {
+        public void circle (Vec3 center, Vec3 normal, double radius, Sit.RGBA color, double width = 2, bool depth = false) {
             var n = normal.normalized ();
             var a = (n.x.abs () < 0.9 ? Vec3 (1, 0, 0) : Vec3 (0, 1, 0)).cross (n).normalized ();
             var b = n.cross (a);

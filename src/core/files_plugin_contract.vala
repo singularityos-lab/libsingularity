@@ -5,7 +5,7 @@ namespace Singularity {
 
     public interface FileIconProvider : Object {
         public abstract bool matches(GLib.File file, string? content_type);
-        public abstract async Gdk.Paintable? load_icon(GLib.File file, int size);
+        public abstract async Sit.Paintable? load_icon(GLib.File file, int size);
     }
 
     public interface FilesPlugin : Object {
@@ -152,7 +152,7 @@ namespace Singularity {
             try {
                 kf.load_from_file(path, KeyFileFlags.NONE);
                 if (!kf.has_group(GROUP)) return null;
-                string base_name = Path.get_basename(path);
+                string base_name = GLib.Path.get_basename(path);
                 string id = kf.has_key(GROUP, "Id") ? kf.get_string(GROUP, "Id")
                     : base_name.substring(0, base_name.last_index_of("."));
                 string label = kf.get_locale_string(GROUP, "Name", null);
@@ -177,7 +177,7 @@ namespace Singularity {
 
         public override void activate(GLib.File[] files) {
             base.activate(files);
-            var ctx = Gdk.Display.get_default()?.get_app_launch_context();
+            var ctx = Sit.Display.get_default()?.get_app_launch_context();
             var list = new GLib.List<GLib.File>();
             foreach (var f in files) list.append(f);
             try {
@@ -246,7 +246,7 @@ namespace Singularity {
                     }
                     return Source.REMOVE;
                 });
-                info.launch(null, Gdk.Display.get_default()?.get_app_launch_context());
+                info.launch(null, Sit.Display.get_default()?.get_app_launch_context());
                 yield;
                 Bus.unwatch_name(watch);
                 if (appeared) {

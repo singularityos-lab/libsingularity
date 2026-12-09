@@ -46,7 +46,7 @@ namespace Singularity.Annotations {
     }
 
     public abstract class Item : Object {
-        public Gdk.RGBA color { get; set; }
+        public Sit.RGBA color { get; set; }
         public double stroke { get; set; default = 4; }
 
         public abstract void draw(Cairo.Context cr);
@@ -551,7 +551,7 @@ namespace Singularity.Annotations {
             _crop = { 0, 0, width, height };
         }
 
-        public static Document from_texture(Gdk.Texture texture) {
+        public static Document from_texture(Sit.Texture texture) {
             var surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, texture.get_width(), texture.get_height());
             surface.flush();
             texture.download(surface.get_data(), surface.get_stride());
@@ -560,7 +560,7 @@ namespace Singularity.Annotations {
         }
 
         public static Document from_file(File file) throws Error {
-            return from_texture(Gdk.Texture.from_file(file));
+            return from_texture(Sit.Texture.from_file(file));
         }
 
         public bool can_undo {
@@ -717,10 +717,10 @@ namespace Singularity.Annotations {
             return surface;
         }
 
-        public Gdk.Texture to_texture() {
+        public Sit.Texture to_texture() {
             var surface = render();
             var bytes = new Bytes(surface.get_data()[0:surface.get_stride() * surface.get_height()]);
-            return new Gdk.MemoryTexture(surface.get_width(), surface.get_height(), Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride());
+            return new Sit.MemoryTexture(surface.get_width(), surface.get_height(), Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, surface.get_stride());
         }
 
         public void save_png(string path) throws Error {
@@ -740,7 +740,7 @@ namespace Singularity.Annotations {
             cr.paint();
             base_surface.flush();
             var bytes = new Bytes(base_surface.get_data()[0:base_surface.get_stride() * h]);
-            var texture = new Gdk.MemoryTexture(w, h, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, base_surface.get_stride());
+            var texture = new Sit.MemoryTexture(w, h, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, bytes, base_surface.get_stride());
             string png = Base64.encode(texture.save_to_png_bytes().get_data());
             var svg = new StringBuilder();
             svg.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");

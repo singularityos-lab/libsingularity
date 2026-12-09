@@ -18,14 +18,14 @@ namespace Singularity.Widgets {
         private const float CORNER_RADIUS = 12.0f;
 
         [CCode (cname = "singularity_widget_get_border_box", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool get_native_border_box(Sit.Widget widget, out Gsk.RoundedRect box);
+        private static extern bool get_native_border_box(Sit.Widget widget, out Sit.RoundedRect box);
 
         public RoundedFrame() {
             Object(orientation: Sit.Orientation.VERTICAL, spacing: 0);
         }
 
         public override void snapshot(Sit.Snapshot snap) {
-            Gsk.RoundedRect border_box;
+            Sit.RoundedRect border_box;
             if (get_native_border_box(this, out border_box)) {
                 snap.push_rounded_clip(border_box);
                 base.snapshot(snap);
@@ -57,7 +57,7 @@ namespace Singularity.Widgets {
             Graphene.Rect bounds = Graphene.Rect();
             bounds.init(0.0f, 0.0f, w, h);
 
-            Gsk.RoundedRect rounded = Gsk.RoundedRect();
+            Sit.RoundedRect rounded = Sit.RoundedRect();
             rounded.init_from_rect(bounds, radius);
 
             snap.push_rounded_clip(rounded);
@@ -156,9 +156,9 @@ namespace Singularity.Widgets {
         public bool floating_bubbles { get { return !_force_ssd && !_legacy_titlebar; } }
         public bool content_window_controls { get; set; default = false; }
 
-        private Gdk.RGBA? _band_color = null;
+        private Sit.RGBA? _band_color = null;
 
-        private static double _band_luminance (Gdk.RGBA color) {
+        private static double _band_luminance (Sit.RGBA color) {
             return 0.2126 * _linear (color.red) + 0.7152 * _linear (color.green) + 0.0722 * _linear (color.blue);
         }
 
@@ -166,7 +166,7 @@ namespace Singularity.Widgets {
             return channel <= 0.04045 ? channel / 12.92 : Math.pow ((channel + 0.055) / 1.055, 2.4);
         }
 
-        public Gdk.RGBA? band_color {
+        public Sit.RGBA? band_color {
             get { return _band_color; }
             set {
                 if (_band_color == null && value == null) return;
@@ -679,14 +679,14 @@ namespace Singularity.Widgets {
             var display = get_display();
             if (display == null) return;
 
-            Gdk.Monitor? monitor = display.get_monitor_at_surface(surface);
+            Sit.Monitor? monitor = display.get_monitor_at_surface(surface);
             if (monitor == null) {
                 var list = display.get_monitors();
-                monitor = list.get_item(0) as Gdk.Monitor;
+                monitor = list.get_item(0) as Sit.Monitor;
             }
             if (monitor == null) return;
 
-            Gdk.Rectangle geom = monitor.get_geometry();
+            Sit.Rectangle geom = monitor.get_geometry();
 
             // Reserve space for the top panel (~46 px) and a small margin (8 px each side)
             const int PANEL_H  = 46;
@@ -971,7 +971,7 @@ namespace Singularity.Widgets {
             var menu = new ContextMenu (content_area);
             Graphene.Rect bounds;
             if (bubble.compute_bounds (content_area, out bounds)) {
-                var rect = Gdk.Rectangle ();
+                var rect = Sit.Rectangle ();
                 rect.x = (int) bounds.origin.x;
                 rect.y = (int) bounds.origin.y;
                 rect.width = (int) bounds.size.width;
@@ -1314,8 +1314,8 @@ namespace Singularity.Widgets {
             _auto_sidebar_toggle.visible = show;
         }
 
-        private bool _on_adaptive_key(uint keyval, uint keycode, Gdk.ModifierType state) {
-            if (keyval == Gdk.Key.Escape) {
+        private bool _on_adaptive_key(uint keyval, uint keycode, Sit.ModifierType state) {
+            if (keyval == Sit.Key.Escape) {
                 if (_drawer_open) {
                     _set_drawer_open(false);
                     return true;
@@ -1326,15 +1326,15 @@ namespace Singularity.Widgets {
                 }
                 return false;
             }
-            var held = Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
-                | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK;
+            var held = Sit.ModifierType.CONTROL_MASK | Sit.ModifierType.SHIFT_MASK
+                | Sit.ModifierType.ALT_MASK | Sit.ModifierType.SUPER_MASK;
             bool plain = (state & held) == 0;
-            if (keyval == Gdk.Key.F10 && plain && _app_menu_popover != null) {
+            if (keyval == Sit.Key.F10 && plain && _app_menu_popover != null) {
                 if (application != null && application.get_actions_for_accel("F10").length > 0)
                     return false;
                 return popup_app_menu();
             }
-            if (keyval == Gdk.Key.F9 && plain && _has_sidebar()) {
+            if (keyval == Sit.Key.F9 && plain && _has_sidebar()) {
                 if (application != null && application.get_actions_for_accel("F9").length > 0)
                     return false;
                 _toggle_sidebar_from_user();
@@ -1402,7 +1402,7 @@ namespace Singularity.Widgets {
             if (_bubble_bar != null && _bubble_bar.search_expanded) _bubble_bar.collapse_search();
             if (_app_menu_btn == null) {
                 int w = content_area.get_width();
-                Gdk.Rectangle rect = { int.max(0, w - 24), 8, 1, 1 };
+                Sit.Rectangle rect = { int.max(0, w - 24), 8, 1, 1 };
                 _app_menu_popover.set_pointing_to(rect);
             }
             _app_menu_popover.popup();

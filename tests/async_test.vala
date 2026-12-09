@@ -39,13 +39,13 @@ static void test_run_value() {
 
 static void test_run_object() {
     bool done = false;
-    Gdk.Texture? texture = null;
-    Async.run.begin<Gdk.Texture>((c) => {
+    Sit.Texture? texture = null;
+    Async.run.begin<Sit.Texture>((c) => {
         var bytes = new Bytes(new uint8[16 * 16 * 4]);
-        return new Gdk.MemoryTexture(16, 16, Gdk.MemoryFormat.R8G8B8A8, bytes, 16 * 4);
+        return new Sit.MemoryTexture(16, 16, Sit.MemoryFormat.R8G8B8A8, bytes, 16 * 4);
     }, Async.Qos.INTERACTIVE, null, (o, r) => {
         try {
-            texture = Async.run.end<Gdk.Texture>(r);
+            texture = Async.run.end<Sit.Texture>(r);
         } catch (Error e) {
             assert_not_reached();
         }

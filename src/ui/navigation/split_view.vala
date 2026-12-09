@@ -102,9 +102,9 @@ namespace Singularity.Widgets {
                 _separator.set_child_visible (true);
                 _detail.set_child_visible (true);
                 _list.allocate (list_w, height, baseline, null);
-                var t = new Gsk.Transform ().translate ({ list_w, 0 });
+                var t = new Sit.Transform ().translate ({ list_w, 0 });
                 _separator.allocate (snat, height, baseline, t);
-                t = new Gsk.Transform ().translate ({ list_w + snat, 0 });
+                t = new Sit.Transform ().translate ({ list_w + snat, 0 });
                 _detail.allocate (int.max (0, width - list_w - snat), height, baseline, t);
             }
 

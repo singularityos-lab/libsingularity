@@ -52,12 +52,12 @@ namespace Singularity {
         public abstract bool matches(string app_id);
 
         /**
-         * Optional icon override. Return a `Gdk.Paintable` to replace the
+         * Optional icon override. Return a `Sit.Paintable` to replace the
          * default app icon (used for album art), or `null` to keep the
          * default icon. The dock automatically composes the original app
          * icon as a small badge in the bottom-right corner when overridden.
          */
-        public abstract Gdk.Paintable? get_icon_override(string app_id);
+        public abstract Sit.Paintable? get_icon_override(string app_id);
 
         /**
          * Optional widget to inject in the dock item's suffix slot (to the

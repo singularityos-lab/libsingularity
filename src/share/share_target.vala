@@ -85,7 +85,7 @@ namespace Singularity {
         }
 
         public override void activate(Widgets.ShareSheet sheet, ShareContent content) {
-            var ctx = Gdk.Display.get_default()?.get_app_launch_context();
+            var ctx = Sit.Display.get_default()?.get_app_launch_context();
             try {
                 if (content.has_files || (content.has_uris && text_action == null)) {
                     string[] list = {};

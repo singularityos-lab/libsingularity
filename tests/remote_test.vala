@@ -56,7 +56,7 @@ void main (string[] args) {
         assert (RemoteDisplay.needs_shift ('>'));
         assert (!RemoteDisplay.needs_shift ('a'));
         assert (!RemoteDisplay.needs_shift ('-'));
-        assert (!RemoteDisplay.needs_shift (Gdk.Key.Return));
+        assert (!RemoteDisplay.needs_shift (Sit.Key.Return));
     });
 
     Test.add_func ("/remote/des-vector", () => {

@@ -1,5 +1,4 @@
 using Sit;
-using Gdk;
 
 namespace Singularity {
 
@@ -15,7 +14,7 @@ namespace Singularity.Widgets {
     public class MediaPlayerCard : Box {
         private Stack cover_stack;
         private Picture cover_art_picture;
-        private Gdk.Texture? _bg_texture = null;  // disegnata in snapshot(), non come widget
+        private Sit.Texture? _bg_texture = null;  // disegnata in snapshot(), non come widget
         private Image cover_art_icon;
         private Label title_label;
         private Label artist_label;
@@ -247,7 +246,7 @@ namespace Singularity.Widgets {
                 float h = (float) get_height ();
                 var rect = Graphene.Rect ();
                 rect.init (0, 0, w, h);
-                var rrect = Gsk.RoundedRect ();
+                var rrect = Sit.RoundedRect ();
                 rrect.init_from_rect (rect, 12);
                 snap.push_rounded_clip (rrect);
 
@@ -269,13 +268,13 @@ namespace Singularity.Widgets {
 
                 // velo accent color semitrasparente
                 // velo accent leggero
-                var tint = Gdk.RGBA ();
+                var tint = Sit.RGBA ();
                 tint.parse (accent_hex);
                 tint.alpha = 0.22f;
                 snap.append_color (tint, rect);
 
                 // layer scuro per desaturare e scurire
-                var dark = Gdk.RGBA ();
+                var dark = Sit.RGBA ();
                 dark.red = 0.0f; dark.green = 0.0f; dark.blue = 0.0f;
                 dark.alpha = 0.45f;
                 snap.append_color (dark, rect);
@@ -793,12 +792,12 @@ namespace Singularity.Widgets {
                     // made the whole card huge). The blurred background below is
                     // a drawn paintable, not a widget, so it stays higher-res.
                     var pixbuf = Compute.load_scaled(path, 64, 64, true);
-                    var texture = Gdk.Texture.for_pixbuf(pixbuf);
+                    var texture = Imaging.texture_from_pixbuf(pixbuf);
                     cover_art_picture.set_paintable(texture);
                     cover_stack.visible_child_name = "art";
                     try {
                         var bg_pixbuf = Compute.load_scaled(path, 384, 384, true);
-                        _bg_texture = Gdk.Texture.for_pixbuf(bg_pixbuf);
+                        _bg_texture = Imaging.texture_from_pixbuf(bg_pixbuf);
                     } catch { _bg_texture = texture; }
                     queue_draw();
                 } catch (Error e) {
@@ -826,9 +825,9 @@ namespace Singularity.Widgets {
                         double bg_scale = double.min(384.0 / pixbuf.width, 384.0 / pixbuf.height);
                         int bg_w = int.max(1, (int)(pixbuf.width * bg_scale));
                         int bg_h = int.max(1, (int)(pixbuf.height * bg_scale));
-                        _bg_texture = Gdk.Texture.for_pixbuf(pixbuf.scale_simple(bg_w, bg_h, Gdk.InterpType.BILINEAR));
+                        _bg_texture = Imaging.texture_from_pixbuf(pixbuf.scale_simple(bg_w, bg_h, Gdk.InterpType.BILINEAR));
                     } else {
-                        _bg_texture = Gdk.Texture.for_pixbuf(pixbuf);
+                        _bg_texture = Imaging.texture_from_pixbuf(pixbuf);
                     }
                     queue_draw();
                     if (pixbuf.width > 64 || pixbuf.height > 64) {
@@ -837,7 +836,7 @@ namespace Singularity.Widgets {
                         int new_h = (int)(pixbuf.height * scale);
                         pixbuf = pixbuf.scale_simple(new_w, new_h, Gdk.InterpType.BILINEAR);
                     }
-                    cover_art_picture.set_paintable(Gdk.Texture.for_pixbuf(pixbuf));
+                    cover_art_picture.set_paintable(Imaging.texture_from_pixbuf(pixbuf));
                     cover_stack.visible_child_name = "art";
                 } else {
                     cover_stack.visible_child_name = "icon";

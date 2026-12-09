@@ -12,7 +12,7 @@ void test_inside_palette () {
 
 void test_rgba_matches_hex () {
     var color = Singularity.PresenceColors.rgba_for_id ("screen-a");
-    var expected = Gdk.RGBA ();
+    var expected = Sit.RGBA ();
     expected.parse (Singularity.PresenceColors.for_id ("screen-a"));
     assert (color.equal (expected));
 }

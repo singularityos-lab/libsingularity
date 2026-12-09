@@ -8,17 +8,17 @@ scrollbar button {
   padding: 0;
   border: none;
   background: none;
-  -gtk-icon-source: none;
+  -sit-icon-source: none;
 }
 
 check,
 radio {
-  -gtk-icon-source: none;
+  -sit-icon-source: none;
 }
 
 button.popup.text-button {
   padding-right: 8px;
-  background-image: -gtk-icontheme("pan-down-symbolic");
+  background-image: -sit-icontheme("pan-down-symbolic");
   background-repeat: no-repeat;
   background-origin: content-box;
   background-position: right center;

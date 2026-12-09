@@ -11,7 +11,7 @@ namespace Singularity.Equations {
         private double _width_pt;
         private double _ascent_pt;
         private double _descent_pt;
-        private Gdk.Texture? _texture;
+        private Sit.Texture? _texture;
 
         public bool display { get; set; default = true; }
         public Justification justification { get; set; default = Justification.CENTER_GROUP; }
@@ -68,7 +68,7 @@ namespace Singularity.Equations {
             get { return _descent_pt; }
         }
 
-        public Gdk.Texture? texture {
+        public Sit.Texture? texture {
             get { return _texture; }
         }
 
@@ -205,28 +205,28 @@ namespace Singularity.Equations {
             return sb.str;
         }
 
-        public Gdk.ContentProvider content_provider() {
-            Gdk.ContentProvider[] parts = {};
+        public Sit.ContentProvider content_provider() {
+            Sit.ContentProvider[] parts = {};
             var mml = new Bytes(mathml_for_display().data);
-            parts += new Gdk.ContentProvider.for_bytes("application/mathml+xml", mml);
-            parts += new Gdk.ContentProvider.for_bytes("application/mathml-presentation+xml", mml);
-            parts += new Gdk.ContentProvider.for_bytes("MathML", mml);
-            parts += new Gdk.ContentProvider.for_bytes("MathML Presentation", mml);
-            parts += new Gdk.ContentProvider.for_bytes(OMML_MIME, new Bytes(to_omml().data));
-            parts += new Gdk.ContentProvider.for_bytes("text/html", new Bytes(to_word_html().data));
+            parts += new Sit.ContentProvider.for_bytes("application/mathml+xml", mml);
+            parts += new Sit.ContentProvider.for_bytes("application/mathml-presentation+xml", mml);
+            parts += new Sit.ContentProvider.for_bytes("MathML", mml);
+            parts += new Sit.ContentProvider.for_bytes("MathML Presentation", mml);
+            parts += new Sit.ContentProvider.for_bytes(OMML_MIME, new Bytes(to_omml().data));
+            parts += new Sit.ContentProvider.for_bytes("text/html", new Bytes(to_word_html().data));
             if (surface != null) {
                 var buf = new ByteArray();
                 surface.write_to_png_stream((data) => {
                     buf.append(data);
                     return Cairo.Status.SUCCESS;
                 });
-                parts += new Gdk.ContentProvider.for_bytes("image/png", new Bytes(buf.data));
+                parts += new Sit.ContentProvider.for_bytes("image/png", new Bytes(buf.data));
             }
             string l = latex;
             var val = GLib.Value(typeof(string));
             val.set_string(l != "" ? l : mathml_for_display());
-            parts += new Gdk.ContentProvider.for_value(val);
-            return new Gdk.ContentProvider.union(parts);
+            parts += new Sit.ContentProvider.for_value(val);
+            return new Sit.ContentProvider.union(parts);
         }
 
         public static string helper_program() {
@@ -299,7 +299,7 @@ namespace Singularity.Equations {
                 return;
             }
             try {
-                _texture = Gdk.Texture.from_filename(path);
+                _texture = Sit.Texture.from_filename(path);
             } catch (Error e) {
                 _texture = null;
             }

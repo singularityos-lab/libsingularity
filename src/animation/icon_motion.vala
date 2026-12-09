@@ -92,15 +92,15 @@ namespace Singularity.Animation {
     }
 
 #if IRIDE
-    private class IconFrame : Object, Gdk.Paintable {
-        private Gdk.Texture? texture;
+    private class IconFrame : Object, Sit.Paintable {
+        private Sit.Texture? texture;
         private int side;
 
         public IconFrame(int side) {
             this.side = side;
         }
 
-        public void show(Gdk.Texture texture) {
+        public void show(Sit.Texture texture) {
             this.texture = texture;
             invalidate_contents();
         }
@@ -117,7 +117,7 @@ namespace Singularity.Animation {
             return 1.0;
         }
 
-        public void snapshot(Gdk.Snapshot snapshot, double width, double height) {
+        public void snapshot(Sit.SnapshotBase snapshot, double width, double height) {
             if (texture != null) texture.snapshot(snapshot, width, height);
         }
     }
@@ -140,7 +140,7 @@ namespace Singularity.Animation {
         private IconFrame shown;
         private string? icon_name;
         private GLib.Icon? gicon;
-        private Gdk.Paintable? paintable;
+        private Sit.Paintable? paintable;
 
         private IconPlayback(Sit.Image image) {
             base(image);
@@ -168,9 +168,9 @@ namespace Singularity.Animation {
             bool dark = false;
             string? hex = null;
             var gs = image.get_settings();
-            if (gs.get_class().find_property("gtk-icon-accent") != null) {
-                gs.get("gtk-icon-dark", out dark, "gtk-icon-accent", out hex);
-                var color = Gdk.RGBA();
+            if (gs.get_class().find_property("sit-icon-accent") != null) {
+                gs.get("sit-icon-dark", out dark, "sit-icon-accent", out hex);
+                var color = Sit.RGBA();
                 if (hex != null && hex != "" && color.parse(hex)) {
                     self.accent = ((uint32) Math.round(color.red * 255) << 16)
                         | ((uint32) Math.round(color.green * 255) << 8)
@@ -240,7 +240,7 @@ namespace Singularity.Animation {
                 if (global::Iride.frame(white.get_data(), wanted, msec, white_work, white_pixels) != 0) return false;
                 if (global::Iride.tint(pixels, white_pixels, accent, pixels) != 0) return false;
             }
-            shown.show(new Gdk.MemoryTexture((int) side, (int) side, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED,
+            shown.show(new Sit.MemoryTexture((int) side, (int) side, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED,
                 new Bytes(pixels), side * 4));
             return true;
         }

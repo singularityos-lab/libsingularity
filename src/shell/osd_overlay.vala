@@ -243,7 +243,7 @@ namespace Singularity.Shell {
             });
         }
 
-        public void show_media(Gdk.Paintable? cover, string app_id, string title, string artist, bool playing) {
+        public void show_media(Sit.Paintable? cover, string app_id, string title, string artist, bool playing) {
             show_page(_media);
             _artwork.cover = cover;
             _artwork.set_app(app_id);

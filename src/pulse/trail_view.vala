@@ -90,17 +90,17 @@ namespace Singularity.Pulse {
             double ox = w / 2.0 - (min_x + max_x) / 2.0 * scale;
             double oy = h / 2.0 - (min_y + max_y) / 2.0 * scale;
 
-            Gdk.RGBA color = get_color();
+            Sit.RGBA color = get_color();
             var glow_color = color;
             glow_color.alpha = (float) (color.alpha * 0.22 * fade);
-            var glow = new Gsk.Stroke(WIDTH * 3.2f);
-            glow.set_line_cap(Gsk.LineCap.ROUND);
-            glow.set_line_join(Gsk.LineJoin.ROUND);
+            var glow = new Sit.Stroke(WIDTH * 3.2f);
+            glow.set_line_cap(Sit.LineCap.ROUND);
+            glow.set_line_join(Sit.LineJoin.ROUND);
             snapshot.append_stroke(build(points, 0, points.length - 1, scale, ox, oy), glow, glow_color);
 
-            var line = new Gsk.Stroke(WIDTH);
-            line.set_line_cap(Gsk.LineCap.BUTT);
-            line.set_line_join(Gsk.LineJoin.ROUND);
+            var line = new Sit.Stroke(WIDTH);
+            line.set_line_cap(Sit.LineCap.BUTT);
+            line.set_line_join(Sit.LineJoin.ROUND);
             int pieces = int.min(12, points.length - 1);
             int step = (points.length - 1 + pieces - 1) / pieces;
             for (int start = 0; start < points.length - 1; start += step) {
@@ -114,13 +114,13 @@ namespace Singularity.Pulse {
             var tip = color;
             tip.alpha = (float) (color.alpha * fade);
             var last = points[points.length - 1];
-            var dot = new Gsk.PathBuilder();
+            var dot = new Sit.PathBuilder();
             dot.add_circle({ (float) (ox + last.x * scale), (float) (oy + last.y * scale) }, WIDTH * 0.9f);
-            snapshot.append_fill(dot.to_path(), Gsk.FillRule.WINDING, tip);
+            snapshot.append_fill(dot.to_path(), Sit.FillRule.WINDING, tip);
         }
 
-        private static Gsk.Path build(Point[] points, int start, int end, double scale, double ox, double oy) {
-            var builder = new Gsk.PathBuilder();
+        private static Sit.Path build(Point[] points, int start, int end, double scale, double ox, double oy) {
+            var builder = new Sit.PathBuilder();
             float px = (float) (ox + points[start].x * scale);
             float py = (float) (oy + points[start].y * scale);
             builder.move_to(px, py);

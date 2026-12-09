@@ -245,10 +245,10 @@ namespace Singularity.Migration {
 
         public static async Report certify(Sit.Application app) throws Error {
             var settings = Sit.Settings.get_default();
-            bool blink = settings.gtk_cursor_blink;
-            bool animations = settings.gtk_enable_animations;
-            settings.gtk_cursor_blink = false;
-            settings.gtk_enable_animations = false;
+            bool blink = settings.sit_cursor_blink;
+            bool animations = settings.sit_enable_animations;
+            settings.sit_cursor_blink = false;
+            settings.sit_enable_animations = false;
             app.hold();
             try {
                 foreach (var w in windows_of(app)) {
@@ -297,8 +297,8 @@ namespace Singularity.Migration {
                 report.exact = differences.size == 0;
                 return report;
             } finally {
-                settings.gtk_cursor_blink = blink;
-                settings.gtk_enable_animations = animations;
+                settings.sit_cursor_blink = blink;
+                settings.sit_enable_animations = animations;
                 app.release();
             }
         }
@@ -326,8 +326,8 @@ namespace Singularity.Migration {
             var node = snapshot.to_node();
             if (node == null) return null;
             var texture = native.get_renderer().render_texture(node, Graphene.Rect().init(0, 0, width, height));
-            var downloader = new Gdk.TextureDownloader(texture);
-            downloader.set_format(Gdk.MemoryFormat.R8G8B8A8);
+            var downloader = new Sit.TextureDownloader(texture);
+            downloader.set_format(Sit.MemoryFormat.R8G8B8A8);
             size_t stride;
             var bytes = downloader.download_bytes(out stride);
             var packed = new ByteArray.sized(width * height * 4);

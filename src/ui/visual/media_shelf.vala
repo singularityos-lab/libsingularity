@@ -46,7 +46,7 @@ namespace Singularity.Widgets {
             _icon.pixel_size = bare ? side * 3 / 4 : int.max(32, side / 2);
         }
 
-        public Gdk.Paintable? paintable {
+        public Sit.Paintable? paintable {
             get { return _picture.paintable; }
             set {
                 _picture.paintable = value;

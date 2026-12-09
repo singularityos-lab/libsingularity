@@ -291,25 +291,25 @@ namespace Singularity {
             return contents.strip();
         }
 
-        public static int monitor_width(Gdk.Monitor monitor) {
+        public static int monitor_width(Sit.Monitor monitor) {
             return (int) Math.round(monitor.get_geometry().width * monitor.get_scale());
         }
 
-        public static int monitor_height(Gdk.Monitor monitor) {
+        public static int monitor_height(Sit.Monitor monitor) {
             return (int) Math.round(monitor.get_geometry().height * monitor.get_scale());
         }
 
-        public bool is_inner(Gdk.Monitor? monitor) {
+        public bool is_inner(Sit.Monitor? monitor) {
             if (description == null || monitor == null) return false;
             return description.is_inner(monitor.get_connector() ?? "", monitor_width(monitor), monitor_height(monitor));
         }
 
-        public bool is_cover(Gdk.Monitor? monitor) {
+        public bool is_cover(Sit.Monitor? monitor) {
             if (description == null || monitor == null) return false;
             return description.is_cover(monitor.get_connector() ?? "", monitor_width(monitor), monitor_height(monitor));
         }
 
-        public bool hinge_crosses(Gdk.Monitor? monitor) {
+        public bool hinge_crosses(Sit.Monitor? monitor) {
             return is_inner(monitor) && !convertible && posture == FoldPosture.HALF_OPEN;
         }
 
@@ -317,11 +317,11 @@ namespace Singularity {
             get { return description != null && description.clamshell; }
         }
 
-        public bool wants_glance(Gdk.Monitor? monitor) {
+        public bool wants_glance(Sit.Monitor? monitor) {
             return clamshell && is_cover(monitor);
         }
 
-        public bool wants_tablet(Gdk.Monitor? monitor) {
+        public bool wants_tablet(Sit.Monitor? monitor) {
             if (clamshell || !is_inner(monitor)) return false;
             return !convertible || posture.is_tablet();
         }
@@ -354,7 +354,7 @@ namespace Singularity {
             return true;
         }
 
-        public bool hinge_is_vertical(Gdk.Monitor monitor) {
+        public bool hinge_is_vertical(Sit.Monitor monitor) {
             var area = monitor.get_geometry();
             return description != null && description.hinge_is_vertical(area.width, area.height);
         }

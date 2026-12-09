@@ -155,7 +155,7 @@ namespace Singularity.Text {
             view.insert_action_group("spell", actions);
 
             var click = new Sit.GestureClick();
-            click.button = Gdk.BUTTON_SECONDARY;
+            click.button = Sit.BUTTON_SECONDARY;
             click.set_propagation_phase(Sit.PropagationPhase.CAPTURE);
             click.pressed.connect((n, x, y) => prepare_menu(x, y));
             view.add_controller(click);
@@ -415,7 +415,7 @@ namespace Singularity.Text {
             text.insert_action_group("spell", actions);
 
             var click = new Sit.GestureClick();
-            click.button = Gdk.BUTTON_SECONDARY;
+            click.button = Sit.BUTTON_SECONDARY;
             click.set_propagation_phase(Sit.PropagationPhase.CAPTURE);
             click.pressed.connect(() => prepare_menu());
             text.add_controller(click);

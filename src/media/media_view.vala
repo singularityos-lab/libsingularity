@@ -182,7 +182,7 @@ namespace Singularity.Widgets {
 
         private static void install_css() {
             if (css_installed) return;
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return;
             css_installed = true;
             var provider = new CssProvider();

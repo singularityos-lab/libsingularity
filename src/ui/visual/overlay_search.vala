@@ -170,7 +170,7 @@ namespace Singularity.Widgets {
 
             var esc = new EventControllerKey();
             esc.key_pressed.connect((kv, _c, _s) => {
-                if (kv == Gdk.Key.Escape) { close_requested(); return true; }
+                if (kv == Sit.Key.Escape) { close_requested(); return true; }
                 return false;
             });
             ((Sit.Widget)this).add_controller(esc);
@@ -212,13 +212,13 @@ namespace Singularity.Widgets {
             }
         }
 
-        private bool on_entry_key(uint keyval, uint kc, Gdk.ModifierType state) {
+        private bool on_entry_key(uint keyval, uint kc, Sit.ModifierType state) {
             switch (keyval) {
-                case Gdk.Key.Escape:    close_requested(); return true;
-                case Gdk.Key.Down:      move_selection(1);  return true;
-                case Gdk.Key.Up:        move_selection(-1); return true;
-                case Gdk.Key.Page_Down: move_selection(8);  return true;
-                case Gdk.Key.Page_Up:   move_selection(-8); return true;
+                case Sit.Key.Escape:    close_requested(); return true;
+                case Sit.Key.Down:      move_selection(1);  return true;
+                case Sit.Key.Up:        move_selection(-1); return true;
+                case Sit.Key.Page_Down: move_selection(8);  return true;
+                case Sit.Key.Page_Up:   move_selection(-8); return true;
                 default: return false;
             }
         }

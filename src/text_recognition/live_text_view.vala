@@ -47,7 +47,7 @@ namespace Singularity.Widgets {
             add_css_class("live-text-view");
 
             var drag = new GestureDrag();
-            drag.button = Gdk.BUTTON_PRIMARY;
+            drag.button = Sit.BUTTON_PRIMARY;
             drag.drag_begin.connect((x, y) => {
                 grab_focus();
                 if (result == null) return;
@@ -79,7 +79,7 @@ namespace Singularity.Widgets {
             add_controller(drag);
 
             var click = new GestureClick();
-            click.button = Gdk.BUTTON_PRIMARY;
+            click.button = Sit.BUTTON_PRIMARY;
             click.released.connect((n, x, y) => {
                 if (result == null || drag_moved) return;
                 double ix, iy;
@@ -107,7 +107,7 @@ namespace Singularity.Widgets {
             add_controller(click);
 
             var context = new GestureClick();
-            context.button = Gdk.BUTTON_SECONDARY;
+            context.button = Sit.BUTTON_SECONDARY;
             context.pressed.connect((n, x, y) => {
                 if (result == null) return;
                 double ix, iy;
@@ -139,15 +139,15 @@ namespace Singularity.Widgets {
 
             var keys = new EventControllerKey();
             keys.key_pressed.connect((keyval, keycode, state) => {
-                bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-                if (ctrl && (keyval == Gdk.Key.c || keyval == Gdk.Key.C)) {
+                bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+                if (ctrl && (keyval == Sit.Key.c || keyval == Sit.Key.C)) {
                     return copy_selection();
                 }
-                if (ctrl && (keyval == Gdk.Key.a || keyval == Gdk.Key.A)) {
+                if (ctrl && (keyval == Sit.Key.a || keyval == Sit.Key.A)) {
                     select_all();
                     return true;
                 }
-                if (keyval == Gdk.Key.Escape && has_selection) {
+                if (keyval == Sit.Key.Escape && has_selection) {
                     clear_selection();
                     return true;
                 }
@@ -282,7 +282,7 @@ namespace Singularity.Widgets {
                     });
                 }
                 if (Notes.NotePicker.available()) {
-                    Gdk.Rectangle at = { (int) x, (int) y, 1, 1 };
+                    Sit.Rectangle at = { (int) x, (int) y, 1, 1 };
                     menu.add_item(_("Add to a Note…"), "document-send-symbolic", () => {
                         Idle.add(() => {
                             Notes.NotePicker.popup(this, (id) => {
@@ -299,7 +299,7 @@ namespace Singularity.Widgets {
                     });
                 }
             }
-            Gdk.Rectangle rect = { (int) x, (int) y, 1, 1 };
+            Sit.Rectangle rect = { (int) x, (int) y, 1, 1 };
             menu.set_pointing_to(rect);
             menu.popup();
         }
@@ -340,7 +340,7 @@ namespace Singularity.Widgets {
             double ox, oy, scale;
             if (!geometry(out ox, out oy, out scale)) return;
             var cr = snapshot.append_cairo({ { 0, 0 }, { get_width(), get_height() } });
-            var style_accent = Gdk.RGBA();
+            var style_accent = Sit.RGBA();
             style_accent.parse("#3584e4");
             cr.translate(ox, oy);
             foreach (var line in result.lines) {
@@ -403,7 +403,7 @@ namespace Singularity.Widgets {
     public class LiveTextSession : Object {
         private Cancellable? cancellable = null;
         private uint generation = 0;
-        private Gdk.Texture? texture = null;
+        private Sit.Texture? texture = null;
         private Box status_box;
         private Spinner spinner;
         private Label status_label;
@@ -517,7 +517,7 @@ namespace Singularity.Widgets {
             hint_label.visible = hint != null;
         }
 
-        public void set_texture(Gdk.Texture? texture) {
+        public void set_texture(Sit.Texture? texture) {
             this.texture = texture;
             generation++;
             if (cancellable != null) cancellable.cancel();

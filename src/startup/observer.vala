@@ -35,7 +35,7 @@ namespace Singularity.Startup {
         private uint sample_source = 0;
         private int64[] cpu_window = {};
         private int64 cpu_at_last_change = 0;
-        private Gdk.FrameClock? first_clock = null;
+        private Sit.FrameClock? first_clock = null;
         private bool plan_pending = false;
         private Json.Node? plan_report = null;
         private Json.Builder events = new Json.Builder();
@@ -140,7 +140,7 @@ namespace Singularity.Startup {
             clock.after_paint.connect(() => painted(clock));
         }
 
-        private void painted(Gdk.FrameClock clock) {
+        private void painted(Sit.FrameClock clock) {
             if (settled) return;
             int64 now = elapsed_us();
             paints++;

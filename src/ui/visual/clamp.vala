@@ -45,7 +45,7 @@ namespace Singularity.Widgets {
             int min, nat;
             child.measure (Sit.Orientation.HORIZONTAL, -1, out min, out nat, null, null);
             int w = int.max (min, int.min (width, maximum));
-            var t = new Gsk.Transform ().translate (Graphene.Point () { x = (width - w) / 2, y = 0 });
+            var t = new Sit.Transform ().translate (Graphene.Point () { x = (width - w) / 2, y = 0 });
             child.allocate (w, height, baseline, t);
         }
     }

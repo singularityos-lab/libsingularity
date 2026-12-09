@@ -100,7 +100,7 @@ window.tooltip {
 }
 .default-decoration windowcontrols button image,
 .default-decoration .image-button image {
-    -gtk-icon-size: 12px;
+    -sit-icon-size: 12px;
     color: @text_color;
 }
 
@@ -132,7 +132,7 @@ headerbar windowcontrols button:hover {
     background-color: alpha(@text_color, 0.20);
 }
 headerbar windowcontrols button image {
-    -gtk-icon-size: 12px;
+    -sit-icon-size: 12px;
     color: @text_color;
 }
 
@@ -376,12 +376,12 @@ radio {
     transition: background-color var(--motion-duration-small) var(--motion-curve-standard),
                 border-color var(--motion-duration-small) var(--motion-curve-standard),
                 box-shadow var(--motion-duration-small) var(--motion-curve-standard),
-                -gtk-icon-transform var(--motion-duration-small) var(--motion-curve-standard),
-                -gtk-icon-filter var(--motion-duration-small) var(--motion-curve-standard);
+                -sit-icon-transform var(--motion-duration-small) var(--motion-curve-standard),
+                -sit-icon-filter var(--motion-duration-small) var(--motion-curve-standard);
 }
-check  { border-radius: 5px; -gtk-icon-transform: scale(0.4); -gtk-icon-filter: opacity(0); }
+check  { border-radius: 5px; -sit-icon-transform: scale(0.4); -sit-icon-filter: opacity(0); }
 check:checked,
-check:indeterminate { -gtk-icon-transform: none; -gtk-icon-filter: none; }
+check:indeterminate { -sit-icon-transform: none; -sit-icon-filter: none; }
 radio  { border-radius: 100%; }
 
 check:hover,
@@ -396,13 +396,13 @@ radio:checked {
 }
 
 check:checked {
-    -gtk-icon-source: -gtk-icontheme("object-select-symbolic");
-    -gtk-icon-size: 14px;
+    -sit-icon-source: -sit-icontheme("object-select-symbolic");
+    -sit-icon-size: 14px;
 }
 
 check:indeterminate {
-    -gtk-icon-source: -gtk-icontheme("list-remove-symbolic");
-    -gtk-icon-size: 14px;
+    -sit-icon-source: -sit-icontheme("list-remove-symbolic");
+    -sit-icon-size: 14px;
 }
 
 checkbutton:focus-visible > check,
@@ -553,18 +553,18 @@ combobox arrow,
 menubutton arrow {
     min-width: 16px;
     min-height: 16px;
-    -gtk-icon-source: -gtk-icontheme("pan-down-symbolic");
+    -sit-icon-source: -sit-icontheme("pan-down-symbolic");
 }
-menubutton arrow.up { -gtk-icon-source: -gtk-icontheme("pan-up-symbolic"); }
-menubutton arrow.left { -gtk-icon-source: -gtk-icontheme("pan-start-symbolic"); }
-menubutton arrow.right { -gtk-icon-source: -gtk-icontheme("pan-end-symbolic"); }
+menubutton arrow.up { -sit-icon-source: -sit-icontheme("pan-up-symbolic"); }
+menubutton arrow.left { -sit-icon-source: -sit-icontheme("pan-start-symbolic"); }
+menubutton arrow.right { -sit-icon-source: -sit-icontheme("pan-end-symbolic"); }
 expander {
     min-width: 16px;
     min-height: 16px;
-    -gtk-icon-source: -gtk-icontheme("pan-end-symbolic");
+    -sit-icon-source: -sit-icontheme("pan-end-symbolic");
 }
-expander:dir(rtl) { -gtk-icon-source: -gtk-icontheme("pan-start-symbolic"); }
-expander:checked { -gtk-icon-source: -gtk-icontheme("pan-down-symbolic"); }
+expander:dir(rtl) { -sit-icon-source: -sit-icontheme("pan-start-symbolic"); }
+expander:checked { -sit-icon-source: -sit-icontheme("pan-down-symbolic"); }
 
 /* End base GTK4 widget reset */
 .panel-window {
@@ -2730,7 +2730,7 @@ button.segmented-button.active:checked {
     border: none;
     border-radius: 11px;
     background-color: transparent;
-    -gtk-icon-size: 12px;
+    -sit-icon-size: 12px;
 }
 .time-picker spinbutton.time-picker-field button:hover {
     background-color: alpha(@text_color, 0.1);
@@ -2887,8 +2887,8 @@ button.segmented-button.active:checked {
     margin: 2px;
     transition: background-color var(--motion-duration-small) var(--motion-curve-standard),
                 border-color var(--motion-duration-small) var(--motion-curve-standard),
-                -gtk-icon-transform var(--motion-duration-small) var(--motion-curve-standard),
-                -gtk-icon-filter var(--motion-duration-small) var(--motion-curve-standard);
+                -sit-icon-transform var(--motion-duration-small) var(--motion-curve-standard),
+                -sit-icon-filter var(--motion-duration-small) var(--motion-curve-standard);
 }
 .singularity check { border-radius: 5px; }
 .singularity radio { border-radius: 100%; }
@@ -3115,7 +3115,7 @@ entry > popover modelbutton:focus {
 }
 
 .large-button image {
-    -gtk-icon-size: 24px;
+    -sit-icon-size: 24px;
 }
 
 /* Context Menu (ContextMenu widget / MenuRow) */
@@ -3164,7 +3164,7 @@ popover.context-menu.touch .menu-row {
 }
 
 popover.context-menu.touch .menu-row image {
-    -gtk-icon-size: 20px;
+    -sit-icon-size: 20px;
 }
 
 window.ff-phone popover.menu modelbutton,
@@ -3830,7 +3830,7 @@ togglebutton.close-button:checked {
 
 .desktop-icon image {
     border-radius: 4px;
-    -gtk-icon-shadow: 0 2px 4px alpha(@shadow_color, 0.4);
+    -sit-icon-shadow: 0 2px 4px alpha(@shadow_color, 0.4);
 }
 
 .desktop-icon-label {
@@ -4715,7 +4715,7 @@ button.flat.singularity-hover-btn.text-button {
 .singularity-hover-btn image,
 button.singularity-hover-btn image,
 button.flat.singularity-hover-btn image {
-    -gtk-icon-size: 12px;
+    -sit-icon-size: 12px;
     color: @hover_btn_fg;
 }
 .singularity-band-dark .singularity-hover-btn,
@@ -4840,7 +4840,7 @@ button.flat.singularity-hover-btn:checked label {
 }
 .singularity-search-bubble image {
     color: alpha(@hover_btn_fg, 0.7);
-    -gtk-icon-size: 12px;
+    -sit-icon-size: 12px;
 }
 .singularity-search-bubble.large {
     padding: 4px 8px;
@@ -4851,7 +4851,7 @@ button.flat.singularity-hover-btn:checked label {
     font-size: 15px;
 }
 .singularity-search-bubble.large image {
-    -gtk-icon-size: 16px;
+    -sit-icon-size: 16px;
 }
 
 .singularity-hover-segmented {
@@ -4912,7 +4912,7 @@ button.flat.singularity-hover-btn:checked label {
     background-color: alpha(@text_color, 0.14);
 }
 .ssd-mode .singularity-sidebar-bubbles button.singularity-hover-btn image {
-    -gtk-icon-size: 16px;
+    -sit-icon-size: 16px;
     color: @text_color;
 }
 .ssd-mode .singularity-sidebar-bubbles button.singularity-hover-btn label {
@@ -6366,7 +6366,7 @@ button.image-viewer-nav {
 .image-viewer-bar button image,
 button.image-viewer-nav image {
     color: @hover_btn_fg;
-    -gtk-icon-size: 14px;
+    -sit-icon-size: 14px;
 }
 
 .image-viewer-bar button:hover,
@@ -6596,7 +6596,7 @@ button.print-picker-button:hover {
 }
 .print-default-star {
     color: @warning_color;
-    -gtk-icon-size: 12px;
+    -sit-icon-size: 12px;
 }
 .print-ink-levels-large label.warning {
     color: @warning_color;
@@ -6643,7 +6643,7 @@ button.print-picker-button:hover {
     transition: background-color 0.12s ease;
 }
 .markup-toolbar button image {
-    -gtk-icon-size: 16px;
+    -sit-icon-size: 16px;
     color: @hover_btn_fg;
 }
 .markup-toolbar button:hover {
@@ -6886,7 +6886,7 @@ window.stage-strip-window, window.stage-strip-window > scrolledwindow { backgrou
 }
 .stage-thumb-empty { background-color: alpha(@window_bg, 0.85); }
 .stage-tile:hover .stage-thumb { border-color: alpha(@accent_color, 0.60); }
-.stage-icon { -gtk-icon-shadow: 0 1px 3px alpha(@shadow_color, 0.45); }
+.stage-icon { -sit-icon-shadow: 0 1px 3px alpha(@shadow_color, 0.45); }
 .stage-new-set {
     border-radius: 16px;
     border: 2px dashed alpha(@text_color, 0.30);
@@ -7117,7 +7117,7 @@ dropdown > popover listview > row:selected {
 }
 
 .singularity .preferences-row .row-icon {
-    -gtk-icon-size: 16px;
+    -sit-icon-size: 16px;
     margin-right: 10px;
 }
 
@@ -7142,7 +7142,7 @@ dropdown > popover listview > row:selected {
     min-height: 24px;
 }
 .singularity-sidebar-row > box > image {
-    -gtk-icon-size: 16px;
+    -sit-icon-size: 16px;
 }
 .sidebar-section-label {
     margin-top: 10px;
@@ -7180,7 +7180,7 @@ dropdown > popover listview > row:selected {
     min-height: 22px;
 }
 .singularity entry.search image {
-    -gtk-icon-size: 14px;
+    -sit-icon-size: 14px;
 }
 
 .singularity-toast {
@@ -7202,20 +7202,20 @@ dropdown > popover listview > row:selected {
     padding: 6px 6px 6px 12px;
 }
 .status-page .status-page-icon {
-    -gtk-icon-size: 64px;
+    -sit-icon-size: 64px;
 }
 .status-page.compact .status-page-icon {
-    -gtk-icon-size: 48px;
+    -sit-icon-size: 48px;
 }
 .settings-page-content > .monitor-preview-container {
     margin-bottom: 22px;
 }
 .welcome-page .welcome-page-icon {
-    -gtk-icon-size: 64px;
+    -sit-icon-size: 64px;
 }
 .settings-page-content .welcome-page .welcome-page-icon,
 .settings-page-content .status-page .status-page-icon {
-    -gtk-icon-size: 32px;
+    -sit-icon-size: 32px;
 }
 .page-hero-state {
     font-size: 13px;
@@ -7605,7 +7605,7 @@ window.tv-settings flowbox.tv-app-row > flowboxchild * {
 }
 
 .tv-app-art image {
-    -gtk-icon-shadow: 0 4px 10px alpha(black, 0.3);
+    -sit-icon-shadow: 0 4px 10px alpha(black, 0.3);
 }
 
 .tv-app-art.folder {
@@ -7781,7 +7781,7 @@ media-artwork.tv-now-cover > .media-artwork-badge {
     border-radius: 0;
     background: none;
     box-shadow: none;
-    -gtk-icon-shadow: 0 6px 16px alpha(black, 0.55);
+    -sit-icon-shadow: 0 6px 16px alpha(black, 0.55);
 }
 
 .tv-now .tv-hero-title {
@@ -8120,7 +8120,7 @@ window.companion {
 
 .osk button.osk-key.companion-dpad-key image,
 .osk button.osk-key.companion-wide-key image {
-    -gtk-icon-size: 24px;
+    -sit-icon-size: 24px;
 }
 
 .osk button.osk-key.locked.companion-dpad-key {
@@ -8189,7 +8189,7 @@ window.tv-settings .tv-home-title {
 }
 
 .tv-settings-back-hint image {
-    -gtk-icon-shadow: none;
+    -sit-icon-shadow: none;
 }
 
 .tv-settings-card {
@@ -8218,7 +8218,7 @@ window.tv-settings .tv-settings-card .preferences-group .heading {
 }
 
 .tv-settings-card row.preferences-row image {
-    -gtk-icon-size: 24px;
+    -sit-icon-size: 24px;
 }
 
 .tv-settings-card row.preferences-row:focus-within,
@@ -8342,7 +8342,7 @@ window.ff-tv .tv-app-search-entry {
 }
 
 window.ff-tv button.tv-app-search image {
-    -gtk-icon-size: 13px;
+    -sit-icon-size: 13px;
 }
 
 window.ff-tv listboxrow:focus:focus-visible,
@@ -8728,7 +8728,7 @@ window.car-home {
 }
 
 .singularity button.car-rail-button image {
-    -gtk-icon-size: 32px;
+    -sit-icon-size: 32px;
 }
 
 .singularity button.car-rail-button:checked {
@@ -8796,7 +8796,7 @@ window.car-home {
 }
 
 .car-nav-maneuver {
-    -gtk-icon-size: 96px;
+    -sit-icon-size: 96px;
     color: white;
     margin-right: 24px;
 }
@@ -8840,7 +8840,7 @@ window.car-home {
 }
 
 .car-guidance-maneuver {
-    -gtk-icon-size: 40px;
+    -sit-icon-size: 40px;
     color: white;
     margin-right: 16px;
 }
@@ -8895,7 +8895,7 @@ window.car-home {
 
 .singularity button.glance-round image,
 .singularity button.car-round image {
-    -gtk-icon-size: 24px;
+    -sit-icon-size: 24px;
 }
 
 .singularity button.glance-round.glance-media-play {
@@ -8954,7 +8954,7 @@ window.car-home {
 }
 
 .car-message-icon {
-    -gtk-icon-size: 32px;
+    -sit-icon-size: 32px;
     margin-right: 14px;
 }
 
@@ -9015,7 +9015,7 @@ window.car-home {
 }
 
 .car-call-avatar {
-    -gtk-icon-size: 112px;
+    -sit-icon-size: 112px;
     color: alpha(white, 0.8);
     margin-bottom: 18px;
 }
@@ -9043,7 +9043,7 @@ window.car-home {
 }
 
 .car-call-actions .car-round image {
-    -gtk-icon-size: 36px;
+    -sit-icon-size: 36px;
 }
 
 .car-apps flowboxchild {
@@ -9052,7 +9052,7 @@ window.car-home {
 }
 
 .car-app-icon {
-    -gtk-icon-size: 96px;
+    -sit-icon-size: 96px;
 }
 
 .car-app-name {
@@ -9079,7 +9079,7 @@ window.car-home.car-small button.car-rail-button {
 }
 
 window.car-home.car-small button.car-rail-button image {
-    -gtk-icon-size: 24px;
+    -sit-icon-size: 24px;
 }
 
 window.car-home.car-small .car-pages {
@@ -9099,7 +9099,7 @@ window.car-home.car-small .car-side > .car-card + .car-card {
 }
 
 window.car-home.car-small .car-nav-maneuver {
-    -gtk-icon-size: 56px;
+    -sit-icon-size: 56px;
     margin-right: 12px;
 }
 
@@ -9149,7 +9149,7 @@ window.car-home.car-small .car-call-who {
 }
 
 window.car-home.car-small .car-call-avatar {
-    -gtk-icon-size: 64px;
+    -sit-icon-size: 64px;
 }
 
 window.car-home.car-small .car-call-actions .car-round {
@@ -9175,7 +9175,7 @@ window.car-home.car-large button.car-rail-button {
 }
 
 window.car-home.car-large button.car-rail-button image {
-    -gtk-icon-size: 44px;
+    -sit-icon-size: 44px;
 }
 
 window.car-home.car-large .car-pages {
@@ -9187,7 +9187,7 @@ window.car-home.car-large .car-card {
 }
 
 window.car-home.car-large .car-nav-maneuver {
-    -gtk-icon-size: 140px;
+    -sit-icon-size: 140px;
 }
 
 window.car-home.car-large .car-nav-distance {
@@ -9303,7 +9303,7 @@ window.smart-home {
 }
 
 .home-device-icon {
-    -gtk-icon-size: 32px;
+    -sit-icon-size: 32px;
     color: alpha(white, 0.7);
 }
 

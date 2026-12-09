@@ -249,13 +249,13 @@ namespace Singularity.Animation {
             var rect = Graphene.Rect();
             rect.init(_current.get_x() - GAP - WIDTH, _current.get_y() - GAP - WIDTH,
                 _current.get_width() + 2 * (GAP + WIDTH), _current.get_height() + 2 * (GAP + WIDTH));
-            var rounded = Gsk.RoundedRect();
+            var rounded = Sit.RoundedRect();
             rounded.init_from_rect(rect, radius_for(rect));
-            var color = Gdk.RGBA();
+            var color = Sit.RGBA();
             if (!color.parse(Singularity.Style.StyleManager.get_default().accent_hex)) color.parse(Singularity.Style.Palette.ACCENT);
             color.alpha = (float) (0.75 * _alpha);
             float[] widths = { WIDTH, WIDTH, WIDTH, WIDTH };
-            Gdk.RGBA[] colors = { color, color, color, color };
+            Sit.RGBA[] colors = { color, color, color, color };
             snapshot.append_border(rounded, widths, colors);
         }
     }

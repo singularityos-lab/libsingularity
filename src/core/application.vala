@@ -42,7 +42,7 @@ namespace Singularity {
                     return;
                 }
             }
-            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark || force_dark;
+            Sit.Settings.get_default().sit_application_prefer_dark_theme = dark || force_dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark || force_dark);
         }
 
@@ -239,7 +239,7 @@ namespace Singularity {
 
             desktop_settings = Core.safe_settings(Singularity.Runtime.desktop_settings_schema);
             if (desktop_settings != null) {
-                var oobe_theme_file = Path.build_filename(
+                var oobe_theme_file = GLib.Path.build_filename(
                     Environment.get_home_dir(), ".config", "sinty", "theme-mode");
                 if (FileUtils.test(oobe_theme_file, FileTest.EXISTS)) {
                     try {
@@ -318,14 +318,14 @@ namespace Singularity {
             }
             if (!has_desktop_settings && !fallback_dark) {
                 var gs = Sit.Settings.get_default();
-                if (gs != null) fallback_dark = gs.gtk_application_prefer_dark_theme;
+                if (gs != null) fallback_dark = gs.sit_application_prefer_dark_theme;
             }
             // Apply our own dark-mode preference last so it always wins over
             // any system-level setting applied above.
             if (has_desktop_settings) {
                 update_theme_mode();
             } else if (fallback_dark || force_dark) {
-                Sit.Settings.get_default().gtk_application_prefer_dark_theme = true;
+                Sit.Settings.get_default().sit_application_prefer_dark_theme = true;
                 Singularity.Style.StyleManager.get_default().apply_color_scheme(true);
                 Singularity.Style.StyleManager.get_default().apply_accent_color(fallback_accent);
             }
@@ -382,9 +382,9 @@ namespace Singularity {
         private void _update_timer_slack() {
             bool hidden = false;
             foreach (var window in get_windows()) {
-                var toplevel = window.get_surface() as Gdk.Toplevel;
+                var toplevel = window.get_surface() as Sit.Toplevel;
                 if (toplevel == null) continue;
-                if ((toplevel.get_state() & Gdk.ToplevelState.SUSPENDED) == 0) {
+                if ((toplevel.get_state() & Sit.ToplevelState.SUSPENDED) == 0) {
                     hidden = false;
                     break;
                 }
@@ -402,7 +402,7 @@ namespace Singularity {
         public const int APP_STYLE_PRIORITY = Sit.STYLE_PROVIDER_PRIORITY_USER + 1;
 
         public static Sit.CssProvider? add_app_css(string css) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return null;
             var provider = new Sit.CssProvider();
             provider.load_from_string(css);
@@ -411,7 +411,7 @@ namespace Singularity {
         }
 
         public static Sit.CssProvider? add_app_css_resource(string resource_path) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return null;
             var provider = new Sit.CssProvider();
             provider.load_from_resource(resource_path);
@@ -636,7 +636,7 @@ namespace Singularity {
 
         private void update_theme_mode() {
             bool dark = app_dark();
-            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark;
+            Sit.Settings.get_default().sit_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark);
             // Re-apply accent so base tint colors use the correct light/dark base.
             update_accent_color();
@@ -644,7 +644,7 @@ namespace Singularity {
 
         private void apply_color_scheme(string scheme) {
             bool dark = force_dark || _tv_windows > 0 || (scheme == "prefer-dark");
-            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark;
+            Sit.Settings.get_default().sit_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark);
             if (has_desktop_settings) {
                 update_accent_color();
@@ -668,11 +668,11 @@ namespace Singularity {
                     dark = (iface_settings != null
                             && iface_settings.get_string("color-scheme") == "prefer-dark");
                     var gs = Sit.Settings.get_default();
-                    if (!dark && gs != null) dark = gs.gtk_application_prefer_dark_theme;
+                    if (!dark && gs != null) dark = gs.sit_application_prefer_dark_theme;
                     if (!dark) dark = (Environment.get_variable("GTK_THEME") ?? "").contains(":dark");
                     break;
             }
-            Sit.Settings.get_default().gtk_application_prefer_dark_theme = dark;
+            Sit.Settings.get_default().sit_application_prefer_dark_theme = dark;
             Singularity.Style.StyleManager.get_default().apply_color_scheme(dark);
         }
 

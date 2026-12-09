@@ -3,12 +3,12 @@ namespace Singularity.Animation {
     public class MotionBin : Sit.Widget {
 
         [CCode (cname = "singularity_widget_set_visual_transform", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool set_native_visual_transform(Sit.Widget widget, Gsk.Transform? transform);
+        private static extern bool set_native_visual_transform(Sit.Widget widget, Sit.Transform? transform);
 
         [CCode (cname = "singularity_widget_set_visual_opacity", cheader_filename = "wayland/surface_effect.h")]
         private static extern bool set_native_visual_opacity(Sit.Widget widget, double opacity);
         [CCode (cname = "singularity_widget_set_visual_clip", cheader_filename = "wayland/surface_effect.h")]
-        private static extern bool set_native_visual_clip(Sit.Widget widget, Gsk.RoundedRect? clip);
+        private static extern bool set_native_visual_clip(Sit.Widget widget, Sit.RoundedRect? clip);
 
         private bool _native_transform = false;
         internal bool uses_native_transform { get { return _native_transform; } }
@@ -113,7 +113,7 @@ namespace Singularity.Animation {
             queue_draw();
         }
 
-        public bool set_visual_clip(Gsk.RoundedRect? clip) {
+        public bool set_visual_clip(Sit.RoundedRect? clip) {
             return set_native_visual_clip(this, clip);
         }
 
@@ -167,13 +167,13 @@ namespace Singularity.Animation {
             return bounds.contains_point(Graphene.Point() { x = (float) x, y = (float) y });
         }
 
-        public Gsk.Transform? get_visual_transform() {
+        public Sit.Transform? get_visual_transform() {
             if (is_identity) return null;
             float ox = (float) (get_width() * _origin_x);
             float oy = (float) (get_height() * _origin_y);
             Graphene.Point origin = { ox + (float) _translate_x, oy + (float) _translate_y };
             Graphene.Point back = { -ox, -oy };
-            return new Gsk.Transform().translate(origin)
+            return new Sit.Transform().translate(origin)
                 .scale((float) (_scale_x * (1.0 + _squash * 0.5)), (float) (_scale_y * (1.0 - _squash)))
                 .translate(back);
         }

@@ -47,7 +47,7 @@ namespace Singularity.Widgets {
 
         public override void snapshot(Sit.Snapshot snapshot) {
             base.snapshot(snapshot);
-            Gdk.RGBA tint = {};
+            Sit.RGBA tint = {};
             if (!tint.parse(Singularity.Style.StyleManager.get_default().accent_hex)) tint = get_color();
             tint.alpha = 0.45f;
             _indicator.tint = tint;

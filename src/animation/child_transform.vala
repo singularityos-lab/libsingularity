@@ -17,7 +17,7 @@ namespace Singularity.Animation {
         private const string DATA_KEY = "singularity-child-transform";
 
         private ChildPlacement? _placement = null;
-        private Gdk.FrameClock? _clock = null;
+        private Sit.FrameClock? _clock = null;
         private ulong _layout_handler = 0;
         private ulong _unmap_handler = 0;
 
@@ -106,8 +106,8 @@ namespace Singularity.Animation {
             _unmap_handler = 0;
         }
 
-        public Gsk.Transform? build_transform(int width, int height, double x, double y) {
-            var transform = new Gsk.Transform();
+        public Sit.Transform? build_transform(int width, int height, double x, double y) {
+            var transform = new Sit.Transform();
             Graphene.Point base_point = { (float) (x + translate_x + width * origin_x),
                                           (float) (y + translate_y + height * origin_y) };
             transform = transform.translate(base_point);

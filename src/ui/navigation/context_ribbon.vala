@@ -170,7 +170,7 @@ namespace Singularity.Widgets {
             string[] accels = app.get_accels_for_action (detailed);
             if (accels.length == 0) return null;
             uint key;
-            Gdk.ModifierType mods;
+            Sit.ModifierType mods;
             if (!Sit.accelerator_parse (accels[0], out key, out mods)) return null;
             return Sit.accelerator_get_label (key, mods);
         }
@@ -535,7 +535,7 @@ namespace Singularity.Widgets {
     }
 
     private void popup_below (Widget anchor, ContextMenu menu) {
-        Gdk.Rectangle rect = { anchor.get_width () / 2, anchor.get_height (), 1, 1 };
+        Sit.Rectangle rect = { anchor.get_width () / 2, anchor.get_height (), 1, 1 };
         menu.set_pointing_to (rect);
         menu.closed.connect (() => Idle.add (() => {
             if (menu.get_parent () != null) menu.unparent ();
@@ -706,7 +706,7 @@ namespace Singularity.Widgets {
                 var w = widgets[i];
                 if (i < fit) {
                     w.set_child_visible (true);
-                    w.allocate (widths[i], height, -1, new Gsk.Transform ().translate (Graphene.Point ().init (x, 0)));
+                    w.allocate (widths[i], height, -1, new Sit.Transform ().translate (Graphene.Point ().init (x, 0)));
                     x += widths[i] + SPACING;
                 } else {
                     w.set_child_visible (false);
@@ -717,7 +717,7 @@ namespace Singularity.Widgets {
             bool overflowing = fit < widgets.size;
             more.set_child_visible (overflowing);
             if (overflowing) {
-                more.allocate (mnat, height, -1, new Gsk.Transform ().translate (Graphene.Point ().init (width - mnat, 0)));
+                more.allocate (mnat, height, -1, new Sit.Transform ().translate (Graphene.Point ().init (width - mnat, 0)));
             }
         }
 

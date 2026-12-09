@@ -6,7 +6,7 @@ namespace Singularity.Widgets {
 
         private bool _shell_dark = true;
         private bool _app_dark = false;
-        private Gdk.RGBA accent;
+        private Sit.RGBA accent;
 
         public bool shell_dark {
             get { return _shell_dark; }
@@ -21,14 +21,14 @@ namespace Singularity.Widgets {
         public ThemePreview(bool shell_dark = true, bool app_dark = false) {
             _shell_dark = shell_dark;
             _app_dark = app_dark;
-            accent = Gdk.RGBA();
+            accent = Sit.RGBA();
             accent.parse("#3584e4");
             set_size_request(-1, 120);
             set_draw_func(draw);
         }
 
         public void set_accent_hex(string hex) {
-            var c = Gdk.RGBA();
+            var c = Sit.RGBA();
             if (hex != "" && c.parse(hex)) { accent = c; queue_draw(); }
         }
 
@@ -45,7 +45,7 @@ namespace Singularity.Widgets {
         private void draw(DrawingArea area, Cairo.Context ctx, int pw, int ph) {
             bool shell_dark = _shell_dark;
             bool app_dark = _app_dark;
-            Gdk.RGBA ac = accent;
+            Sit.RGBA ac = accent;
 
             double PI = Math.PI;
             double pad = 8.0;

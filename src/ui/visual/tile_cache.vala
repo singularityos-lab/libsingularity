@@ -4,7 +4,7 @@ namespace Singularity.Widgets {
         public delegate void DrawTile (Cairo.Context cr, double x, double y, double width, double height);
 
         private class Tile {
-            public Gdk.Texture texture;
+            public Sit.Texture texture;
             public uint64 used;
         }
 
@@ -49,7 +49,7 @@ namespace Singularity.Widgets {
             return Math.round (value * scale) / scale;
         }
 
-        private Gdk.Texture render (int i, int j, Sit.Widget widget, DrawTile draw) {
+        private Sit.Texture render (int i, int j, Sit.Widget widget, DrawTile draw) {
             int t = tile_size;
             int px = (int) Math.ceil (t * scale);
             var surface = new Cairo.ImageSurface (Cairo.Format.ARGB32, px, px);
@@ -63,7 +63,7 @@ namespace Singularity.Widgets {
             int stride = surface.get_stride ();
             unowned uint8[] data = (uint8[]) surface.get_data ();
             data.length = stride * px;
-            return new Gdk.MemoryTexture (px, px, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes (data), stride);
+            return new Sit.MemoryTexture (px, px, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes (data), stride);
         }
 
         private void trim () {
@@ -107,7 +107,7 @@ namespace Singularity.Widgets {
                     }
                     tile.used = frame;
                     var rect = Graphene.Rect ().init ((float) (vx + i * t - cx), (float) (vy + j * t - cy), (float) t, (float) t);
-                    snapshot.append_scaled_texture (tile.texture, Gsk.ScalingFilter.NEAREST, rect);
+                    snapshot.append_scaled_texture (tile.texture, Sit.ScalingFilter.NEAREST, rect);
                 }
             }
             snapshot.pop ();

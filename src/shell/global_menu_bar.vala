@@ -284,7 +284,7 @@ namespace Singularity.Shell {
             lbl.valign = Align.CENTER;
             box.append(lbl);
             uint key = 0;
-            Gdk.ModifierType mods = 0;
+            Sit.ModifierType mods = 0;
             if (accel != null && accel != "" && Sit.accelerator_parse(accel, out key, out mods) && key != 0) {
                 box.halign = Align.FILL;
                 lbl.hexpand = true;

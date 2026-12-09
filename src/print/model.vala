@@ -92,8 +92,8 @@ namespace Singularity.Print {
             get { return known && marker_type != "waste-ink" && marker_type != "waste-toner" && level <= low_level; }
         }
 
-        public Gdk.RGBA rgba() {
-            var c = Gdk.RGBA();
+        public Sit.RGBA rgba() {
+            var c = Sit.RGBA();
             string hex = color.strip();
             int start = hex.index_of("#");
             if (start >= 0 && hex.length >= start + 7) hex = hex.substring(start, 7);

@@ -110,7 +110,7 @@ namespace Singularity.Streaming {
             history_changed();
         }
 
-        public async Gdk.Texture? image(string uri, int width, int height, Cancellable? cancellable = null) {
+        public async Sit.Texture? image(string uri, int width, int height, Cancellable? cancellable = null) {
             string key = Checksum.compute_for_string(ChecksumType.SHA256, uri);
             var file = File.new_for_path(Path.build_filename(cache_dir(), "images", key));
             if (!file.query_exists()) {

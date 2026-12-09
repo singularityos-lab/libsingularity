@@ -14,8 +14,8 @@ Cairo.ImageSurface stripes(int w, int h) {
     return surface;
 }
 
-Gdk.RGBA rgba(string spec) {
-    var c = Gdk.RGBA();
+Sit.RGBA rgba(string spec) {
+    var c = Sit.RGBA();
     c.parse(spec);
     return c;
 }

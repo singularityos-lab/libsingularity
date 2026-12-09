@@ -11,7 +11,7 @@ namespace Singularity.Style {
         float refraction, float bezel, float zoom, float saturation, float opacity);
 
     [CCode (cname = "singularity_snapshot_append_glass", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool append_native_glass(Sit.Snapshot snapshot, Gsk.RoundedRect shape, float blur,
+    private extern bool append_native_glass(Sit.Snapshot snapshot, Sit.RoundedRect shape, float blur,
         float refraction, float bezel, float zoom, float saturation, float opacity);
 
     /**
@@ -155,7 +155,7 @@ namespace Singularity.Style {
             set_native_widget_glass(widget, false, 0, 0, 0, 1, 1, 0);
         }
 
-        public bool append(Sit.Snapshot snapshot, Gsk.RoundedRect shape) {
+        public bool append(Sit.Snapshot snapshot, Sit.RoundedRect shape) {
             if (!supported || opacity <= 0.0) return false;
             return append_native_glass(snapshot, shape, (float) blur, (float) refraction,
                 (float) bezel, (float) zoom, (float) saturation, (float) opacity);

@@ -12,7 +12,7 @@ namespace Singularity.Remote {
         public int height { get; private set; }
         public int stride { get; private set; }
         public uint8[] data;
-        private Gdk.Texture? last;
+        private Sit.Texture? last;
         private Cairo.Region damage = new Cairo.Region ();
 
         public const int MAX_SIDE = 16384;
@@ -53,16 +53,16 @@ namespace Singularity.Remote {
             for (int row = 0; row < h; row++) Memory.copy (&data[(dy + row) * stride + dx * 4], &tmp[row * w * 4], w * 4);
         }
 
-        public Gdk.Texture? commit () {
+        public Sit.Texture? commit () {
             if (last != null && damage.is_empty ()) return null;
 #if !HAVE_TEXTURE_BUILDER
-            last = new Gdk.MemoryTexture (width, height, Gdk.MemoryFormat.B8G8R8X8, new Bytes (data), stride);
+            last = new Sit.MemoryTexture (width, height, Sit.MemoryFormat.B8G8R8X8, new Bytes (data), stride);
             damage = new Cairo.Region ();
             return last;
 #else
             var builder = new GdkExtra.MemoryTextureBuilder ();
             builder.set_bytes (new Bytes (data));
-            builder.set_format (Gdk.MemoryFormat.B8G8R8X8);
+            builder.set_format (Sit.MemoryFormat.B8G8R8X8);
             builder.set_width (width);
             builder.set_height (height);
             builder.set_stride (stride);
@@ -76,7 +76,7 @@ namespace Singularity.Remote {
 #endif
         }
 
-        public Gdk.Texture? current () {
+        public Sit.Texture? current () {
             return last;
         }
     }
@@ -93,8 +93,8 @@ namespace Singularity.Remote {
         public string desktop_name { get; protected set; default = ""; }
         public bool can_resize { get; protected set; }
         public bool active { get; protected set; }
-        public Gdk.Texture? texture { get; protected set; }
-        public Gdk.Paintable? paintable { get; protected set; }
+        public Sit.Texture? texture { get; protected set; }
+        public Sit.Paintable? paintable { get; protected set; }
         public int width { get; protected set; }
         public int height { get; protected set; }
 
@@ -102,7 +102,7 @@ namespace Singularity.Remote {
         public signal void ready ();
         public signal void frame ();
         public signal void closed (Error? error);
-        public signal void cursor_changed (Gdk.Cursor? cursor);
+        public signal void cursor_changed (Sit.Cursor? cursor);
         public signal void remote_clipboard (string text);
         public signal void bell ();
 

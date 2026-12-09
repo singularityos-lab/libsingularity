@@ -183,7 +183,7 @@ namespace Singularity.Widgets {
                 string bl = wm.get_string("button-layout");
                 if (bl != null && bl != "") return bl;
             }
-            return Sit.Settings.get_default().gtk_decoration_layout ?? ":close";
+            return Sit.Settings.get_default().sit_decoration_layout ?? ":close";
         }
 
         /** Enables or disables server-side-decoration mode on this toolbar. */

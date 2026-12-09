@@ -1,5 +1,4 @@
 using Sit;
-using Gdk;
 
 namespace Singularity.Style {
 
@@ -65,10 +64,10 @@ namespace Singularity.Style {
             typeof(StyleManager).class_ref();
             var gs = Sit.Settings.get_default();
             if (gs == null) return;
-            gs.gtk_theme_name = BRAND_GTK_THEME;
-            gs.notify["gtk-theme-name"].connect(() => {
-                if (gs.gtk_theme_name != BRAND_GTK_THEME) {
-                    gs.gtk_theme_name = BRAND_GTK_THEME;
+            gs.sit_theme_name = BRAND_GTK_THEME;
+            gs.notify["sit-theme-name"].connect(() => {
+                if (gs.sit_theme_name != BRAND_GTK_THEME) {
+                    gs.sit_theme_name = BRAND_GTK_THEME;
                 }
             });
 
@@ -91,7 +90,7 @@ namespace Singularity.Style {
             }
             _icon_theme_pinned = true;
             refresh_icon_theme();
-            gs.notify["gtk-icon-theme-name"].connect(() => refresh_icon_theme());
+            gs.notify["sit-icon-theme-name"].connect(() => refresh_icon_theme());
             ThemeMode.get_default().changed.connect(() => refresh_icon_look());
         }
 
@@ -131,31 +130,31 @@ namespace Singularity.Style {
             var gs = Sit.Settings.get_default();
             if (gs == null) return;
             string name = resolve_icon_theme(_desired_icon_theme);
-            if (gs.gtk_icon_theme_name != name) gs.gtk_icon_theme_name = name;
+            if (gs.sit_icon_theme_name != name) gs.sit_icon_theme_name = name;
             refresh_icon_look();
         }
 
         private static void refresh_icon_look() {
             if (!_icon_theme_pinned) return;
             var gs = Sit.Settings.get_default();
-            if (gs == null || gs.get_class().find_property("gtk-icon-accent") == null) return;
+            if (gs == null || gs.get_class().find_property("sit-icon-accent") == null) return;
             bool dark = ThemeMode.get_default().app_dark();
             var sm = get_default();
             string accent = sm.current_accent == Palette.ACCENT_NAMES[0] ? "" : sm.icon_accent;
             bool was_dark;
             string? was_accent;
-            gs.get("gtk-icon-dark", out was_dark, "gtk-icon-accent", out was_accent);
-            if (was_dark != dark) gs.set("gtk-icon-dark", dark);
-            if (was_accent != accent) gs.set("gtk-icon-accent", accent);
+            gs.get("sit-icon-dark", out was_dark, "sit-icon-accent", out was_accent);
+            if (was_dark != dark) gs.set("sit-icon-dark", dark);
+            if (was_accent != accent) gs.set("sit-icon-accent", accent);
         }
 
         private static bool icon_theme_installed(string name) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return false;
             string[]? dirs = Sit.IconTheme.get_for_display(display).get_search_path();
             if (dirs == null) return false;
             foreach (unowned string dir in dirs) {
-                if (FileUtils.test(Path.build_filename(dir, name, "index.theme"), FileTest.EXISTS))
+                if (FileUtils.test(GLib.Path.build_filename(dir, name, "index.theme"), FileTest.EXISTS))
                     return true;
             }
             return false;
@@ -295,7 +294,7 @@ namespace Singularity.Style {
             .singularity .preferences-row .row-content { padding: 8px 14px; }
             .singularity .preferences-row .title { font-size: 14px; }
             .singularity .preferences-row .subtitle { font-size: 12px; }
-            .singularity .preferences-row .row-icon { -gtk-icon-size: 20px; margin-right: 12px; }
+            .singularity .preferences-row .row-icon { -sit-icon-size: 20px; margin-right: 12px; }
             .singularity .preferences-group { margin-bottom: 16px; }
             .singularity .preferences-group .heading { font-size: 15px; }
             .singularity .preferences-group .group-description { font-size: 12px; }
@@ -308,7 +307,7 @@ namespace Singularity.Style {
             .singularity .preferences-row button.circular-button { min-width: 28px; min-height: 28px; }
             .welcome-card-content { padding: 14px 16px; }
                     .singularity-sidebar-row { padding: 6px 12px; min-height: 28px; }
-            .singularity-sidebar-row > box > image { -gtk-icon-size: 20px; }
+            .singularity-sidebar-row > box > image { -sit-icon-size: 20px; }
             .sidebar-section-label label { font-size: 12px; }
             .singularity popover.context-menu .menu-row { min-height: 28px; padding: 2px 10px; }
             .singularity popover.context-menu .menu-row label { font-size: 14px; }
@@ -318,7 +317,7 @@ namespace Singularity.Style {
             .singularity-toast { padding: 6px 6px 6px 16px; }
             .singularity-toast label { font-size: 14px; }
             .singularity .singularity-toast button { min-height: 26px; }
-            .status-page .status-page-icon { -gtk-icon-size: 80px; }
+            .status-page .status-page-icon { -sit-icon-size: 80px; }
             .status-page:not(.compact) .status-page-title { font-size: 24px; }
             .dialog-card button.pill { min-height: 26px; padding: 5px 18px; }
 """;
@@ -328,7 +327,7 @@ namespace Singularity.Style {
             .singularity .preferences-row .row-content { padding: 10px 16px; }
             .singularity .preferences-row .title { font-size: 15px; }
             .singularity .preferences-row .subtitle { font-size: 13px; }
-            .singularity .preferences-row .row-icon { -gtk-icon-size: 24px; margin-right: 12px; }
+            .singularity .preferences-row .row-icon { -sit-icon-size: 24px; margin-right: 12px; }
             .singularity .preferences-group { margin-bottom: 20px; }
             .singularity .preferences-group .heading { font-size: 17px; }
             .singularity .preferences-group .group-description { font-size: 13px; }
@@ -341,7 +340,7 @@ namespace Singularity.Style {
             .singularity .preferences-row button.circular-button { min-width: 32px; min-height: 32px; }
             .welcome-card-content { padding: 16px 18px; }
                     .singularity-sidebar-row { padding: 8px 14px; min-height: 32px; }
-            .singularity-sidebar-row > box > image { -gtk-icon-size: 24px; }
+            .singularity-sidebar-row > box > image { -sit-icon-size: 24px; }
             .sidebar-section-label label { font-size: 13px; }
             .singularity popover.context-menu .menu-row { min-height: 34px; padding: 3px 12px; }
             .singularity popover.context-menu .menu-row label { font-size: 15px; }
@@ -351,7 +350,7 @@ namespace Singularity.Style {
             .singularity-toast { padding: 8px 8px 8px 18px; }
             .singularity-toast label { font-size: 15px; }
             .singularity .singularity-toast button { min-height: 32px; }
-            .status-page .status-page-icon { -gtk-icon-size: 96px; }
+            .status-page .status-page-icon { -sit-icon-size: 96px; }
             .status-page:not(.compact) .status-page-title { font-size: 28px; }
             .dialog-card button.pill { min-height: 32px; padding: 6px 20px; }
 """;
@@ -375,7 +374,7 @@ namespace Singularity.Style {
             string css = density == "large" ? DENSITY_LARGE : density == "medium" ? DENSITY_MEDIUM : "";
             if (density_provider == null) {
                 density_provider = new CssProvider();
-                var display = Gdk.Display.get_default();
+                var display = Sit.Display.get_default();
                 if (display != null) {
                     StyleContext.add_provider_for_display(display, density_provider,
                         Sit.STYLE_PROVIDER_PRIORITY_USER + 2);
@@ -518,7 +517,7 @@ namespace Singularity.Style {
 
             if (material_provider == null) {
                 material_provider = new CssProvider();
-                var display = Gdk.Display.get_default();
+                var display = Sit.Display.get_default();
                 if (display != null) {
                     StyleContext.add_provider_for_display(display, material_provider,
                         Sit.STYLE_PROVIDER_PRIORITY_USER + 1);
@@ -665,7 +664,7 @@ namespace Singularity.Style {
                 combined = css;
             }
 
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (base_css != "") {
                 if (base_provider == null) {
                     base_provider = new CssProvider();
@@ -907,7 +906,7 @@ namespace Singularity.Style {
         }
 
         private static string primary_colors_path() {
-            return Path.build_filename(Environment.get_user_cache_dir(), "singularity", "accent-colors");
+            return GLib.Path.build_filename(Environment.get_user_cache_dir(), "singularity", "accent-colors");
         }
 
         private static string? read_primary_color(string key) {
@@ -935,7 +934,7 @@ namespace Singularity.Style {
             }
             kf.set_string("colors", Checksum.compute_for_string(ChecksumType.SHA256, key), hex);
             try {
-                DirUtils.create_with_parents(Path.get_dirname(file), 0700);
+                DirUtils.create_with_parents(GLib.Path.get_dirname(file), 0700);
                 kf.save_to_file(file);
             } catch (GLib.Error e) {
             }
@@ -1028,7 +1027,7 @@ namespace Singularity.Style {
          * WCAG 2 relative luminance of an sRGB colour, 0 for black and 1
          * for white.
          */
-        public static double relative_luminance(Gdk.RGBA color) {
+        public static double relative_luminance(Sit.RGBA color) {
             double[] channels = { color.red, color.green, color.blue };
             double sum = 0;
             double[] weights = { 0.2126, 0.7152, 0.0722 };
@@ -1041,7 +1040,7 @@ namespace Singularity.Style {
         }
 
         /** WCAG 2 contrast ratio between two colours, from 1 to 21. */
-        public static double contrast_ratio(Gdk.RGBA a, Gdk.RGBA b) {
+        public static double contrast_ratio(Sit.RGBA a, Sit.RGBA b) {
             double la = relative_luminance(a);
             double lb = relative_luminance(b);
             return (double.max(la, lb) + 0.05) / (double.min(la, lb) + 0.05);
@@ -1053,15 +1052,15 @@ namespace Singularity.Style {
          * and UI components, otherwise whichever of white and
          * ACCENT_DARK_FG contrasts more.
          *
-         * @param background Any colour Gdk.RGBA.parse accepts.
+         * @param background Any colour Sit.RGBA.parse accepts.
          * @return "#ffffff" or ACCENT_DARK_FG.
          */
         public static string contrast_fg_for(string background) {
-            var bg = Gdk.RGBA();
+            var bg = Sit.RGBA();
             if (!bg.parse(background)) return "#ffffff";
-            var white = Gdk.RGBA();
+            var white = Sit.RGBA();
             white.parse("#ffffff");
-            var dark = Gdk.RGBA();
+            var dark = Sit.RGBA();
             dark.parse(ACCENT_DARK_FG);
             double on_white = contrast_ratio(bg, white);
             if (on_white >= 3.0) return "#ffffff";
@@ -1081,7 +1080,7 @@ namespace Singularity.Style {
         public static string readable_accent(string hex, bool dark) {
             if (!hex.has_prefix("#") || hex.length < 7) return hex;
             string color = hex.substring(0, 7);
-            var surface = Gdk.RGBA();
+            var surface = Sit.RGBA();
             surface.parse(dark ? "#242424" : "#f6f5f4");
             uint8 r, g, b;
             _parse_hex(color, out r, out g, out b);
@@ -1092,7 +1091,7 @@ namespace Singularity.Style {
                     (uint8)(r + (target - r) * f + 0.5),
                     (uint8)(g + (target - g) * f + 0.5),
                     (uint8)(b + (target - b) * f + 0.5));
-                var candidate = Gdk.RGBA();
+                var candidate = Sit.RGBA();
                 candidate.parse(shade);
                 if (contrast_ratio(candidate, surface) >= 3.0) return step == 0 ? hex : shade;
             }
@@ -1139,7 +1138,7 @@ namespace Singularity.Style {
          *
          * Keys are theme color names such as `window_bg`, `toolbar_bg`, `card_bg`,
          * `surface_bg`, `sidebar_bg_color` or `accent_color`; values are any
-         * color {@link Gdk.RGBA.parse} accepts.
+         * color {@link Sit.RGBA.parse} accepts.
          * Colors left out keep their theme value, invalid entries are ignored,
          * and each call replaces the previous recoloring. The system accent and
          * other applications are not affected.
@@ -1159,10 +1158,10 @@ namespace Singularity.Style {
          * surfaces for the current light or dark scheme, following later
          * scheme changes. Useful to match an album cover or a document color.
          *
-         * @param color Seed color in any {@link Gdk.RGBA.parse} format.
+         * @param color Seed color in any {@link Sit.RGBA.parse} format.
          */
         public void recolor_from_color(string color) {
-            var rgba = Gdk.RGBA();
+            var rgba = Sit.RGBA();
             if (!rgba.parse(color)) return;
             string seed = "#%02x%02x%02x".printf((uint) (rgba.red * 255), (uint) (rgba.green * 255),
                                                  (uint) (rgba.blue * 255));
@@ -1193,7 +1192,7 @@ namespace Singularity.Style {
         /** Removes the application's recoloring and returns to the theme colors. */
         public void reset_recolor() {
             recolor_seed = null;
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (recolor_provider != null && display != null) {
                 StyleContext.remove_provider_for_display(display, recolor_provider);
             }
@@ -1202,7 +1201,7 @@ namespace Singularity.Style {
         }
 
         private void load_recolor(HashTable<string, string> colors) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return;
             var css = new StringBuilder();
             string? accent = colors["accent_bg_color"] ?? colors["accent_color"];
@@ -1211,7 +1210,7 @@ namespace Singularity.Style {
                 css.append_printf("@define-color accent_fg_color %s;\n@define-color accent_fg %s;\n", fg, fg);
             }
             colors.foreach((name, value) => {
-                var rgba = Gdk.RGBA();
+                var rgba = Sit.RGBA();
                 if (!Regex.match_simple("^[a-z_]+$", name) || !rgba.parse(value)) return;
                 css.append_printf("@define-color %s %s;\n", name, rgba.to_string());
             });
@@ -1241,7 +1240,7 @@ namespace Singularity.Style {
                             "/dev/sinty/libsingularity/high-contrast.css"
                         );
                         StyleContext.add_provider_for_display(
-                            Gdk.Display.get_default(),
+                            Sit.Display.get_default(),
                             high_contrast_provider,
                             Sit.STYLE_PROVIDER_PRIORITY_USER + 5
                         );
@@ -1253,7 +1252,7 @@ namespace Singularity.Style {
             } else {
                 if (high_contrast_provider != null) {
                     StyleContext.remove_provider_for_display(
-                        Gdk.Display.get_default(),
+                        Sit.Display.get_default(),
                         high_contrast_provider
                     );
                     high_contrast_provider = null;
@@ -1286,9 +1285,9 @@ namespace Singularity.Style {
             text_scale = factor;
             var gtk_settings = Sit.Settings.get_default();
             if (gtk_settings != null) {
-                gtk_settings.gtk_font_name = "Inter %d".printf((int) Math.round(10 * factor));
+                gtk_settings.sit_font_name = "Inter %d".printf((int) Math.round(10 * factor));
             }
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return;
             if (Math.fabs(factor - 1.0) < 0.01) {
                 if (large_text_provider != null) {
@@ -1369,12 +1368,12 @@ namespace Singularity.Style {
             // Unload current user theme providers.
             if (user_theme_provider != null) {
                 StyleContext.remove_provider_for_display(
-                    Gdk.Display.get_default(), user_theme_provider);
+                    Sit.Display.get_default(), user_theme_provider);
                 user_theme_provider = null;
             }
             if (user_theme_variant_provider != null) {
                 StyleContext.remove_provider_for_display(
-                    Gdk.Display.get_default(), user_theme_variant_provider);
+                    Sit.Display.get_default(), user_theme_variant_provider);
                 user_theme_variant_provider = null;
             }
             current_user_theme = theme_name;
@@ -1394,7 +1393,7 @@ namespace Singularity.Style {
             try {
                 user_theme_provider.load_from_path(css_path);
                 StyleContext.add_provider_for_display(
-                    Gdk.Display.get_default(),
+                    Sit.Display.get_default(),
                     user_theme_provider,
                     Sit.STYLE_PROVIDER_PRIORITY_USER + 3
                 );
@@ -1412,7 +1411,7 @@ namespace Singularity.Style {
             current_dark_mode = dark;
             if (user_theme_variant_provider != null) {
                 StyleContext.remove_provider_for_display(
-                    Gdk.Display.get_default(), user_theme_variant_provider);
+                    Sit.Display.get_default(), user_theme_variant_provider);
                 user_theme_variant_provider = null;
             }
             if (current_user_theme == "") return;
@@ -1425,7 +1424,7 @@ namespace Singularity.Style {
             try {
                 user_theme_variant_provider.load_from_path(variant_path);
                 StyleContext.add_provider_for_display(
-                    Gdk.Display.get_default(),
+                    Sit.Display.get_default(),
                     user_theme_variant_provider,
                     Sit.STYLE_PROVIDER_PRIORITY_USER + 4
                 );

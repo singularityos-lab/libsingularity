@@ -59,7 +59,7 @@ namespace Singularity.Style {
                     if_settings.changed["color-scheme"].connect(on_settings_changed);
                 var gs = Sit.Settings.get_default();
                 if (gs != null)
-                    gs.notify["gtk-application-prefer-dark-theme"].connect(on_settings_changed);
+                    gs.notify["sit-application-prefer-dark-theme"].connect(on_settings_changed);
             }
             reschedule();
         }
@@ -126,7 +126,7 @@ namespace Singularity.Style {
             if (if_settings != null && if_settings.get_string("color-scheme") == "prefer-dark")
                 return true;
             var gs = Sit.Settings.get_default();
-            return gs != null && gs.gtk_application_prefer_dark_theme;
+            return gs != null && gs.sit_application_prefer_dark_theme;
         }
 
         private int parse_minutes(string hhmm, int fallback) {

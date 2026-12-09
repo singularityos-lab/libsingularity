@@ -13,8 +13,8 @@ namespace Singularity {
             return PALETTE[id.hash () % PALETTE.length];
         }
 
-        public static Gdk.RGBA rgba_for_id (string id) {
-            var color = Gdk.RGBA ();
+        public static Sit.RGBA rgba_for_id (string id) {
+            var color = Sit.RGBA ();
             color.parse (for_id (id));
             return color;
         }

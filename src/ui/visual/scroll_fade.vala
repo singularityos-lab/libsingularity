@@ -76,22 +76,22 @@ namespace Singularity.Widgets {
             }
             float edge = _fade_size / h;
             float start = _top_offset / h;
-            Gsk.ColorStop[] stops = {};
+            Sit.ColorStop[] stops = {};
             if (top) {
-                stops += Gsk.ColorStop () { offset = 0, color = { 0, 0, 0, 0 } };
-                if (start > 0) stops += Gsk.ColorStop () { offset = start, color = { 0, 0, 0, 0 } };
-                stops += Gsk.ColorStop () { offset = start + edge, color = { 0, 0, 0, 1 } };
+                stops += Sit.ColorStop () { offset = 0, color = { 0, 0, 0, 0 } };
+                if (start > 0) stops += Sit.ColorStop () { offset = start, color = { 0, 0, 0, 0 } };
+                stops += Sit.ColorStop () { offset = start + edge, color = { 0, 0, 0, 1 } };
             } else {
-                stops += Gsk.ColorStop () { offset = 0, color = { 0, 0, 0, 1 } };
+                stops += Sit.ColorStop () { offset = 0, color = { 0, 0, 0, 1 } };
             }
             if (bottom) {
-                stops += Gsk.ColorStop () { offset = 1 - edge, color = { 0, 0, 0, 1 } };
-                stops += Gsk.ColorStop () { offset = 1, color = { 0, 0, 0, 0 } };
+                stops += Sit.ColorStop () { offset = 1 - edge, color = { 0, 0, 0, 1 } };
+                stops += Sit.ColorStop () { offset = 1, color = { 0, 0, 0, 0 } };
             } else {
-                stops += Gsk.ColorStop () { offset = 1, color = { 0, 0, 0, 1 } };
+                stops += Sit.ColorStop () { offset = 1, color = { 0, 0, 0, 1 } };
             }
             var bounds = Graphene.Rect ().init (0, 0, w, h);
-            snapshot.push_mask (Gsk.MaskMode.ALPHA);
+            snapshot.push_mask (Sit.MaskMode.ALPHA);
             snapshot.append_linear_gradient (bounds, Graphene.Point ().init (0, 0), Graphene.Point ().init (0, h), stops);
             snapshot.pop ();
             snapshot_child (scrolled, snapshot);

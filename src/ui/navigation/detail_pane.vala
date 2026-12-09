@@ -62,7 +62,7 @@ namespace Singularity.Widgets {
             });
             var keys = new EventControllerKey ();
             keys.key_pressed.connect ((keyval, code, state) => {
-                if (keyval != Gdk.Key.Escape || !reveal_panel) return false;
+                if (keyval != Sit.Key.Escape || !reveal_panel) return false;
                 reveal_panel = false;
                 return true;
             });
@@ -173,7 +173,7 @@ namespace Singularity.Widgets {
             }
             if (_panel == null || p <= 0.0) return;
             int panel_w = _overlay ? width : panel_width;
-            var t = new Gsk.Transform ().translate ({ (float) Math.round (panel_left (width, p)), 0 });
+            var t = new Sit.Transform ().translate ({ (float) Math.round (panel_left (width, p)), 0 });
             _frame.allocate (panel_w, height, baseline, t);
         }
 

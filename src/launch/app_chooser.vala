@@ -126,7 +126,7 @@ namespace Singularity.Widgets {
             return row;
         }
 
-        private AppLaunchContext? launch_context() {
+        private GLib.AppLaunchContext? launch_context() {
             return get_display().get_app_launch_context();
         }
     }
@@ -179,7 +179,7 @@ namespace Singularity.Widgets {
             var files = new List<File>();
             files.append(file);
             try {
-                AppLaunchContext? context = parent != null ? parent.get_display().get_app_launch_context() : null;
+                GLib.AppLaunchContext? context = parent != null ? parent.get_display().get_app_launch_context() : null;
                 info.launch(files, context);
             } catch (Error e) {
                 warning("Cannot open %s with %s: %s", file.get_uri(), info.get_id(), e.message);
@@ -253,12 +253,12 @@ namespace Singularity.Widgets {
             foreach (string d in Environment.get_system_data_dirs()) data_dirs += d;
             string[] paths = {};
             foreach (string dir in config_dirs) {
-                foreach (string d in desktops) paths += Path.build_filename(dir, d + "-mimeapps.list");
-                paths += Path.build_filename(dir, "mimeapps.list");
+                foreach (string d in desktops) paths += GLib.Path.build_filename(dir, d + "-mimeapps.list");
+                paths += GLib.Path.build_filename(dir, "mimeapps.list");
             }
             foreach (string dir in data_dirs) {
-                foreach (string d in desktops) paths += Path.build_filename(dir, "applications", d + "-mimeapps.list");
-                paths += Path.build_filename(dir, "applications", "mimeapps.list");
+                foreach (string d in desktops) paths += GLib.Path.build_filename(dir, "applications", d + "-mimeapps.list");
+                paths += GLib.Path.build_filename(dir, "applications", "mimeapps.list");
             }
             return paths;
         }

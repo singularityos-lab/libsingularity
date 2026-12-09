@@ -73,7 +73,7 @@ namespace Singularity.Style {
         }
 
         private static string? find_base(string theme) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return null;
             string[]? dirs = Sit.IconTheme.get_for_display(display).get_search_path();
             if (dirs == null) return null;

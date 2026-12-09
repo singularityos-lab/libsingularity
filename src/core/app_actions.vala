@@ -39,7 +39,7 @@ namespace Singularity {
                     }
                     return Source.REMOVE;
                 });
-                info.launch(null, Gdk.Display.get_default()?.get_app_launch_context());
+                info.launch(null, Sit.Display.get_default()?.get_app_launch_context());
                 yield;
                 Bus.unwatch_name(watch);
                 if (appeared) {

@@ -80,7 +80,7 @@ namespace Singularity.Widgets {
             int sheet = int.max (min, int.min (nat, width - gap));
             swipe.distance = int.max (sheet, 1);
             double x = edge == PackType.START ? -sheet * (1.0 - p) : width - sheet * p;
-            var t = new Gsk.Transform ().translate ({ (float) Math.round (x), 0 });
+            var t = new Sit.Transform ().translate ({ (float) Math.round (x), 0 });
             _child.allocate (sheet, height, baseline, t);
         }
 

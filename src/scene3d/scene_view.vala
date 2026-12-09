@@ -10,9 +10,9 @@ namespace Singularity.Scene {
         public int shading_override = -1;
         public bool auto_background = true;
         [GIR (visible = false)]
-        public Gdk.RGBA background_top = Gdk.RGBA () { red = 0.93f, green = 0.94f, blue = 0.96f, alpha = 1 };
+        public Sit.RGBA background_top = Sit.RGBA () { red = 0.93f, green = 0.94f, blue = 0.96f, alpha = 1 };
         [GIR (visible = false)]
-        public Gdk.RGBA background_bottom = Gdk.RGBA () { red = 0.76f, green = 0.78f, blue = 0.82f, alpha = 1 };
+        public Sit.RGBA background_bottom = Sit.RGBA () { red = 0.76f, green = 0.78f, blue = 0.82f, alpha = 1 };
         public bool auto_floor = true;
         public double floor_y;
         public double ramp_min;
@@ -29,8 +29,8 @@ namespace Singularity.Scene {
         private uint settle_id;
 
         public signal void overlay (Overlay o);
-        public signal bool pressed (double x, double y, uint button, Gdk.ModifierType state);
-        public signal void dragged (double x, double y, Gdk.ModifierType state);
+        public signal bool pressed (double x, double y, uint button, Sit.ModifierType state);
+        public signal void dragged (double x, double y, Sit.ModifierType state);
         public signal void released (double x, double y, uint button);
         public signal void hover (double x, double y);
         public signal void failed (string message);
@@ -87,10 +87,10 @@ namespace Singularity.Scene {
                     drag_mode = Drag.TOOL;
                     return;
                 }
-                bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
-                bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-                bool orbit = (drag_button == Gdk.BUTTON_PRIMARY && orbit_with_primary) || (drag_button == Gdk.BUTTON_SECONDARY && orbit_with_secondary);
-                if (drag_button == Gdk.BUTTON_MIDDLE) drag_mode = ctrl ? Drag.DOLLY : Drag.PAN;
+                bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
+                bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+                bool orbit = (drag_button == Sit.BUTTON_PRIMARY && orbit_with_primary) || (drag_button == Sit.BUTTON_SECONDARY && orbit_with_secondary);
+                if (drag_button == Sit.BUTTON_MIDDLE) drag_mode = ctrl ? Drag.DOLLY : Drag.PAN;
                 else if (orbit) drag_mode = shift ? Drag.PAN : (ctrl ? Drag.DOLLY : Drag.ORBIT);
                 else drag_mode = Drag.NONE;
             });
@@ -400,14 +400,14 @@ namespace Singularity.Scene {
             }
         }
 
-        private void resolve_background (out Gdk.RGBA top, out Gdk.RGBA bottom) {
+        private void resolve_background (out Sit.RGBA top, out Sit.RGBA bottom) {
             top = background_top;
             bottom = background_bottom;
             if (!auto_background) return;
             var fg = get_color ();
             if (0.299 * fg.red + 0.587 * fg.green + 0.114 * fg.blue > 0.6) {
-                top = Gdk.RGBA () { red = 0.20f, green = 0.21f, blue = 0.24f, alpha = 1 };
-                bottom = Gdk.RGBA () { red = 0.10f, green = 0.105f, blue = 0.12f, alpha = 1 };
+                top = Sit.RGBA () { red = 0.20f, green = 0.21f, blue = 0.24f, alpha = 1 };
+                bottom = Sit.RGBA () { red = 0.10f, green = 0.105f, blue = 0.12f, alpha = 1 };
             }
         }
 
@@ -422,7 +422,7 @@ namespace Singularity.Scene {
             f.target[1] = (float) cam.target.y;
             f.target[2] = (float) cam.target.z;
             f.fov = (float) cam.fov;
-            Gdk.RGBA top, bottom;
+            Sit.RGBA top, bottom;
             resolve_background (out top, out bottom);
             f.top[0] = top.red;
             f.top[1] = top.green;
@@ -459,7 +459,7 @@ namespace Singularity.Scene {
             }
         }
 
-        public override bool render (Gdk.GLContext context) {
+        public override bool render (Sit.GLContext context) {
             if (renderer == null) return true;
             int64 t0 = get_monotonic_time ();
             int scale = get_scale_factor ();

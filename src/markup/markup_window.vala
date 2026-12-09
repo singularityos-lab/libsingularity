@@ -42,10 +42,10 @@ namespace Singularity.Widgets {
             set_title(file.get_basename() ?? _("Markup"));
 
             int w = document.width + 80, h = document.height + 160;
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             int max_w = 1280, max_h = 860;
             if (display != null && display.get_monitors().get_n_items() > 0) {
-                var geometry = ((Gdk.Monitor) display.get_monitors().get_item(0)).get_geometry();
+                var geometry = ((Sit.Monitor) display.get_monitors().get_item(0)).get_geometry();
                 max_w = int.min(max_w, geometry.width - 80);
                 max_h = int.min(max_h, geometry.height - 80);
             }
@@ -62,11 +62,11 @@ namespace Singularity.Widgets {
             var keys = new EventControllerKey();
             keys.set_propagation_phase(PropagationPhase.CAPTURE);
             keys.key_pressed.connect((keyval, keycode, state) => {
-                bool ctrl = (state & Gdk.ModifierType.CONTROL_MASK) != 0;
-                bool shift = (state & Gdk.ModifierType.SHIFT_MASK) != 0;
+                bool ctrl = (state & Sit.ModifierType.CONTROL_MASK) != 0;
+                bool shift = (state & Sit.ModifierType.SHIFT_MASK) != 0;
                 if (get_focus() is Editable) return false;
-                if (ctrl && (keyval == Gdk.Key.c || keyval == Gdk.Key.C)) return editor.copy_image();
-                if (ctrl && (keyval == Gdk.Key.s || keyval == Gdk.Key.S)) {
+                if (ctrl && (keyval == Sit.Key.c || keyval == Sit.Key.C)) return editor.copy_image();
+                if (ctrl && (keyval == Sit.Key.s || keyval == Sit.Key.S)) {
                     if (shift) save_as(); else save();
                     return true;
                 }

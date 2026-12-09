@@ -14,7 +14,7 @@ namespace Singularity.Async {
         public delegate void DrawTile(Cairo.Context cr, double x, double y, double width, double height);
 
         private class Tile {
-            public Gdk.Texture? texture;
+            public Sit.Texture? texture;
             public uint version;
             public uint drawn_generation;
             public uint drawn_version;
@@ -32,7 +32,7 @@ namespace Singularity.Async {
         }
 
         private class Drawn {
-            public Gdk.Texture texture;
+            public Sit.Texture texture;
         }
 
         private DrawTile draw_func;
@@ -97,7 +97,7 @@ namespace Singularity.Async {
             return "%d,%d".printf(i, j);
         }
 
-        private Gdk.Texture render(int i, int j, double tile_scale) {
+        private Sit.Texture render(int i, int j, double tile_scale) {
             int t = tile_size;
             int px = (int) Math.ceil(t * tile_scale);
             var surface = new Cairo.ImageSurface(Cairo.Format.ARGB32, px, px);
@@ -111,7 +111,7 @@ namespace Singularity.Async {
             int stride = surface.get_stride();
             unowned uint8[] data = (uint8[]) surface.get_data();
             data.length = stride * px;
-            return new Gdk.MemoryTexture(px, px, Gdk.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes(data), stride);
+            return new Sit.MemoryTexture(px, px, Sit.MemoryFormat.B8G8R8A8_PREMULTIPLIED, new Bytes(data), stride);
         }
 
         private async void request(int i, int j, Tile tile) {
@@ -214,7 +214,7 @@ namespace Singularity.Async {
                     if (fresh) ready++;
                     else stale++;
                     var rect = Graphene.Rect().init((float) (vx + i * t - cx), (float) (vy + j * t - cy), (float) t, (float) t);
-                    snapshot.append_scaled_texture(tile.texture, fresh ? Gsk.ScalingFilter.NEAREST : Gsk.ScalingFilter.LINEAR, rect);
+                    snapshot.append_scaled_texture(tile.texture, fresh ? Sit.ScalingFilter.NEAREST : Sit.ScalingFilter.LINEAR, rect);
                 }
             }
             snapshot.pop();

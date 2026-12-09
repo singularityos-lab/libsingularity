@@ -15,7 +15,7 @@ namespace Singularity.Widgets {
     public class ImageViewer : Sit.Window {
         private const double MAX_ZOOM = 8.0;
 
-        private Gdk.Paintable?[] images;
+        private Sit.Paintable?[] images;
         private int current;
         private DrawingArea canvas;
         private Spinner spinner;
@@ -31,7 +31,7 @@ namespace Singularity.Widgets {
         private double pointer_x = -1;
         private double pointer_y = -1;
 
-        public ImageViewer(Sit.Window? parent, Gdk.Paintable?[] images, int index) {
+        public ImageViewer(Sit.Window? parent, Sit.Paintable?[] images, int index) {
             this.images = images;
             current = index.clamp(0, int.max(images.length - 1, 0));
             if (parent != null) {
@@ -82,7 +82,7 @@ namespace Singularity.Widgets {
             show_image(current);
         }
 
-        public void set_image(int index, Gdk.Paintable paintable) {
+        public void set_image(int index, Sit.Paintable paintable) {
             if (index < 0 || index >= images.length) return;
             images[index] = paintable;
             if (index == current) show_image(current);
@@ -112,14 +112,14 @@ namespace Singularity.Widgets {
             var keys = new EventControllerKey();
             keys.key_pressed.connect((keyval, keycode, state) => {
                 switch (keyval) {
-                    case Gdk.Key.Escape: close(); return true;
-                    case Gdk.Key.Left: show_image(current - 1); return true;
-                    case Gdk.Key.Right: show_image(current + 1); return true;
-                    case Gdk.Key.plus: case Gdk.Key.equal: case Gdk.Key.KP_Add:
+                    case Sit.Key.Escape: close(); return true;
+                    case Sit.Key.Left: show_image(current - 1); return true;
+                    case Sit.Key.Right: show_image(current + 1); return true;
+                    case Sit.Key.plus: case Sit.Key.equal: case Sit.Key.KP_Add:
                         zoom_by(1.25, -1, -1); return true;
-                    case Gdk.Key.minus: case Gdk.Key.KP_Subtract:
+                    case Sit.Key.minus: case Sit.Key.KP_Subtract:
                         zoom_by(1 / 1.25, -1, -1); return true;
-                    case Gdk.Key.@0: case Gdk.Key.KP_0: reset_view(); return true;
+                    case Sit.Key.@0: case Sit.Key.KP_0: reset_view(); return true;
                 }
                 return false;
             });
@@ -135,8 +135,8 @@ namespace Singularity.Widgets {
             var scroll = new EventControllerScroll(EventControllerScrollFlags.VERTICAL | EventControllerScrollFlags.HORIZONTAL);
             scroll.scroll.connect((dx, dy) => {
                 var state = scroll.get_current_event_state();
-                if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 || zoom > 1.0) {
-                    if ((state & Gdk.ModifierType.CONTROL_MASK) != 0) {
+                if ((state & Sit.ModifierType.CONTROL_MASK) != 0 || zoom > 1.0) {
+                    if ((state & Sit.ModifierType.CONTROL_MASK) != 0) {
                         zoom_by(dy < 0 ? 1.1 : 1 / 1.1, pointer_x, pointer_y);
                     } else {
                         offset_x -= dx * 20;

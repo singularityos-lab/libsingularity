@@ -155,7 +155,7 @@ namespace Singularity.Shell {
 
             var key_controller = new EventControllerKey();
             key_controller.key_pressed.connect((keyval, keycode, state) => {
-                if (keyval == Gdk.Key.Escape) {
+                if (keyval == Sit.Key.Escape) {
                     close_dialog();
                     return true;
                 }

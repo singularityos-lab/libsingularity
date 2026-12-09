@@ -3,18 +3,18 @@ namespace Singularity {
     public class WatchPaint {
         public const string FAMILY = "Inter, Noto Sans, sans-serif";
 
-        public static Gdk.RGBA rgba(string spec) {
-            var c = Gdk.RGBA();
+        public static Sit.RGBA rgba(string spec) {
+            var c = Sit.RGBA();
             if (!c.parse(spec)) c.parse("white");
             return c;
         }
 
-        public static void color(Cairo.Context cr, Gdk.RGBA c, double alpha = 1.0) {
+        public static void color(Cairo.Context cr, Sit.RGBA c, double alpha = 1.0) {
             cr.set_source_rgba(c.red, c.green, c.blue, c.alpha * alpha);
         }
 
-        public static Gdk.RGBA mix(Gdk.RGBA a, Gdk.RGBA b, double t) {
-            var c = Gdk.RGBA();
+        public static Sit.RGBA mix(Sit.RGBA a, Sit.RGBA b, double t) {
+            var c = Sit.RGBA();
             c.red = (float) (a.red + (b.red - a.red) * t);
             c.green = (float) (a.green + (b.green - a.green) * t);
             c.blue = (float) (a.blue + (b.blue - a.blue) * t);
@@ -22,7 +22,7 @@ namespace Singularity {
             return c;
         }
 
-        public static double luminance(Gdk.RGBA c) {
+        public static double luminance(Sit.RGBA c) {
             return 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue;
         }
 
@@ -73,7 +73,7 @@ namespace Singularity {
         }
 
         public static void text_shadowed(Cairo.Context cr, string text, double x, double y, double px, int weight,
-                                         Gdk.RGBA ink, double xalign = 0.5, double yalign = 0.5, double tracking = 0.0) {
+                                         Sit.RGBA ink, double xalign = 0.5, double yalign = 0.5, double tracking = 0.0) {
             for (int i = 1; i <= 2; i++) {
                 cr.set_source_rgba(0, 0, 0, 0.14);
                 WatchPaint.text(cr, text, x, y + i * px * 0.008, px, weight, xalign, yalign, tracking);
@@ -115,7 +115,7 @@ namespace Singularity {
             cr.rotate(angle);
         }
 
-        public static void paint_background(Cairo.Context cr, WatchFaceFrame f, Gdk.RGBA c) {
+        public static void paint_background(Cairo.Context cr, WatchFaceFrame f, Sit.RGBA c) {
             color(cr, c);
             cr.rectangle(0, 0, f.width, f.height);
             cr.fill();
@@ -173,7 +173,7 @@ namespace Singularity {
                 return f.get_flag("seconds", true) ? WatchFaceRefresh.SECOND : WatchFaceRefresh.MINUTE;
             }
 
-            private static void dauphine(Cairo.Context cr, double length, double tail, double width, Gdk.RGBA light, Gdk.RGBA dark) {
+            private static void dauphine(Cairo.Context cr, double length, double tail, double width, Sit.RGBA light, Sit.RGBA dark) {
                 double shoulder = -length * 0.12;
                 cr.move_to(0, tail);
                 cr.line_to(-width / 2, shoulder);
@@ -342,7 +342,7 @@ namespace Singularity {
                 return WatchFaceRefresh.SECOND;
             }
 
-            private void subdial(Cairo.Context cr, double x, double y, double r, Gdk.RGBA fill, Gdk.RGBA ink, string[] labels, double hand, Gdk.RGBA hand_color) {
+            private void subdial(Cairo.Context cr, double x, double y, double r, Sit.RGBA fill, Sit.RGBA ink, string[] labels, double hand, Sit.RGBA hand_color) {
                 WatchPaint.color(cr, ink, 0.25);
                 WatchPaint.dot(cr, x, y, r + 1.5);
                 WatchPaint.color(cr, fill);
@@ -376,7 +376,7 @@ namespace Singularity {
             public override void draw(Cairo.Context cr, WatchFaceFrame f) {
                 double s = f.size, cx = f.width / 2.0, cy = f.height / 2.0, r = s / 2.0;
                 string style = f.get_value("dial", "panda");
-                Gdk.RGBA dial, sub, ink, sub_ink;
+                Sit.RGBA dial, sub, ink, sub_ink;
                 if (style == "reverse") {
                     dial = WatchPaint.rgba("#141416"); sub = WatchPaint.rgba("#ece7db"); ink = WatchPaint.rgba("#f2f0ea"); sub_ink = WatchPaint.rgba("#17171a");
                 } else if (style == "blue") {
@@ -496,7 +496,7 @@ namespace Singularity {
                 return WatchFaceRefresh.CONTINUOUS;
             }
 
-            private static void palette(string name, out Gdk.RGBA hot, out Gdk.RGBA mid, out Gdk.RGBA cold) {
+            private static void palette(string name, out Sit.RGBA hot, out Sit.RGBA mid, out Sit.RGBA cold) {
                 if (name == "ice") {
                     hot = WatchPaint.rgba("#f4fbff"); mid = WatchPaint.rgba("#6fd0ff"); cold = WatchPaint.rgba("#1b3c8f");
                 } else if (name == "violet") {
@@ -506,7 +506,7 @@ namespace Singularity {
                 }
             }
 
-            private void disk(Cairo.Context cr, double cx, double cy, double r, bool front, Gdk.RGBA hot, Gdk.RGBA mid, Gdk.RGBA cold, double t) {
+            private void disk(Cairo.Context cr, double cx, double cy, double r, bool front, Sit.RGBA hot, Sit.RGBA mid, Sit.RGBA cold, double t) {
                 int rings = 26;
                 cr.save();
                 cr.rectangle(cx - r * 2, front ? cy : cy - r * 2, r * 4, r * 2);
@@ -546,7 +546,7 @@ namespace Singularity {
             public override void draw(Cairo.Context cr, WatchFaceFrame f) {
                 double s = f.size, cx = f.width / 2.0, cy = f.height / 2.0, r = s / 2.0;
                 double t = f.elapsed;
-                Gdk.RGBA hot, mid, cold;
+                Sit.RGBA hot, mid, cold;
                 palette(f.get_value("palette", "ember"), out hot, out mid, out cold);
                 cr.set_source_rgb(0.012, 0.012, 0.024);
                 cr.paint();
@@ -703,7 +703,7 @@ namespace Singularity {
                 return { "#fa114f", "#92e82a", "#1eeaef" };
             }
 
-            private static void ring(Cairo.Context cr, double cx, double cy, double radius, double width, double fraction, Gdk.RGBA c) {
+            private static void ring(Cairo.Context cr, double cx, double cy, double radius, double width, double fraction, Sit.RGBA c) {
                 cr.set_line_width(width);
                 cr.set_line_cap(Cairo.LineCap.ROUND);
                 WatchPaint.color(cr, c, 0.2);
@@ -923,7 +923,7 @@ namespace Singularity {
                 return f.get_flag("seconds", true) ? WatchFaceRefresh.CONTINUOUS : WatchFaceRefresh.MINUTE;
             }
 
-            private static void bar(Cairo.Context cr, double cx, double cy, double angle, double length, double width, Gdk.RGBA c) {
+            private static void bar(Cairo.Context cr, double cx, double cy, double angle, double length, double width, Sit.RGBA c) {
                 WatchPaint.begin_hand(cr, cx, cy, angle);
                 WatchPaint.color(cr, c);
                 WatchPaint.rounded_rect(cr, -width / 2, -length, width, length + width / 2, width / 2);
@@ -976,7 +976,7 @@ namespace Singularity {
                 return f.get_flag("seconds", true) ? WatchFaceRefresh.SECOND : WatchFaceRefresh.MINUTE;
             }
 
-            private static void sword(Cairo.Context cr, double length, double width, Gdk.RGBA steel, Gdk.RGBA lume, bool shadow) {
+            private static void sword(Cairo.Context cr, double length, double width, Sit.RGBA steel, Sit.RGBA lume, bool shadow) {
                 cr.move_to(0, -length);
                 cr.line_to(width / 2, -length + width * 1.4);
                 cr.line_to(width / 2, length * 0.08);

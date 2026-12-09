@@ -148,24 +148,24 @@ namespace Singularity.Animation {
             motion().retarget(to);
         }
 
-        private bool on_event(Gdk.Event event) {
+        private bool on_event(Sit.Event event) {
             double x = 0.0, y = 0.0;
             switch (event.get_event_type()) {
-                case Gdk.EventType.BUTTON_PRESS:
-                case Gdk.EventType.TOUCH_BEGIN:
+                case Sit.EventType.BUTTON_PRESS:
+                case Sit.EventType.TOUCH_BEGIN:
                     if (_pressed || !event.get_position(out x, out y)) return false;
                     _press_x = x;
                     _drag_start = _position;
                     press(true);
                     break;
-                case Gdk.EventType.MOTION_NOTIFY:
-                case Gdk.EventType.TOUCH_UPDATE:
+                case Sit.EventType.MOTION_NOTIFY:
+                case Sit.EventType.TOUCH_UPDATE:
                     if (!_pressed || !event.get_position(out x, out y)) return false;
                     on_drag(x - _press_x);
                     break;
-                case Gdk.EventType.BUTTON_RELEASE:
-                case Gdk.EventType.TOUCH_END:
-                case Gdk.EventType.TOUCH_CANCEL:
+                case Sit.EventType.BUTTON_RELEASE:
+                case Sit.EventType.TOUCH_END:
+                case Sit.EventType.TOUCH_CANCEL:
                     if (!_pressed) return false;
                     finish_drag();
                     press(false);

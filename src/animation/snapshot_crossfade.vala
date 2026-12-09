@@ -8,13 +8,13 @@ namespace Singularity.Animation {
      */
     public class SnapshotCover : Sit.Widget {
 
-        public Gdk.Texture texture { get; construct; }
+        public Sit.Texture texture { get; construct; }
 
         static construct {
             set_css_name("snapshotcover");
         }
 
-        public SnapshotCover(Gdk.Texture texture) {
+        public SnapshotCover(Sit.Texture texture) {
             Object(texture: texture);
         }
 
@@ -51,13 +51,13 @@ namespace Singularity.Animation {
 
         private Sit.Window window;
         private SnapshotCover cover;
-        private Gdk.FrameClock? clock = null;
+        private Sit.FrameClock? clock = null;
         private ulong layout_handler = 0;
         private TimedAnimation? fade = null;
 
         private static GenericArray<SnapshotCrossfade> running = null;
 
-        private SnapshotCrossfade(Sit.Window window, Gdk.Texture texture) {
+        private SnapshotCrossfade(Sit.Window window, Sit.Texture texture) {
             this.window = window;
             cover = new SnapshotCover(texture);
         }
@@ -66,7 +66,7 @@ namespace Singularity.Animation {
             get { return running != null ? running.length : 0; }
         }
 
-        public static Gdk.Texture? render_window(Sit.Window window) {
+        public static Sit.Texture? render_window(Sit.Window window) {
             int width = window.get_width();
             int height = window.get_height();
             if (width <= 0 || height <= 0 || !window.get_mapped()) return null;
@@ -83,7 +83,7 @@ namespace Singularity.Animation {
         }
 
         public static void run(owned SceneChange change, uint duration_ms = Singularity.Motion.Duration.SCENE) {
-            if (Singularity.Motion.reduced() || Gdk.Display.get_default() == null) {
+            if (Singularity.Motion.reduced() || Sit.Display.get_default() == null) {
                 change();
                 return;
             }

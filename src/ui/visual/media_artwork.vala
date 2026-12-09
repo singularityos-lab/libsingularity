@@ -25,7 +25,7 @@ namespace Singularity.Widgets {
             }
         }
 
-        public Gdk.Paintable? cover {
+        public Sit.Paintable? cover {
             set {
                 if (value != null) {
                     _cover.paintable = value;

@@ -33,25 +33,25 @@ namespace Singularity.Widgets {
 
         public static DirectionType? direction_for(uint keyval) {
             switch (keyval) {
-                case Gdk.Key.Up:
-                case Gdk.Key.KP_Up:
+                case Sit.Key.Up:
+                case Sit.Key.KP_Up:
                     return DirectionType.UP;
-                case Gdk.Key.Down:
-                case Gdk.Key.KP_Down:
+                case Sit.Key.Down:
+                case Sit.Key.KP_Down:
                     return DirectionType.DOWN;
-                case Gdk.Key.Left:
-                case Gdk.Key.KP_Left:
+                case Sit.Key.Left:
+                case Sit.Key.KP_Left:
                     return DirectionType.LEFT;
-                case Gdk.Key.Right:
-                case Gdk.Key.KP_Right:
+                case Sit.Key.Right:
+                case Sit.Key.KP_Right:
                     return DirectionType.RIGHT;
                 default:
                     return null;
             }
         }
 
-        private bool on_key(uint keyval, uint code, Gdk.ModifierType state) {
-            if ((state & (Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.ALT_MASK | Gdk.ModifierType.SUPER_MASK)) != 0) return false;
+        private bool on_key(uint keyval, uint code, Sit.ModifierType state) {
+            if ((state & (Sit.ModifierType.CONTROL_MASK | Sit.ModifierType.ALT_MASK | Sit.ModifierType.SUPER_MASK)) != 0) return false;
             DirectionType? direction = direction_for(keyval);
             if (direction == null) return false;
             var focus = current_focus();

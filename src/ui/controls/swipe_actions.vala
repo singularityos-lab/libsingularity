@@ -101,10 +101,10 @@ namespace Singularity.Widgets {
                 int min, nat;
                 trailing.measure(Orientation.HORIZONTAL, height, out min, out nat, null, null);
                 int w = int.max(trail, min);
-                var at = new Gsk.Transform().translate(Graphene.Point() { x = width - w, y = 0 });
+                var at = new Sit.Transform().translate(Graphene.Point() { x = width - w, y = 0 });
                 trailing.allocate(w, height, -1, at);
             }
-            var shift = new Gsk.Transform().translate(Graphene.Point() { x = (float) _offset, y = 0 });
+            var shift = new Sit.Transform().translate(Graphene.Point() { x = (float) _offset, y = 0 });
             content.allocate(width, height, baseline, shift);
         }
     }
@@ -167,7 +167,7 @@ namespace Singularity.Widgets {
             row.add_controller(tap);
 
             var context = new GestureClick();
-            context.button = Gdk.BUTTON_SECONDARY;
+            context.button = Sit.BUTTON_SECONDARY;
             context.pressed.connect((n, x, y) => {
                 if (!menu_enabled || (leading_actions.size == 0 && trailing_actions.size == 0)) return;
                 context.set_state(EventSequenceState.CLAIMED);
@@ -218,7 +218,7 @@ namespace Singularity.Widgets {
 
         private void show_menu(double x, double y) {
             var menu = new ContextMenu(row);
-            menu.set_pointing_to(Gdk.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 });
+            menu.set_pointing_to(Sit.Rectangle() { x = (int) x, y = (int) y, width = 1, height = 1 });
             append_to(menu);
             menu.popup();
         }

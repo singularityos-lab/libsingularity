@@ -964,9 +964,9 @@ namespace Singularity.Print {
         }
 
         private async void send_to_printer() {
-            string dir = Path.build_filename(Environment.get_user_cache_dir(), "singularity", "print");
+            string dir = GLib.Path.build_filename(Environment.get_user_cache_dir(), "singularity", "print");
             DirUtils.create_with_parents(dir, 0700);
-            string path = Path.build_filename(dir, "job-%s.pdf".printf(Uuid.string_random()));
+            string path = GLib.Path.build_filename(dir, "job-%s.pdf".printf(Uuid.string_random()));
             try {
                 renderer.write_pdf(path, sides);
                 string title = source != null && source.title != "" ? source.title : _("Document");

@@ -1198,12 +1198,12 @@ namespace Singularity.Widgets {
             float width = get_width();
             float height = get_height();
             if (theme == null) return;
-            Gdk.RGBA bg_color = Gdk.RGBA();
+            Sit.RGBA bg_color = Sit.RGBA();
             if (!bg_color.parse(theme.background)) {
                 bg_color.parse("#000000");
             }
             var bounds = Graphene.Rect().init(0, 0, width, height);
-            var rounded_rect = Gsk.RoundedRect();
+            var rounded_rect = Sit.RoundedRect();
             rounded_rect.init(
                 bounds,
                 {8, 8}, {8, 8}, {8, 8}, {8, 8}
@@ -1231,7 +1231,7 @@ namespace Singularity.Widgets {
             }
             snapshot.pop();
             if (selected) {
-                var border_color = Gdk.RGBA();
+                var border_color = Sit.RGBA();
                 border_color.parse("#3584e4");
                 float border_width = 2;
                 snapshot.append_border(
@@ -1242,7 +1242,7 @@ namespace Singularity.Widgets {
                 float icon_size = 20;
                 float padding = 4;
                 var icon_bounds = Graphene.Rect().init(width - icon_size - padding, height - icon_size - padding, icon_size, icon_size);
-                var icon_rect = Gsk.RoundedRect();
+                var icon_rect = Sit.RoundedRect();
                 icon_rect.init(
                     icon_bounds,
                     {10, 10}, {10, 10}, {10, 10}, {10, 10}
@@ -1250,16 +1250,16 @@ namespace Singularity.Widgets {
                 snapshot.push_rounded_clip(icon_rect);
                 snapshot.append_color(border_color, icon_bounds);
                 snapshot.pop();
-                Gdk.RGBA white = Gdk.RGBA();
+                Sit.RGBA white = Sit.RGBA();
                 white.parse("#ffffff");
             }
         }
 
         private void draw_pill(Snapshot snapshot, int x, int y, int w, string color_str) {
-            Gdk.RGBA color = Gdk.RGBA();
+            Sit.RGBA color = Sit.RGBA();
             color.parse(color_str);
             var bounds = Graphene.Rect().init(x, y, w, 6);
-            var rect = Gsk.RoundedRect();
+            var rect = Sit.RoundedRect();
             rect.init(
                 bounds,
                 {3, 3}, {3, 3}, {3, 3}, {3, 3}

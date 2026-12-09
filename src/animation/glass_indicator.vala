@@ -1,7 +1,7 @@
 namespace Singularity.Animation {
 
     [CCode (cname = "singularity_widget_get_border_box", cheader_filename = "wayland/surface_effect.h")]
-    private extern bool get_indicator_border_box(Sit.Widget widget, out Gsk.RoundedRect box);
+    private extern bool get_indicator_border_box(Sit.Widget widget, out Sit.RoundedRect box);
 
     /**
      * Selection indicator of a switcher that travels as a glass lens.
@@ -22,7 +22,7 @@ namespace Singularity.Animation {
 
         public unowned Sit.Widget host { get; construct; }
 
-        public Gdk.RGBA tint { get; set; }
+        public Sit.RGBA tint { get; set; }
 
         private SpringAnimation? _x_spring = null;
         private SpringAnimation? _width_spring = null;
@@ -70,7 +70,7 @@ namespace Singularity.Animation {
             y = bounds.origin.y;
             width = bounds.size.width;
             height = bounds.size.height;
-            Gsk.RoundedRect box;
+            Sit.RoundedRect box;
             if (get_indicator_border_box(option, out box)) {
                 radius = box.corner[0].width;
             } else {
@@ -183,7 +183,7 @@ namespace Singularity.Animation {
                 size = { (float) width, (float) height }
             };
             float radius = (float) double.min(_radius + grow, height / 2.0);
-            var shape = Gsk.RoundedRect();
+            var shape = Sit.RoundedRect();
             shape.init_from_rect(rect, radius);
             double opacity = _lift.clamp(0.0, 1.0);
             var glass = _glass.copy();
@@ -195,8 +195,8 @@ namespace Singularity.Animation {
             snapshot.append_color(fill, rect);
             snapshot.pop();
             if (!drawn) return;
-            Gdk.RGBA light = { 1.0f, 1.0f, 1.0f, (float) (0.55 * opacity) };
-            Gdk.RGBA shade = { 1.0f, 1.0f, 1.0f, (float) (0.18 * opacity) };
+            Sit.RGBA light = { 1.0f, 1.0f, 1.0f, (float) (0.55 * opacity) };
+            Sit.RGBA shade = { 1.0f, 1.0f, 1.0f, (float) (0.18 * opacity) };
             snapshot.append_inset_shadow(shape, light, 0.0f, 1.0f, 0.0f, 1.0f);
             snapshot.append_inset_shadow(shape, shade, 0.0f, -1.0f, 0.0f, 2.0f);
         }

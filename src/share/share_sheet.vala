@@ -126,7 +126,7 @@ namespace Singularity.Widgets {
                 if (types.length == 1 && types[0].has_prefix("image/") && content.files[0].get_path() != null) {
                     try {
                         var pixbuf = Compute.load_scaled(content.files[0].get_path(), 96, 96, true);
-                        var thumb = new Image.from_paintable(Gdk.Texture.for_pixbuf(pixbuf));
+                        var thumb = new Image.from_paintable(Imaging.texture_from_pixbuf(pixbuf));
                         thumb.pixel_size = 48;
                         thumb.add_css_class("share-preview");
                         return thumb;
@@ -802,7 +802,7 @@ namespace Singularity.Widgets {
         }
 
         public override GLib.Icon get_icon(ShareContent content) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             bool app_icon = display != null && IconTheme.get_for_display(display).has_icon(icon_name);
             return new ThemedIcon(app_icon ? icon_name : "singularity-share-qr");
         }
@@ -842,13 +842,13 @@ namespace Singularity.Widgets {
             if (content.has_files) {
                 string[] uris = {};
                 foreach (var f in content.files) uris += f.get_uri();
-                var list = new Gdk.FileList.from_array(content.files);
-                Gdk.ContentProvider[] providers = {
-                    new Gdk.ContentProvider.for_value(list),
-                    new Gdk.ContentProvider.for_bytes("text/uri-list", new Bytes((string.joinv("\r\n", uris) + "\r\n").data)),
-                    new Gdk.ContentProvider.for_bytes("text/plain;charset=utf-8", new Bytes(string.joinv("\n", uris).data))
+                var list = new Sit.FileList.from_array(content.files);
+                Sit.ContentProvider[] providers = {
+                    new Sit.ContentProvider.for_value(list),
+                    new Sit.ContentProvider.for_bytes("text/uri-list", new Bytes((string.joinv("\r\n", uris) + "\r\n").data)),
+                    new Sit.ContentProvider.for_bytes("text/plain;charset=utf-8", new Bytes(string.joinv("\n", uris).data))
                 };
-                clipboard.set_content(new Gdk.ContentProvider.union(providers));
+                clipboard.set_content(new Sit.ContentProvider.union(providers));
             } else {
                 clipboard.set_text(content.link_or_text ?? "");
             }

@@ -110,7 +110,7 @@ namespace Singularity.Widgets {
                 : float.min(radius, height / 2.0f);
             var rect = Graphene.Rect();
             rect.init(0, 0, width, height);
-            var rounded = Gsk.RoundedRect();
+            var rounded = Sit.RoundedRect();
             rounded.init_from_rect(rect, corner);
             snapshot.push_rounded_clip(rounded);
             snapshot.append_color(base_color, rect);
@@ -118,7 +118,7 @@ namespace Singularity.Widgets {
             snapshot.pop();
         }
 
-        private void append_sheen(Sit.Snapshot snapshot, Gdk.RGBA fg, float width, float height) {
+        private void append_sheen(Sit.Snapshot snapshot, Sit.RGBA fg, float width, float height) {
             var root = get_root() as Sit.Widget;
             float span = root != null ? root.get_width() : width;
             float offset = 0.0f;
@@ -132,10 +132,10 @@ namespace Singularity.Widgets {
             clear.alpha = 0.0f;
             var shine = fg;
             shine.alpha = 0.08f;
-            Gsk.ColorStop[] stops = {
-                Gsk.ColorStop() { offset = 0.0f, color = clear },
-                Gsk.ColorStop() { offset = 0.5f, color = shine },
-                Gsk.ColorStop() { offset = 1.0f, color = clear }
+            Sit.ColorStop[] stops = {
+                Sit.ColorStop() { offset = 0.0f, color = clear },
+                Sit.ColorStop() { offset = 0.5f, color = shine },
+                Sit.ColorStop() { offset = 1.0f, color = clear }
             };
             var bounds = Graphene.Rect();
             bounds.init(0, 0, width, height);

@@ -18,7 +18,7 @@ namespace Singularity.Widgets {
         private bool _dragging_right = false;
         private double _drag_start_x = 0;
         private double _drag_start_margin = 0;
-        private Gdk.Cursor? _col_resize_cursor;
+        private Sit.Cursor? _col_resize_cursor;
 
         /** Total page width in millimetres. Changing this redraws the ruler. */
         public double page_width_mm {
@@ -176,7 +176,7 @@ namespace Singularity.Widgets {
             if (GLib.Math.fabs(x - left_handle_x(aw)) < 12 ||
                 GLib.Math.fabs(x - right_handle_x(aw)) < 12) {
                 if (_col_resize_cursor == null)
-                    _col_resize_cursor = new Gdk.Cursor.from_name("col-resize", null);
+                    _col_resize_cursor = new Sit.Cursor.from_name("col-resize", null);
                 cursor = _col_resize_cursor;
             } else {
                 cursor = null;

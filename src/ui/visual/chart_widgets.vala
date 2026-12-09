@@ -8,12 +8,12 @@ namespace Singularity.Widgets {
     // style context, falling back to a sensible default if unavailable. We
     // re-read on every draw call so themes that recolour at runtime stay
     // in sync without explicit listener wiring.
-    internal Gdk.RGBA _resolve_accent_rgba(Sit.Widget widget) {
+    internal Sit.RGBA _resolve_accent_rgba(Sit.Widget widget) {
         var sc = widget.get_style_context();
-        Gdk.RGBA c = Gdk.RGBA();
+        Sit.RGBA c = Sit.RGBA();
         if (sc.lookup_color("accent_color", out c)) return c;
         if (sc.lookup_color("accent_bg_color", out c)) return c;
-        c = Gdk.RGBA();
+        c = Sit.RGBA();
         c.red = 0.357f; c.green = 0.310f; c.blue = 0.851f; c.alpha = 1.0f;
         return c;
     }
@@ -35,8 +35,8 @@ namespace Singularity.Widgets {
         private string?  fill_hex;
         private int     _head  = 0;
         private int     _count = 0;
-        private Gdk.RGBA _col_rgba;
-        private Gdk.RGBA _fill_rgba;
+        private Sit.RGBA _col_rgba;
+        private Sit.RGBA _fill_rgba;
 
         /**
          * Creates a new sparkline.
@@ -52,8 +52,8 @@ namespace Singularity.Widgets {
             history      = new double[size];
             color_hex    = color;
             fill_hex     = fill;
-            _col_rgba    = Gdk.RGBA();
-            _fill_rgba   = Gdk.RGBA();
+            _col_rgba    = Sit.RGBA();
+            _fill_rgba   = Sit.RGBA();
             if (color != null) _col_rgba.parse(color);
             if (fill  != null) _fill_rgba.parse(fill);
             hexpand = true;
@@ -104,11 +104,11 @@ namespace Singularity.Widgets {
         private void draw(DrawingArea a, Context cr, int w, int h) {
             if (_count < 2) return;
 
-            Gdk.RGBA line_col;
+            Sit.RGBA line_col;
             if (color_hex != null) line_col = _col_rgba;
             else                    line_col = _resolve_accent_rgba(this);
 
-            Gdk.RGBA fill_col;
+            Sit.RGBA fill_col;
             if (fill_hex != null) {
                 fill_col = _fill_rgba;
             } else {
@@ -126,7 +126,7 @@ namespace Singularity.Widgets {
             }
             cr.line_to((n - 1) * step, h);
             cr.close_path();
-            Gdk.cairo_set_source_rgba(cr, fill_col);
+            Sit.cairo_set_source_rgba(cr, fill_col);
             cr.fill();
 
             bool first = true;
@@ -139,9 +139,9 @@ namespace Singularity.Widgets {
             }
             var stroke = line_col;
             stroke.alpha = 1.0f;
-            Gdk.cairo_set_source_rgba(cr, stroke);
+            Sit.cairo_set_source_rgba(cr, stroke);
             cr.set_line_width(2);
-            cr.set_line_join(LineJoin.ROUND);
+            cr.set_line_join(Cairo.LineJoin.ROUND);
             cr.stroke();
         }
     }
@@ -155,7 +155,7 @@ namespace Singularity.Widgets {
     public class MiniBar : DrawingArea, Singularity.Migration.Stateful {
         private double  _value = 0;
         private string? _color;
-        private Gdk.RGBA _col_rgba;
+        private Sit.RGBA _col_rgba;
 
         /**
          * Creates a new mini bar.
@@ -165,7 +165,7 @@ namespace Singularity.Widgets {
          */
         public MiniBar(string? color = null) {
             _color    = color;
-            _col_rgba = Gdk.RGBA();
+            _col_rgba = Sit.RGBA();
             if (color != null) _col_rgba.parse(color);
             set_size_request(18, -1);
             vexpand = true;
@@ -207,8 +207,8 @@ namespace Singularity.Widgets {
 
             double bh = _value * h;
             cr.rectangle(0, h - bh, w, bh);
-            Gdk.RGBA col = (_color != null) ? _col_rgba : _resolve_accent_rgba(this);
-            Gdk.cairo_set_source_rgba(cr, col);
+            Sit.RGBA col = (_color != null) ? _col_rgba : _resolve_accent_rgba(this);
+            Sit.cairo_set_source_rgba(cr, col);
             cr.fill();
         }
     }

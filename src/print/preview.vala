@@ -72,9 +72,9 @@ namespace Singularity.Print {
             sheet_rect(out x, out y, out w, out h);
             if (w < 2 || h < 2) return;
             var rect = Graphene.Rect().init((float) x, (float) y, (float) w, (float) h);
-            var rounded = Gsk.RoundedRect();
+            var rounded = Sit.RoundedRect();
             rounded.init_from_rect(rect, thumbnail ? 2 : 3);
-            var shadow = Gdk.RGBA() { red = 0, green = 0, blue = 0, alpha = thumbnail ? 0.18f : 0.22f };
+            var shadow = Sit.RGBA() { red = 0, green = 0, blue = 0, alpha = thumbnail ? 0.18f : 0.22f };
             snapshot.append_outset_shadow(rounded, shadow, 0, thumbnail ? 1 : 6, 0, thumbnail ? 3 : 18);
             int scale = get_scale_factor();
             int pw = (int) Math.ceil(w * scale);
@@ -205,15 +205,15 @@ namespace Singularity.Print {
 
             var keys = new EventControllerKey();
             keys.key_pressed.connect((keyval, code, state) => {
-                if (keyval == Gdk.Key.Page_Down) { show_side(current + 1); return true; }
-                if (keyval == Gdk.Key.Page_Up) { show_side(current - 1); return true; }
+                if (keyval == Sit.Key.Page_Down) { show_side(current + 1); return true; }
+                if (keyval == Sit.Key.Page_Up) { show_side(current - 1); return true; }
                 return false;
             });
             add_controller(keys);
             var zoom_scroll = new EventControllerScroll(EventControllerScrollFlags.VERTICAL);
             zoom_scroll.scroll.connect((dx, dy) => {
                 var mods = zoom_scroll.get_current_event_state();
-                if ((mods & Gdk.ModifierType.CONTROL_MASK) == 0) return false;
+                if ((mods & Sit.ModifierType.CONTROL_MASK) == 0) return false;
                 step_zoom(dy < 0 ? 1 : -1);
                 return true;
             });

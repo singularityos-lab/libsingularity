@@ -700,6 +700,7 @@ libsingularity_sources += files(
   'src/vapi/lcms2.vapi',
   'src/imaging/parallel.vala',
   'src/imaging/transfer.vala',
+  'src/imaging/pixbuf.vala',
   'src/imaging/float_image.vala',
   'src/imaging/filters.vala',
   'src/imaging/backdrop.vala',

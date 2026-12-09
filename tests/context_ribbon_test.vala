@@ -10,20 +10,20 @@ Subprocess? start_private_display(string runtime_dir) {
     try {
         var launcher = new SubprocessLauncher(SubprocessFlags.STDOUT_SILENCE | SubprocessFlags.STDERR_SILENCE);
         launcher.setenv("XDG_RUNTIME_DIR", runtime_dir, true);
-        string[] argv = { daemon, ":%d".printf(number), "-u", Path.build_filename(runtime_dir, "http.sock") };
+        string[] argv = { daemon, ":%d".printf(number), "-u", GLib.Path.build_filename(runtime_dir, "http.sock") };
         string? timeout = Environment.find_program_in_path("timeout");
-        if (timeout != null) argv = { timeout, "120", daemon, ":%d".printf(number), "-u", Path.build_filename(runtime_dir, "http.sock") };
+        if (timeout != null) argv = { timeout, "120", daemon, ":%d".printf(number), "-u", GLib.Path.build_filename(runtime_dir, "http.sock") };
         var process = launcher.spawnv(argv);
-        string socket = Path.build_filename(runtime_dir, "broadway%d.socket".printf(number + 1));
+        string socket = GLib.Path.build_filename(runtime_dir, "broadway%d.socket".printf(number + 1));
         for (int i = 0; i < 100 && !FileUtils.test(socket, FileTest.EXISTS); i++) Thread.usleep(20000);
         if (!FileUtils.test(socket, FileTest.EXISTS)) {
             process.send_signal(Posix.Signal.TERM);
             return null;
         }
         Environment.set_variable("XDG_RUNTIME_DIR", runtime_dir, true);
-        Environment.set_variable("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + Path.build_filename(runtime_dir, "no-bus"), true);
-        Environment.set_variable("GDK_BACKEND", "broadway", true);
-        Environment.set_variable("GSK_RENDERER", "cairo", true);
+        Environment.set_variable("DBUS_SESSION_BUS_ADDRESS", "unix:path=" + GLib.Path.build_filename(runtime_dir, "no-bus"), true);
+        Environment.set_variable("SIT_BACKEND", "broadway", true);
+        Environment.set_variable("SIT_RENDERER", "cairo", true);
         Environment.set_variable("BROADWAY_DISPLAY", ":%d".printf(number), true);
         return process;
     } catch (Error e) {
@@ -330,13 +330,13 @@ int main(string[] args) {
         string? user_runtime = Environment.get_variable("XDG_RUNTIME_DIR");
         if (runtime_dir.length > 80 && user_runtime != null) {
             DirUtils.remove(runtime_dir);
-            runtime_dir = DirUtils.mkdtemp(Path.build_filename(user_runtime, "context-ribbon-XXXXXX"));
+            runtime_dir = DirUtils.mkdtemp(GLib.Path.build_filename(user_runtime, "context-ribbon-XXXXXX"));
         }
         display = start_private_display(runtime_dir);
     } catch (Error e) {
     }
     gtk_ready = display != null && Sit.init_check();
-    if (gtk_ready) Sit.Settings.get_default().gtk_enable_animations = false;
+    if (gtk_ready) Sit.Settings.get_default().sit_enable_animations = false;
     Test.add_func("/context-ribbon/style-keys", test_style_keys);
     Test.add_func("/context-ribbon/item-faces", test_item_faces);
     Test.add_func("/context-ribbon/tooltips", test_tooltips);
@@ -362,7 +362,7 @@ int main(string[] args) {
         } catch (Error e) {
         }
         string? name = null;
-        while (dir != null && (name = dir.read_name()) != null) FileUtils.unlink(Path.build_filename(runtime_dir, name));
+        while (dir != null && (name = dir.read_name()) != null) FileUtils.unlink(GLib.Path.build_filename(runtime_dir, name));
         DirUtils.remove(runtime_dir);
     }
     return result;

@@ -47,7 +47,7 @@ namespace Singularity.Notes {
             });
         }
 
-        public static void popup(Sit.Widget anchor, owned PickedCallback picked, owned ClosedCallback? closed = null, Gdk.Rectangle? at = null) {
+        public static void popup(Sit.Widget anchor, owned PickedCallback picked, owned ClosedCallback? closed = null, Sit.Rectangle? at = null) {
             var cb = (owned) picked;
             var done = (owned) closed;
             Capabilities.call.begin(INTERFACE, "ListRecent", new Variant("(i)", 8), new VariantType("(a(ss))"), 10000, (obj, res) => {

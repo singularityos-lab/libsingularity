@@ -10,7 +10,7 @@ namespace Singularity.Widgets {
         }
 
         public override GLib.Icon get_icon(ShareContent content) {
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             bool app_icon = display != null && IconTheme.get_for_display(display).has_icon(icon_name);
             return new ThemedIcon(app_icon ? icon_name : "phone");
         }
@@ -111,7 +111,7 @@ namespace Singularity.Widgets {
 
         private static string full_icon(string symbolic) {
             string full = symbolic.replace("-symbolic", "");
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display != null && IconTheme.get_for_display(display).has_icon(full)) return full;
             return "dev.sinty.Nearby";
         }

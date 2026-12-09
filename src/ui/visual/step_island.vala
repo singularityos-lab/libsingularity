@@ -151,7 +151,7 @@ namespace Singularity.Widgets {
                     origin = { (float) x, (float) top },
                     size = { (float) width, (float) DOT }
                 };
-                var rounded = Gsk.RoundedRect();
+                var rounded = Sit.RoundedRect();
                 rounded.init_from_rect(rect, (float) (DOT / 2.0));
                 snapshot.push_rounded_clip(rounded);
                 snapshot.append_color(dot_color, rect);

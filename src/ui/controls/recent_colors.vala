@@ -29,7 +29,7 @@ namespace Singularity.Widgets {
 
         private void fill(string[] colors) {
             foreach (string hex in colors) {
-                var rgba = Gdk.RGBA();
+                var rgba = Sit.RGBA();
                 if (!rgba.parse(hex)) continue;
                 string c = hex.length > 7 ? hex.substring(0, 7) : hex;
                 var b = new Button();
@@ -40,7 +40,7 @@ namespace Singularity.Widgets {
                 var dot = new DrawingArea();
                 dot.set_size_request(20, 20);
                 dot.set_draw_func((a, cr, w, h) => {
-                    var color = Gdk.RGBA();
+                    var color = Sit.RGBA();
                     color.parse(c);
                     cr.arc(w / 2.0, h / 2.0, w / 2.0 - 1, 0, 2 * Math.PI);
                     cr.set_source_rgba(color.red, color.green, color.blue, 1);

@@ -19,7 +19,7 @@ namespace Singularity.Widgets {
      *   }
      * }}}
      */
-    public class VideoPaintable : Object, Gdk.Paintable {
+    public class VideoPaintable : Object, Sit.Paintable {
         /** The element to use as video sink, or null when no sink could be built. */
         public Gst.Element? sink { get; private set; }
 
@@ -34,9 +34,9 @@ namespace Singularity.Widgets {
         /** Emitted on the main thread when the first frame after a clear() arrives. */
         public signal void first_frame();
 
-        private Gdk.Paintable? inner = null;
-        private Gdk.Texture? texture = null;
-        private Gdk.Texture? pending = null;
+        private Sit.Paintable? inner = null;
+        private Sit.Texture? texture = null;
+        private Sit.Texture? pending = null;
         private uint idle_id = 0;
         private bool waiting_first = true;
         private Mutex frame_lock = Mutex();
@@ -80,7 +80,7 @@ namespace Singularity.Widgets {
         private bool try_native() {
             var gtk_sink = Gst.ElementFactory.make("gtk4paintablesink", null);
             if (gtk_sink == null) return false;
-            Gdk.Paintable? paintable = null;
+            Sit.Paintable? paintable = null;
             gtk_sink.get("paintable", out paintable);
             if (paintable == null) return false;
             inner = paintable;
@@ -136,8 +136,8 @@ namespace Singularity.Widgets {
             if (!buffer.map(out map, Gst.MapFlags.READ)) return;
             var bytes = new Bytes(map.data);
             buffer.unmap(map);
-            var frame = new Gdk.MemoryTexture(info.width, info.height,
-                Gdk.MemoryFormat.R8G8B8A8, bytes, (size_t) info.stride[0]);
+            var frame = new Sit.MemoryTexture(info.width, info.height,
+                Sit.MemoryFormat.R8G8B8A8, bytes, (size_t) info.stride[0]);
             frame_lock.lock();
             pending = frame;
             if (idle_id == 0) idle_id = Idle.add(apply_pending, Priority.HIGH_IDLE);
@@ -179,7 +179,7 @@ namespace Singularity.Widgets {
             return (double) texture.get_width() / texture.get_height();
         }
 
-        public void snapshot(Gdk.Snapshot snapshot, double width, double height) {
+        public void snapshot(Sit.SnapshotBase snapshot, double width, double height) {
             if (inner != null) {
                 inner.snapshot(snapshot, width, height);
             } else if (texture != null) {

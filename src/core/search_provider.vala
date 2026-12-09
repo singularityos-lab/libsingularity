@@ -1,5 +1,5 @@
 using GLib;
-using Gdk;
+using Sit;
 
 namespace Singularity {
 
@@ -49,7 +49,7 @@ namespace Singularity {
         public static SearchAction copy_text(string text, string? label = null) {
             var action = new SearchAction("copy", label ?? _("Copy"), "edit-copy-symbolic");
             action.activated.connect(() => {
-                var display = Gdk.Display.get_default();
+                var display = Sit.Display.get_default();
                 if (display != null) display.get_clipboard().set_text(text);
             });
             return action;
@@ -77,9 +77,9 @@ namespace Singularity {
     public class SearchResultPreview : Object {
         public SearchResultPreviewKind kind { get; construct; }
         /** Swatch colour for `COLOR` previews. */
-        public Gdk.RGBA color { get; construct; }
+        public Sit.RGBA color { get; construct; }
         /** Picture for `IMAGE` previews. */
-        public Gdk.Paintable? paintable { get; construct; }
+        public Sit.Paintable? paintable { get; construct; }
         /** Icon for `ICON` previews; a GLib.BytesIcon carries encoded image data. */
         public GLib.Icon? icon { get; construct; }
         /** Text for `TEXT` previews. */
@@ -93,34 +93,34 @@ namespace Singularity {
         /** Size in pixels of a `large` preview. */
         public const int LARGE_SIZE = 160;
 
-        private SearchResultPreview(SearchResultPreviewKind kind, Gdk.RGBA color,
-                                    Gdk.Paintable? paintable, GLib.Icon? icon, string? text) {
+        private SearchResultPreview(SearchResultPreviewKind kind, Sit.RGBA color,
+                                    Sit.Paintable? paintable, GLib.Icon? icon, string? text) {
             Object(kind: kind, color: color, paintable: paintable, icon: icon, text: text);
         }
 
         /**
          * A colour swatch. Returns null when `spec` is not a colour that
-         * Gdk.RGBA.parse understands, such as "#3584e4" or "rgb(53,132,228)".
+         * Sit.RGBA.parse understands, such as "#3584e4" or "rgb(53,132,228)".
          */
         public static SearchResultPreview? for_color(string spec) {
-            var rgba = Gdk.RGBA();
+            var rgba = Sit.RGBA();
             if (!rgba.parse(spec)) return null;
             return new SearchResultPreview(SearchResultPreviewKind.COLOR, rgba, null, null, null);
         }
 
         /** A picture preview. */
-        public static SearchResultPreview for_paintable(Gdk.Paintable paintable) {
-            return new SearchResultPreview(SearchResultPreviewKind.IMAGE, Gdk.RGBA(), paintable, null, null);
+        public static SearchResultPreview for_paintable(Sit.Paintable paintable) {
+            return new SearchResultPreview(SearchResultPreviewKind.IMAGE, Sit.RGBA(), paintable, null, null);
         }
 
         /** An icon preview, drawn large. */
         public static SearchResultPreview for_icon(GLib.Icon icon) {
-            return new SearchResultPreview(SearchResultPreviewKind.ICON, Gdk.RGBA(), null, icon, null);
+            return new SearchResultPreview(SearchResultPreviewKind.ICON, Sit.RGBA(), null, icon, null);
         }
 
         /** A short monospace text preview. */
         public static SearchResultPreview for_text(string text) {
-            return new SearchResultPreview(SearchResultPreviewKind.TEXT, Gdk.RGBA(), null, null, text);
+            return new SearchResultPreview(SearchResultPreviewKind.TEXT, Sit.RGBA(), null, null, text);
         }
     }
 

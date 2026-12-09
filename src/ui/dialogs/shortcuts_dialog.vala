@@ -66,7 +66,7 @@ namespace Singularity.Widgets {
                 string? accel = item_accel(app, model, i);
                 if (accel == null) continue;
                 uint key;
-                Gdk.ModifierType mods;
+                Sit.ModifierType mods;
                 if (!Sit.accelerator_parse(accel, out key, out mods) || key == 0) continue;
                 string? label = null;
                 model.get_item_attribute(i, Menu.ATTRIBUTE_LABEL, "s", out label);

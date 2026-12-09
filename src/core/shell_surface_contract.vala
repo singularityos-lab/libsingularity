@@ -99,16 +99,16 @@ namespace Singularity {
          * Called once per monitor the surface is shown on. Return null to
          * decline (the shell falls back to its built-in).
          */
-        public virtual Sit.Widget? create_content(Gdk.Monitor monitor) { return null; }
+        public virtual Sit.Widget? create_content(Sit.Monitor monitor) { return null; }
 
         /**
          * SURFACE_OWNERSHIP: the shell yields the role - show your surface.
          * `monitor` is the target; called per monitor.
          */
-        public virtual void surface_activate(Gdk.Monitor monitor) {}
+        public virtual void surface_activate(Sit.Monitor monitor) {}
 
         /** SURFACE_OWNERSHIP: hide / tear down the surface for `monitor`. */
-        public virtual void surface_deactivate(Gdk.Monitor monitor) {}
+        public virtual void surface_deactivate(Sit.Monitor monitor) {}
 
         /**
          * For toggled surfaces (overview / workspaces / launcher) the shell

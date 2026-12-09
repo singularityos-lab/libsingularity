@@ -1,6 +1,6 @@
 namespace Singularity.Imaging {
 
-    public Gdk.Texture backdrop(Gdk.Texture source, int shown_width, double blur_radius, double saturation = 1.0) {
+    public Sit.Texture backdrop(Sit.Texture source, int shown_width, double blur_radius, double saturation = 1.0) {
         var img = FloatImage.from_texture(source, false).scaled_to_fit(256);
         bool opaque = img.is_opaque();
         size_t n = img.pixel_count();

@@ -395,7 +395,7 @@ namespace Singularity.Widgets {
                 string bl = wm.get_string ("button-layout");
                 if (bl != null && bl != "") return bl;
             }
-            return Sit.Settings.get_default ().gtk_decoration_layout ?? ":close";
+            return Sit.Settings.get_default ().sit_decoration_layout ?? ":close";
         }
 
         private void _install_drag_bubble (Sit.Window window, Box target) {
@@ -413,9 +413,9 @@ namespace Singularity.Widgets {
             var drag = new Sit.GestureDrag ();
             drag.drag_begin.connect ((x, y) => {
                 var surface = window.get_surface ();
-                if (surface is Gdk.Toplevel) {
-                    ((Gdk.Toplevel) surface).begin_move (
-                        drag.get_device (), 1, x, y, Gdk.CURRENT_TIME);
+                if (surface is Sit.Toplevel) {
+                    ((Sit.Toplevel) surface).begin_move (
+                        drag.get_device (), 1, x, y, Sit.CURRENT_TIME);
                 }
             });
             drag_btn.add_controller (drag);
@@ -469,7 +469,7 @@ namespace Singularity.Widgets {
                 return;
             }
             _close_menu = new Singularity.Widgets.ContextMenu (_close_btn);
-            Gdk.Rectangle rect = { 0, 0, 1, 1 };
+            Sit.Rectangle rect = { 0, 0, 1, 1 };
             _close_menu.set_pointing_to (rect);
             for (int i = 0; i < _close_menu_entries.length; i++) {
                 var e = _close_menu_entries[i];

@@ -692,7 +692,7 @@ namespace Singularity.Remote {
             var px = yield take ((size_t) w * h * 4);
             var mask = yield take ((size_t) mask_stride * h);
             if (w == 0 || h == 0) {
-                cursor_changed (new Gdk.Cursor.from_name ("none", null));
+                cursor_changed (new Sit.Cursor.from_name ("none", null));
                 return;
             }
             var rgba = new uint8[w * h * 4];
@@ -706,8 +706,8 @@ namespace Singularity.Remote {
                     rgba[s + 3] = on ? 255 : 0;
                 }
             }
-            var tex = new Gdk.MemoryTexture (w, h, Gdk.MemoryFormat.R8G8B8A8, new Bytes (rgba), w * 4);
-            cursor_changed (new Gdk.Cursor.from_texture (tex, int.min (hx, w - 1), int.min (hy, h - 1), null));
+            var tex = new Sit.MemoryTexture (w, h, Sit.MemoryFormat.R8G8B8A8, new Bytes (rgba), w * 4);
+            cursor_changed (new Sit.Cursor.from_texture (tex, int.min (hx, w - 1), int.min (hy, h - 1), null));
         }
 
         public override void send_pointer (int x, int y, uint buttons) {

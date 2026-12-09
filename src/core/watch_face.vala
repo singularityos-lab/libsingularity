@@ -82,8 +82,8 @@ namespace Singularity {
             return v == null ? fallback : v == "true";
         }
 
-        public Gdk.RGBA get_color(string key, string fallback) {
-            var color = Gdk.RGBA();
+        public Sit.RGBA get_color(string key, string fallback) {
+            var color = Sit.RGBA();
             if (!color.parse(get_value(key, fallback))) color.parse(fallback);
             return color;
         }

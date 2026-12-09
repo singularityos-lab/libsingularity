@@ -291,11 +291,11 @@ namespace Singularity.TextRecognition {
             return Languages.automatic(installed);
         }
 
-        public async RecognizedText recognize_texture(Gdk.Texture texture, Cancellable? cancellable = null) throws Error {
+        public async RecognizedText recognize_texture(Sit.Texture texture, Cancellable? cancellable = null) throws Error {
             return yield recognize_texture_at(texture, cancellable, false);
         }
 
-        private async RecognizedText recognize_texture_at(Gdk.Texture texture, Cancellable? cancellable, bool background) throws Error {
+        private async RecognizedText recognize_texture_at(Sit.Texture texture, Cancellable? cancellable, bool background) throws Error {
             if (!available) throw new RecognitionError.UNAVAILABLE(install_hint);
             string[] langs = yield active_languages(cancellable);
             int w = texture.get_width();
@@ -318,16 +318,16 @@ namespace Singularity.TextRecognition {
         }
 
         public async RecognizedText recognize_file(File file, Cancellable? cancellable = null) throws Error {
-            var texture = Gdk.Texture.from_file(file);
+            var texture = Sit.Texture.from_file(file);
             return yield recognize_texture_at(texture, cancellable, false);
         }
 
         public async RecognizedText recognize_file_in_background(File file, Cancellable? cancellable = null) throws Error {
-            var texture = Gdk.Texture.from_file(file);
+            var texture = Sit.Texture.from_file(file);
             return yield recognize_texture_at(texture, cancellable, true);
         }
 
-        private static async void write_scaled(Gdk.Texture texture, string path, double scale) throws Error {
+        private static async void write_scaled(Sit.Texture texture, string path, double scale) throws Error {
             if (scale == 1.0) {
                 if (!texture.save_to_png(path)) throw new RecognitionError.FAILED(_("Could not prepare the image"));
                 return;

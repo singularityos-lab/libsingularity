@@ -109,7 +109,7 @@ namespace Singularity.Remote {
         private void send_theme () {
             if (socket == null) return;
             var style = Singularity.Style.StyleManager.get_default ();
-            Gdk.RGBA accent = {};
+            Sit.RGBA accent = {};
             if (!accent.parse (style.accent_hex)) return;
             uint rgb = ((uint) Math.round (accent.red * 255) << 16)
                 | ((uint) Math.round (accent.green * 255) << 8)
@@ -432,10 +432,10 @@ namespace Singularity.Remote {
         }
     }
 
-    internal class GuestFrame : Object, Gdk.Paintable {
+    internal class GuestFrame : Object, Sit.Paintable {
         public int width;
         public int height;
-        public Gdk.Texture[] textures = {};
+        public Sit.Texture[] textures = {};
         public Graphene.Rect[] places = {};
 
         public int get_intrinsic_width () {
@@ -446,11 +446,11 @@ namespace Singularity.Remote {
             return height;
         }
 
-        public Gdk.PaintableFlags get_flags () {
-            return Gdk.PaintableFlags.STATIC_SIZE;
+        public Sit.PaintableFlags get_flags () {
+            return Sit.PaintableFlags.STATIC_SIZE;
         }
 
-        public void snapshot (Gdk.Snapshot target, double w, double h) {
+        public void snapshot (Sit.SnapshotBase target, double w, double h) {
             var snapshot = (Sit.Snapshot) target;
             if (width <= 0 || height <= 0) return;
             float sx = (float) (w / width), sy = (float) (h / height);
@@ -466,7 +466,7 @@ namespace Singularity.Remote {
     public class GuestSession : RemoteSession {
         public uint head { get; construct; }
         public string app_id { get; private set; default = ""; }
-        public Gdk.RGBA? top_color { get; private set; default = null; }
+        public Sit.RGBA? top_color { get; private set; default = null; }
 
         private const int64 EDGE_INTERVAL = 200000;
         private const int EDGE_ROW = 2;
@@ -608,11 +608,11 @@ namespace Singularity.Remote {
             var scene = new GuestScene () { serial = serial, session = this };
             var next = new GuestFrame () { width = width, height = height };
             edge_buffer = null;
-            var display = Gdk.Display.get_default ();
+            var display = Sit.Display.get_default ();
             foreach (var layer in layers) {
                 var buffer = buffers[layer.buffer];
                 if (buffer == null || layer.width == 0 || layer.height == 0) continue;
-                var builder = new Gdk.DmabufTextureBuilder ();
+                var builder = new Sit.DmabufTextureBuilder ();
                 builder.display = display;
                 builder.width = layer.width;
                 builder.height = layer.height;
@@ -625,7 +625,7 @@ namespace Singularity.Remote {
                 builder.set_offset (0, layer.offset);
                 var hold = new GuestHold () { scene = scene, buffer = buffer };
                 hold.ref ();
-                Gdk.Texture? made = null;
+                Sit.Texture? made = null;
                 try {
                     made = builder.build (GuestHold.release, hold);
                 } catch (Error e) {

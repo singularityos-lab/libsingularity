@@ -24,9 +24,9 @@ namespace Singularity.Async {
     /**
      * Reads and decodes an image at full size off the main thread.
      */
-    public async Gdk.Texture load_texture(File file, Qos qos = Qos.USER, Cancellable? cancellable = null) throws Error {
+    public async Sit.Texture load_texture(File file, Qos qos = Qos.USER, Cancellable? cancellable = null) throws Error {
         var bytes = yield load_bytes(file, qos, cancellable);
-        return yield run<Gdk.Texture>((c) => Gdk.Texture.from_bytes(bytes), qos, cancellable);
+        return yield run<Sit.Texture>((c) => Sit.Texture.from_bytes(bytes), qos, cancellable);
     }
 
     /**
@@ -34,22 +34,22 @@ namespace Singularity.Async {
      * longer side is at most `pixels`. Smaller images keep their size, and
      * the orientation stored in the file is applied.
      */
-    public async Gdk.Texture load_image(File file, int pixels, Qos qos = Qos.USER, Cancellable? cancellable = null) throws Error {
+    public async Sit.Texture load_image(File file, int pixels, Qos qos = Qos.USER, Cancellable? cancellable = null) throws Error {
         var bytes = yield load_bytes(file, qos, cancellable);
-        return yield run<Gdk.Texture>((c) => texture_of(decode(bytes, pixels, c)), qos, cancellable);
+        return yield run<Sit.Texture>((c) => Imaging.texture_from_pixbuf(decode(bytes, pixels, c)), qos, cancellable);
     }
 
-    public async Gdk.Texture load_cover(File file, int width, int height, Qos qos = Qos.USER, Cancellable? cancellable = null) throws Error {
+    public async Sit.Texture load_cover(File file, int width, int height, Qos qos = Qos.USER, Cancellable? cancellable = null) throws Error {
         var bytes = yield load_bytes(file, qos, cancellable);
-        return yield run<Gdk.Texture>((c) => cover(Gdk.Texture.from_bytes(bytes), width, height), qos, cancellable);
+        return yield run<Sit.Texture>((c) => cover(Sit.Texture.from_bytes(bytes), width, height), qos, cancellable);
     }
 
-    internal Gdk.Texture cover(Gdk.Texture source, int width, int height) {
+    internal Sit.Texture cover(Sit.Texture source, int width, int height) {
         int sw = source.width;
         int sh = source.height;
         if (width <= 0 || height <= 0 || (sw == width && sh == height)) return source;
-        var downloader = new Gdk.TextureDownloader(source);
-        downloader.set_format(Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED);
+        var downloader = new Sit.TextureDownloader(source);
+        downloader.set_format(Sit.MemoryFormat.R8G8B8A8_PREMULTIPLIED);
         size_t stride;
         var src_bytes = downloader.download_bytes(out stride);
         unowned uint8[] src = src_bytes.get_data();
@@ -102,7 +102,7 @@ namespace Singularity.Async {
                 }
             }
         }
-        return new Gdk.MemoryTexture(width, height, Gdk.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new Bytes.take((owned) dst), width * 4);
+        return new Sit.MemoryTexture(width, height, Sit.MemoryFormat.R8G8B8A8_PREMULTIPLIED, new Bytes.take((owned) dst), width * 4);
     }
 
     internal Gdk.Pixbuf decode(Bytes bytes, int pixels, Cancellable? cancellable) throws Error {
@@ -129,11 +129,6 @@ namespace Singularity.Async {
         return pixbuf.apply_embedded_orientation() ?? pixbuf;
     }
 
-    internal Gdk.Texture texture_of(Gdk.Pixbuf pixbuf) {
-        var format = pixbuf.has_alpha ? Gdk.MemoryFormat.R8G8B8A8 : Gdk.MemoryFormat.R8G8B8;
-        return new Gdk.MemoryTexture(pixbuf.width, pixbuf.height, format, pixbuf.read_pixel_bytes(), pixbuf.rowstride);
-    }
-
     /**
      * Thumbnails of images and videos, made off the main thread.
      *
@@ -146,12 +141,12 @@ namespace Singularity.Async {
     public class Thumbnails : Object {
 
         private class Entry {
-            public Gdk.Texture? texture;
+            public Sit.Texture? texture;
             public uint64 used;
         }
 
         private class Made {
-            public Gdk.Texture? texture;
+            public Sit.Texture? texture;
             public Gdk.Pixbuf? to_save;
             public string uri;
             public int64 mtime;
@@ -163,7 +158,7 @@ namespace Singularity.Async {
             public Cancellable cancellable = new Cancellable();
             public int waiters;
             public bool finished;
-            public Gdk.Texture? texture;
+            public Sit.Texture? texture;
             public Error? error;
 
             public signal void done();
@@ -208,7 +203,7 @@ namespace Singularity.Async {
         /**
          * The thumbnail already in memory, without starting any work.
          */
-        public Gdk.Texture? peek(File file, int pixels) {
+        public Sit.Texture? peek(File file, int pixels) {
             var entry = entries[key_for(file, pixels)];
             if (entry == null) return null;
             entry.used = ++clock;
@@ -229,7 +224,7 @@ namespace Singularity.Async {
          * cache size holding `pixels`, or the image size when the image is
          * smaller, or null when the file has no thumbnail.
          */
-        public async Gdk.Texture? load(File file, int pixels, Qos qos = Qos.UTILITY, Cancellable? cancellable = null) throws Error {
+        public async Sit.Texture? load(File file, int pixels, Qos qos = Qos.UTILITY, Cancellable? cancellable = null) throws Error {
             if (cancellable != null) cancellable.set_error_if_cancelled();
             string key = key_for(file, pixels);
             var entry = entries[key];
@@ -307,7 +302,7 @@ namespace Singularity.Async {
             }
         }
 
-        private void remember(string key, Gdk.Texture? texture) {
+        private void remember(string key, Sit.Texture? texture) {
             var entry = new Entry();
             entry.texture = texture;
             entry.used = ++clock;
@@ -336,14 +331,14 @@ namespace Singularity.Async {
 
             var cached = FileSystem.ThumbnailCache.load(made.uri, made.mtime, pixels);
             if (cached != null) {
-                made.texture = texture_of(FileSystem.ThumbnailCache.scale_to(cached, (int) made.size));
+                made.texture = Imaging.texture_from_pixbuf(FileSystem.ThumbnailCache.scale_to(cached, (int) made.size));
                 return made;
             }
             if (made.mime == null) return made;
 
             if (made.mime.has_prefix("video/")) {
                 var frame = FileSystem.VideoThumbnailer.thumbnail(made.uri, made.mtime, pixels, made.mime);
-                if (frame != null) made.texture = texture_of(FileSystem.ThumbnailCache.scale_to(frame, (int) made.size));
+                if (frame != null) made.texture = Imaging.texture_from_pixbuf(FileSystem.ThumbnailCache.scale_to(frame, (int) made.size));
                 return made;
             }
 
@@ -361,7 +356,7 @@ namespace Singularity.Async {
                 return made;
             }
             made.to_save = image;
-            made.texture = texture_of(FileSystem.ThumbnailCache.scale_to(image, (int) made.size));
+            made.texture = Imaging.texture_from_pixbuf(FileSystem.ThumbnailCache.scale_to(image, (int) made.size));
             return made;
         }
     }

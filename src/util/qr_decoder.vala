@@ -14,7 +14,7 @@ namespace Singularity {
             return native_decode(gray, width, height);
         }
 
-        public static string[] decode_texture(Gdk.Texture texture, int max_side = 960) {
+        public static string[] decode_texture(Sit.Texture texture, int max_side = 960) {
             int w = texture.get_width();
             int h = texture.get_height();
             if (w <= 0 || h <= 0 || !available) return {};

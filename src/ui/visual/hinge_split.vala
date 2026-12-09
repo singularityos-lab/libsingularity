@@ -90,7 +90,7 @@ namespace Singularity.Widgets {
                 out top_height, out bottom_y, out bottom_height);
             if (_top != null && _top.visible) _top.allocate(width, top_height, -1, null);
             if (has_bottom) {
-                var shift = new Gsk.Transform().translate(Graphene.Point() { x = 0, y = bottom_y });
+                var shift = new Sit.Transform().translate(Graphene.Point() { x = 0, y = bottom_y });
                 _bottom.allocate(width, bottom_height, -1, shift);
             }
             if (on_fold != tabletop && notify_source == 0) {

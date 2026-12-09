@@ -16,7 +16,7 @@ namespace Singularity.Widgets {
         private GestureDrag drag;
 
         public Tool tool { get; set; default = Tool.ARROW; }
-        public Gdk.RGBA color { get; set; }
+        public Sit.RGBA color { get; set; }
         public double stroke { get; set; default = 4; }
         public RedactStyle redact_style { get; set; default = RedactStyle.PIXELATE; }
         public double bottom_inset { get; set; default = 0; }
@@ -49,12 +49,12 @@ namespace Singularity.Widgets {
             focusable = true;
             overflow = Overflow.HIDDEN;
             add_css_class("markup-canvas");
-            var red = Gdk.RGBA();
+            var red = Sit.RGBA();
             red.parse("#e01b24");
             color = red;
 
             drag = new GestureDrag();
-            drag.button = Gdk.BUTTON_PRIMARY;
+            drag.button = Sit.BUTTON_PRIMARY;
             drag.drag_begin.connect(on_drag_begin);
             drag.drag_update.connect(on_drag_update);
             drag.drag_end.connect(on_drag_end);
@@ -351,7 +351,7 @@ namespace Singularity.Widgets {
 
             if (selected != null && tool == Tool.SELECT) {
                 var b = selected.bounds();
-                var accent = Gdk.RGBA();
+                var accent = Sit.RGBA();
                 accent.parse(Singularity.Style.Palette.ACCENT);
                 cr.save();
                 cr.set_source_rgba(accent.red, accent.green, accent.blue, 1);

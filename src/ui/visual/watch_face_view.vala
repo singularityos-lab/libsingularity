@@ -4,7 +4,7 @@ namespace Singularity {
 
     public class WatchFaceView : Sit.Widget {
         private string? _face_id = null;
-        private Gdk.Texture? _wallpaper = null;
+        private Sit.Texture? _wallpaper = null;
         private Cairo.ImageSurface? _wall_cache = null;
         private int _wall_w = 0;
         private int _wall_h = 0;
@@ -42,7 +42,7 @@ namespace Singularity {
             }
         }
 
-        public Gdk.Texture? wallpaper {
+        public Sit.Texture? wallpaper {
             get { return _wallpaper; }
             set {
                 _wallpaper = value;

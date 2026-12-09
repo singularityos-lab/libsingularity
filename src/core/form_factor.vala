@@ -146,20 +146,20 @@ namespace Singularity {
 
         private void watch_monitors() {
             if (_watching_monitors) return;
-            var display = Gdk.Display.get_default();
+            var display = Sit.Display.get_default();
             if (display == null) return;
             _watching_monitors = true;
             var monitors = display.get_monitors();
             monitors.items_changed.connect((position, removed, added) => {
-                for (uint i = position; i < position + added; i++) track_monitor((Gdk.Monitor) monitors.get_item(i));
+                for (uint i = position; i < position + added; i++) track_monitor((Sit.Monitor) monitors.get_item(i));
                 monitors_moved();
             });
-            for (uint i = 0; i < monitors.get_n_items(); i++) track_monitor((Gdk.Monitor) monitors.get_item(i));
+            for (uint i = 0; i < monitors.get_n_items(); i++) track_monitor((Sit.Monitor) monitors.get_item(i));
             Fold.get_default().changed.connect(() => monitors_moved());
             if (_settings != null && !forced) reload();
         }
 
-        private void track_monitor(Gdk.Monitor monitor) {
+        private void track_monitor(Sit.Monitor monitor) {
             monitor.notify["connector"].connect(() => monitors_moved());
         }
 
@@ -172,17 +172,17 @@ namespace Singularity {
             get { return _settings != null && !_outputs_forced && _settings.settings_schema.has_key(OUTPUTS_KEY); }
         }
 
-        public static bool is_main(Gdk.Monitor monitor) {
+        public static bool is_main(Sit.Monitor monitor) {
             var main = main_monitor();
             return main == null || main == monitor;
         }
 
-        public static Gdk.Monitor? main_monitor() {
+        public static Sit.Monitor? main_monitor() {
             return get_default().pick_main_monitor();
         }
 
-        private Gdk.Monitor? pick_main_monitor() {
-            var display = Gdk.Display.get_default();
+        private Sit.Monitor? pick_main_monitor() {
+            var display = Sit.Display.get_default();
             if (display == null) return null;
             var monitors = display.get_monitors();
             uint n = monitors.get_n_items();
@@ -191,21 +191,21 @@ namespace Singularity {
             if (_settings != null && _settings.settings_schema.has_key(SHELL_MONITOR_KEY)) {
                 wanted = _settings.get_string(SHELL_MONITOR_KEY);
             }
-            Gdk.Monitor? first = null;
+            Sit.Monitor? first = null;
             for (uint i = 0; i < n; i++) {
-                var m = (Gdk.Monitor) monitors.get_item(i);
+                var m = (Sit.Monitor) monitors.get_item(i);
                 if (is_projection(m)) continue;
                 if (wanted != "" && m.get_connector() == wanted) return m;
                 if (first == null) first = m;
             }
-            return first ?? (Gdk.Monitor) monitors.get_item(0);
+            return first ?? (Sit.Monitor) monitors.get_item(0);
         }
 
-        public static bool is_projection(Gdk.Monitor monitor) {
+        public static bool is_projection(Sit.Monitor monitor) {
             return (monitor.get_description() ?? "").has_prefix(PROJECTION_PREFIX);
         }
 
-        public static bool projected_kind(Gdk.Monitor monitor, out FormFactorKind kind) {
+        public static bool projected_kind(Sit.Monitor monitor, out FormFactorKind kind) {
             kind = FormFactorKind.DESKTOP;
             string description = monitor.get_description() ?? "";
             if (!description.has_prefix(PROJECTION_PREFIX)) return false;
@@ -232,7 +232,7 @@ namespace Singularity {
             return kind.is_handheld() ? kind : FormFactorKind.DESKTOP;
         }
 
-        public static FormFactorKind detect(Gdk.Monitor monitor) {
+        public static FormFactorKind detect(Sit.Monitor monitor) {
             return classify(monitor.get_connector() ?? "", monitor.get_width_mm(), monitor.get_height_mm());
         }
 
@@ -240,7 +240,7 @@ namespace Singularity {
             return _outputs.lookup(connector) ?? AUTO;
         }
 
-        public FormFactorKind for_monitor(Gdk.Monitor? monitor) {
+        public FormFactorKind for_monitor(Sit.Monitor? monitor) {
             watch_monitors();
             FormFactorKind chosen = kind;
             if (monitor != null && projected_kind(monitor, out chosen)) return chosen;
@@ -263,11 +263,11 @@ namespace Singularity {
             return _settings.set_value(OUTPUTS_KEY, builder.end());
         }
 
-        public static FormFactorKind at(Gdk.Monitor? monitor) {
+        public static FormFactorKind at(Sit.Monitor? monitor) {
             return get_default().for_monitor(monitor);
         }
 
-        public static Gdk.Monitor? monitor_of(Sit.Widget widget) {
+        public static Sit.Monitor? monitor_of(Sit.Widget widget) {
             var native = widget.get_native();
             var surface = native != null ? native.get_surface() : null;
             if (surface == null) return null;
@@ -335,10 +335,10 @@ namespace Singularity {
             return get_default().kind;
         }
 
-        public static void apply_css_class(Sit.Widget widget, Gdk.Monitor? monitor = null) {
+        public static void apply_css_class(Sit.Widget widget, Sit.Monitor? monitor = null) {
             var ff = get_default();
-            Gdk.Monitor? fixed_monitor = monitor;
-            Gdk.Surface? watched = null;
+            Sit.Monitor? fixed_monitor = monitor;
+            Sit.Surface? watched = null;
             ulong enter_id = 0;
             sync_css_class(widget, ff.for_monitor(fixed_monitor ?? monitor_of(widget)));
             ulong changed_id = ff.changed.connect(() => sync_css_class(widget, ff.for_monitor(fixed_monitor ?? monitor_of(widget))));

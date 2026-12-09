@@ -23,7 +23,7 @@ namespace Singularity.Accounts {
 
         /** Directory of the local working copies of an account. */
         public static string cache_directory(string account_id) {
-            return Path.build_filename(Environment.get_user_cache_dir(), "singularity", "cloud-files", account_id);
+            return GLib.Path.build_filename(Environment.get_user_cache_dir(), "singularity", "cloud-files", account_id);
         }
 
         private static File origin_file(File local) {
@@ -77,10 +77,10 @@ namespace Singularity.Accounts {
          * Downloads an entry into a fresh working copy.
          */
         public static async CloudFile download(CloudDrive drive, CloudEntry entry, Cancellable? cancellable = null, TransferProgress? progress = null) throws Error {
-            string dir = Path.build_filename(cache_directory(drive.account.id),
+            string dir = GLib.Path.build_filename(cache_directory(drive.account.id),
                 Checksum.compute_for_string(ChecksumType.SHA1, entry.id).substring(0, 16));
             DirUtils.create_with_parents(dir, 0700);
-            var local = File.new_for_path(Path.build_filename(dir, entry.name));
+            var local = File.new_for_path(GLib.Path.build_filename(dir, entry.name));
             yield drive.download(entry, local, cancellable, progress);
             var file = new CloudFile(drive.account.id, entry, local);
             file.write_origin();

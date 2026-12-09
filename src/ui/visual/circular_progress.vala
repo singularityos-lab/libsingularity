@@ -74,8 +74,8 @@ namespace Singularity.Widgets {
             natural_baseline = -1;
         }
 
-        private static bool parse_rgba(string css, out Gdk.RGBA rgba) {
-            rgba = Gdk.RGBA();
+        private static bool parse_rgba(string css, out Sit.RGBA rgba) {
+            rgba = Sit.RGBA();
             return rgba.parse(css);
         }
 
@@ -92,9 +92,9 @@ namespace Singularity.Widgets {
             var cr = snapshot.append_cairo(bounds);
 
             var fg = get_color();
-            Gdk.RGBA ring_rgba = fg;
+            Sit.RGBA ring_rgba = fg;
             if (_color_css != null && _color_css != "") {
-                Gdk.RGBA parsed;
+                Sit.RGBA parsed;
                 if (parse_rgba(_color_css, out parsed)) ring_rgba = parsed;
             }
 

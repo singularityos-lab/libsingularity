@@ -17,7 +17,7 @@ namespace Singularity.Remote {
         private bool _resize_remote;
         private Gee.HashSet<uint> held = new Gee.HashSet<uint> ();
         private Gee.HashMap<uint, uint> implied = new Gee.HashMap<uint, uint> ();
-        private const uint[] IMPLIED_KEYS = { Gdk.Key.Control_L, Gdk.Key.Alt_L, Gdk.Key.Shift_L };
+        private const uint[] IMPLIED_KEYS = { Sit.Key.Control_L, Sit.Key.Alt_L, Sit.Key.Shift_L };
 
         public bool fit {
             get { return _fit; }
@@ -130,12 +130,12 @@ namespace Singularity.Remote {
             return keyval < 0x80 && "~!@#$%^&*()_+{}|:\"<>?".index_of_char ((unichar) keyval) >= 0;
         }
 
-        private uint implied_modifiers (uint keyval, Gdk.ModifierType state) {
+        private uint implied_modifiers (uint keyval, Sit.ModifierType state) {
             uint extra = 0;
-            if (keyval == Gdk.Key.Shift_L || keyval == Gdk.Key.Shift_R || keyval == Gdk.Key.Control_L || keyval == Gdk.Key.Control_R || keyval == Gdk.Key.Alt_L || keyval == Gdk.Key.Alt_R) return extra;
-            if ((state & Gdk.ModifierType.CONTROL_MASK) != 0 && !holding (Gdk.Key.Control_L, Gdk.Key.Control_R)) extra |= 1;
-            if ((state & Gdk.ModifierType.ALT_MASK) != 0 && !holding (Gdk.Key.Alt_L, Gdk.Key.Alt_R)) extra |= 2;
-            if (needs_shift (keyval) && !holding (Gdk.Key.Shift_L, Gdk.Key.Shift_R)) extra |= 4;
+            if (keyval == Sit.Key.Shift_L || keyval == Sit.Key.Shift_R || keyval == Sit.Key.Control_L || keyval == Sit.Key.Control_R || keyval == Sit.Key.Alt_L || keyval == Sit.Key.Alt_R) return extra;
+            if ((state & Sit.ModifierType.CONTROL_MASK) != 0 && !holding (Sit.Key.Control_L, Sit.Key.Control_R)) extra |= 1;
+            if ((state & Sit.ModifierType.ALT_MASK) != 0 && !holding (Sit.Key.Alt_L, Sit.Key.Alt_R)) extra |= 2;
+            if (needs_shift (keyval) && !holding (Sit.Key.Shift_L, Sit.Key.Shift_R)) extra |= 4;
             return extra;
         }
 
@@ -202,9 +202,9 @@ namespace Singularity.Remote {
             });
         }
 
-        internal static Gsk.ScalingFilter filter_for (double scale) {
-            if ((scale - 1).abs () < 0.001) return Gsk.ScalingFilter.NEAREST;
-            return scale < 1 ? Gsk.ScalingFilter.TRILINEAR : Gsk.ScalingFilter.LINEAR;
+        internal static Sit.ScalingFilter filter_for (double scale) {
+            if ((scale - 1).abs () < 0.001) return Sit.ScalingFilter.NEAREST;
+            return scale < 1 ? Sit.ScalingFilter.TRILINEAR : Sit.ScalingFilter.LINEAR;
         }
 
         protected override void snapshot (Sit.Snapshot snapshot) {

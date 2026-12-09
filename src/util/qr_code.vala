@@ -432,8 +432,8 @@ namespace Singularity {
             return buffer.steal ();
         }
 
-        public Gdk.Texture to_texture (int module) throws Error {
-            return Gdk.Texture.from_bytes (new Bytes (to_png (module)));
+        public Sit.Texture to_texture (int module) throws Error {
+            return Sit.Texture.from_bytes (new Bytes (to_png (module)));
         }
     }
 

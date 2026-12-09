@@ -32,7 +32,7 @@ namespace Singularity.Style {
 
     [CCode (cname = "singularity_surface_effect_set_card", cheader_filename = "wayland/surface_effect.h")]
     private extern bool set_native_card_effect(Sit.Widget window, Sit.Widget bin,
-        Sit.Widget card, Gsk.Transform? transform, uint32 mode, uint32 strength,
+        Sit.Widget card, Sit.Transform? transform, uint32 mode, uint32 strength,
         bool visible);
 
     [CCode (cname = "singularity_surface_effect_set_frame", cheader_filename = "wayland/surface_effect.h")]
@@ -123,7 +123,7 @@ namespace Singularity.Style {
             update_classes(target, mode);
             ulong settings_handler = 0;
             ulong paint_handler = 0;
-            Gdk.FrameClock? clock = null;
+            Sit.FrameClock? clock = null;
             if (settings != null && settings.settings_schema.has_key("background-effect")) {
                 settings_handler = settings.changed.connect((key) => {
                     if (key != "background-effect" && key != "dink") return;

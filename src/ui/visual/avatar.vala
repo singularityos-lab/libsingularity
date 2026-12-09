@@ -3,7 +3,7 @@ using Sit;
 namespace Singularity.Widgets {
 
     public class Avatar : Sit.Widget {
-        private Gdk.Texture? texture;
+        private Sit.Texture? texture;
         private int pixel_size;
         public bool selected { get; set; default = false; }
         public bool add_mode { get; set; default = false; }
@@ -14,18 +14,18 @@ namespace Singularity.Widgets {
             notify["selected"].connect (queue_draw);
         }
 
-        private static Gee.HashMap<string, Gdk.Texture?>? _cache;
+        private static Gee.HashMap<string, Sit.Texture?>? _cache;
 
         public void set_from_file (string path) {
             if (_cache == null)
-                _cache = new Gee.HashMap<string, Gdk.Texture?> ();
+                _cache = new Gee.HashMap<string, Sit.Texture?> ();
             if (_cache.has_key (path)) {
                 texture = _cache.get (path);
                 queue_draw ();
                 return;
             }
             try {
-                texture = Gdk.Texture.from_filename (path);
+                texture = Sit.Texture.from_filename (path);
             } catch (Error e) {
                 texture = null;
             }
@@ -49,17 +49,17 @@ namespace Singularity.Widgets {
 
             var rect = Graphene.Rect ();
             rect.init (x, y, size, size);
-            var clip = Gsk.RoundedRect ();
+            var clip = Sit.RoundedRect ();
             clip.init_from_rect (rect, size / 2.0f);
 
             snap.push_rounded_clip (clip);
             if (texture != null) {
                 snap.append_texture (texture, rect);
             } else if (add_mode) {
-                var bg = Gdk.RGBA ();
+                var bg = Sit.RGBA ();
                 bg.parse ("rgba(255,255,255,0.08)");
                 snap.append_color (bg, rect);
-                var col = Gdk.RGBA ();
+                var col = Sit.RGBA ();
                 col.parse ("rgba(255,255,255,0.75)");
                 float cx = x + size / 2.0f;
                 float cy = y + size / 2.0f;
@@ -72,17 +72,17 @@ namespace Singularity.Widgets {
                 snap.append_color (col, hbar);
                 snap.append_color (col, vbar);
             } else {
-                var c = Gdk.RGBA ();
+                var c = Sit.RGBA ();
                 c.parse ("rgba(255,255,255,0.12)");
                 snap.append_color (c, rect);
             }
             snap.pop ();
 
             if (selected) {
-                var col = Gdk.RGBA ();
+                var col = Sit.RGBA ();
                 col.parse ("#ffffff");
                 float[] widths = { 3, 3, 3, 3 };
-                Gdk.RGBA[] colors = { col, col, col, col };
+                Sit.RGBA[] colors = { col, col, col, col };
                 snap.append_border (clip, widths, colors);
             }
         }

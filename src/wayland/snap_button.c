@@ -4,13 +4,13 @@
 
 #include <string.h>
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 #include <wayland-client.h>
-#include <gdk/wayland/gdkwayland.h>
+#include <sit/display/wayland/sitwayland.h>
 #include "singularity-snap-unstable-v1-client-protocol.h"
 #endif
 
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 
 static struct zsingularity_snap_manager_v1 *cached_manager;
 static struct wl_display *cached_display;
@@ -74,25 +74,25 @@ get_manager(struct wl_display *display)
 static struct zsingularity_snap_manager_v1 *
 manager_for_widget(SitWidget *widget, struct wl_surface **surface_out)
 {
-	GdkDisplay *gdk_display = sit_widget_get_display(widget);
-	if (!GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
+	SitDisplay *sit_display = sit_widget_get_display(widget);
+	if (!SIT_IS_WAYLAND_DISPLAY(sit_display)) {
 		return NULL;
 	}
 	SitNative *native = sit_widget_get_native(widget);
 	if (!native || !SIT_IS_WINDOW(native)) {
 		return NULL;
 	}
-	GdkSurface *gdk_surface = sit_native_get_surface(native);
-	if (!gdk_surface || !GDK_IS_WAYLAND_SURFACE(gdk_surface)) {
+	SitSurface *sit_surface = sit_native_get_surface(native);
+	if (!sit_surface || !SIT_IS_WAYLAND_SURFACE(sit_surface)) {
 		return NULL;
 	}
-	struct wl_surface *surface = gdk_wayland_surface_get_wl_surface(
-		GDK_WAYLAND_SURFACE(gdk_surface));
+	struct wl_surface *surface = sit_wayland_surface_get_wl_surface(
+		SIT_WAYLAND_SURFACE(sit_surface));
 	if (!surface) {
 		return NULL;
 	}
-	struct wl_display *display = gdk_wayland_display_get_wl_display(
-		GDK_WAYLAND_DISPLAY(gdk_display));
+	struct wl_display *display = sit_wayland_display_get_wl_display(
+		SIT_WAYLAND_DISPLAY(sit_display));
 	if (surface_out) {
 		*surface_out = surface;
 	}
@@ -104,13 +104,13 @@ manager_for_widget(SitWidget *widget, struct wl_surface **surface_out)
 gboolean
 singularity_snap_button_available(SitWidget *widget)
 {
-#ifdef GDK_WINDOWING_WAYLAND
-	GdkDisplay *gdk_display = sit_widget_get_display(widget);
-	if (!GDK_IS_WAYLAND_DISPLAY(gdk_display)) {
+#ifdef SIT_WINDOWING_WAYLAND
+	SitDisplay *sit_display = sit_widget_get_display(widget);
+	if (!SIT_IS_WAYLAND_DISPLAY(sit_display)) {
 		return FALSE;
 	}
-	return get_manager(gdk_wayland_display_get_wl_display(
-		GDK_WAYLAND_DISPLAY(gdk_display))) != NULL;
+	return get_manager(sit_wayland_display_get_wl_display(
+		SIT_WAYLAND_DISPLAY(sit_display))) != NULL;
 #else
 	(void)widget;
 	return FALSE;
@@ -120,7 +120,7 @@ singularity_snap_button_available(SitWidget *widget)
 void
 singularity_snap_button_enter(SitWidget *widget)
 {
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 	struct wl_surface *surface = NULL;
 	struct zsingularity_snap_manager_v1 *manager =
 		manager_for_widget(widget, &surface);
@@ -154,7 +154,7 @@ singularity_snap_button_enter(SitWidget *widget)
 void
 singularity_snap_button_leave(SitWidget *widget)
 {
-#ifdef GDK_WINDOWING_WAYLAND
+#ifdef SIT_WINDOWING_WAYLAND
 	struct wl_surface *entered = g_object_steal_data(G_OBJECT(widget),
 		entered_key);
 	if (!entered) {

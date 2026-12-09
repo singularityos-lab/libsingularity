@@ -278,9 +278,9 @@ namespace Singularity.Imaging {
             return out_px;
         }
 
-        public static FloatImage from_texture(Gdk.Texture texture, bool linearize) {
-            var downloader = new Gdk.TextureDownloader(texture);
-            downloader.set_format(Gdk.MemoryFormat.R32G32B32A32_FLOAT);
+        public static FloatImage from_texture(Sit.Texture texture, bool linearize) {
+            var downloader = new Sit.TextureDownloader(texture);
+            downloader.set_format(Sit.MemoryFormat.R32G32B32A32_FLOAT);
             size_t stride;
             var bytes = downloader.download_bytes(out stride);
             int w = texture.get_width(), h = texture.get_height();
@@ -297,17 +297,17 @@ namespace Singularity.Imaging {
             return img;
         }
 
-        public Gdk.Texture to_texture(bool encode) {
+        public Sit.Texture to_texture(bool encode) {
             var bytes = new Bytes.take(to_rgba8(encode));
-            return new Gdk.MemoryTexture(width, height, Gdk.MemoryFormat.R8G8B8A8, bytes, width * 4);
+            return new Sit.MemoryTexture(width, height, Sit.MemoryFormat.R8G8B8A8, bytes, width * 4);
         }
 
-        public Gdk.Texture to_texture16(bool encode) {
+        public Sit.Texture to_texture16(bool encode) {
             var words = to_rgba16(encode);
             unowned uint8[] raw = (uint8[]) words;
             raw.length = words.length * 2;
             var bytes = new Bytes(raw);
-            return new Gdk.MemoryTexture(width, height, Gdk.MemoryFormat.R16G16B16A16, bytes, width * 8);
+            return new Sit.MemoryTexture(width, height, Sit.MemoryFormat.R16G16B16A16, bytes, width * 8);
         }
     }
 }

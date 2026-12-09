@@ -264,7 +264,7 @@ namespace Singularity.Animation {
             }
         }
 
-        private bool on_tick(Sit.Widget widget, Gdk.FrameClock frame_clock) {
+        private bool on_tick(Sit.Widget widget, Sit.FrameClock frame_clock) {
             if (state != AnimationState.PLAYING) {
                 tick_id = 0;
                 return false;
