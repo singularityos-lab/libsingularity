@@ -262,6 +262,7 @@ gmodule_dep    = dependency('gmodule-2.0')
 gio_unix_dep   = dependency('gio-unix-2.0')
 soup_dep       = dependency('libsoup-3.0')
 gtksource_dep  = dependency('gtksourceview-5')
+pixbuf_dep     = dependency('gdk-pixbuf-2.0')
 enchant_dep    = dependency('enchant-2')
 introspection_dep = dependency('gobject-introspection-1.0', required: get_option('introspection'))
 
@@ -272,7 +273,7 @@ epoxy_dep = cc.find_library('epoxy')
 gst_dep        = dependency('gstreamer-1.0')
 gst_video_dep  = dependency('gstreamer-video-1.0')
 gst_app_dep    = dependency('gstreamer-app-1.0')
-libsingularity_deps = [gtk4_dep, wayland_dep, gee_dep, json_dep, peas_dep, gmodule_dep, gio_unix_dep, soup_dep, gtksource_dep, enchant_dep, m_dep, epoxy_dep]
+libsingularity_deps = [gtk4_dep, wayland_dep, gee_dep, json_dep, peas_dep, gmodule_dep, gio_unix_dep, soup_dep, gtksource_dep, pixbuf_dep, enchant_dep, m_dep, epoxy_dep]
 libsingularity_deps += [gst_dep, gst_video_dep, gst_app_dep]
 cups_dep       = dependency('cups')
 ipp_transport_lib = static_library('ipp-transport', 'src/print/ipp_transport.c',
@@ -282,7 +283,7 @@ ipp_transport_lib = static_library('ipp-transport', 'src/print/ipp_transport.c',
 lcms2_dep      = dependency('lcms2')
 lcms2_c_args   = ['-I' + lcms2_dep.get_variable(pkgconfig: 'includedir')]
 lcms2_link_args = ['-L' + lcms2_dep.get_variable(pkgconfig: 'libdir'), '-llcms2']
-libsingularity_requires = ['sit-1', 'gio-unix-2.0', 'gee-0.8', 'json-glib-1.0', 'libpeas-2', 'gtksourceview-5', 'libsoup-3.0']
+libsingularity_requires = ['sit-1', 'gio-unix-2.0', 'gee-0.8', 'json-glib-1.0', 'libpeas-2', 'gtksourceview-5', 'gdk-pixbuf-2.0', 'libsoup-3.0']
 libsingularity_requires += ['gstreamer-1.0', 'gstreamer-video-1.0', 'gstreamer-app-1.0']
 
 wayland_scanner = find_program('wayland-scanner')
