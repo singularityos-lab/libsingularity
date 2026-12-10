@@ -205,12 +205,16 @@ namespace Singularity.Style {
         }
 
         private static void prune_custom(string icons_dir, string theme, string keep) {
+            string in_use = "";
+            var iface = Core.safe_settings("org.gnome.desktop.interface");
+            if (iface != null) in_use = iface.get_string("icon-theme");
             try {
                 var d = Dir.open(icons_dir);
                 string? n;
                 string prefix = theme + "-custom-";
                 while ((n = d.read_name()) != null) {
-                    if (n.has_prefix(prefix) && n != keep) remove_tree(Path.build_filename(icons_dir, n));
+                    if (!n.has_prefix(prefix) || n == keep || n == in_use) continue;
+                    remove_tree(Path.build_filename(icons_dir, n));
                 }
             } catch (Error e) {
             }

@@ -101,7 +101,7 @@ namespace Singularity.Style {
         public static string resolve_icon_theme(string theme) {
             var sm = get_default();
             if (sm.current_accent in Palette.ACCENT_NAMES) return icon_variant(theme, sm.current_accent);
-            return resolve_icon_theme_for(theme, sm.accent_hex);
+            return resolve_icon_theme_for(theme, sm.icon_accent);
         }
 
         /**
@@ -1011,7 +1011,13 @@ namespace Singularity.Style {
 
         /** The resolved accent colour as a "#rrggbb" hex string. */
         public string accent_hex { get; private set; default = Palette.ACCENT; }
-        private string icon_accent = Palette.ACCENT;
+
+        /**
+         * The accent before it is adjusted for the colour scheme, as a
+         * "#rrggbb" hex string. Accent icon variants are named after it, so
+         * every process picks the same variant in light and dark mode.
+         */
+        public string icon_accent { get; private set; default = Palette.ACCENT; }
 
         /**
          * Text colour used on surfaces filled with the accent, as a "#rrggbb"

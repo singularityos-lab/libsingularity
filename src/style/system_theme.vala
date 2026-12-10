@@ -66,7 +66,7 @@ window:not(.singularity-app) headerbar { background-color: alpha(@toolbar_bg, 0.
                 theme = publish(scheme_of(dark, high_contrast), accent_hex, accent_fg_hex, glass && !high_contrast);
                 if (iface != null && iface.get_string("gtk-theme") != theme) iface.set_string("gtk-theme", theme);
             }
-            string icons = icon_theme(accent_hex);
+            string icons = icon_theme(StyleManager.get_default().icon_accent);
             if (iface != null && iface.get_string("icon-theme") != icons) iface.set_string("icon-theme", icons);
             write_settings("gtk-3.0", theme, icons);
             write_settings("gtk-4.0", theme, icons);
@@ -154,9 +154,13 @@ window:not(.singularity-app) headerbar { background-color: alpha(@toolbar_bg, 0.
             } catch (FileError e) {
                 return;
             }
+            string in_use = "";
+            var iface = Core.safe_settings("org.gnome.desktop.interface");
+            if (iface != null) in_use = iface.get_string("gtk-theme");
             string? entry;
             while ((entry = dir.read_name()) != null) {
-                if (entry != keep && is_variant(entry)) remove_tree(Path.build_filename(themes, entry));
+                if (entry == keep || entry == in_use || !is_variant(entry)) continue;
+                remove_tree(Path.build_filename(themes, entry));
             }
         }
 
