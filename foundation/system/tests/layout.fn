@@ -1,0 +1,107 @@
+package singularity.system
+
+import texts
+
+test "a tile tree splits, moves, swaps and removes tiles" {
+    var tree = NewTileTree()
+    expect(tree.IsEmpty())
+    expect(tree.Add("a"))
+    expect(tree.Add("b"))
+    expect(tree.Add("c"))
+    expect(!tree.Add("a"))
+    expect(tree.Size() == 3)
+    expect(texts.Join(tree.Tiles(), ",") == "a,b,c")
+    match tree.Geometry("a") {
+        Some(left): {
+            expect(left.X == 0.0 && left.Width == 0.5)
+            expect(left.Height == 1.0)
+        }
+        None: expect(false)
+    }
+    expect(tree.Neighbor("a", .Right) == "b")
+    expect(tree.Neighbor("b", .Down) == "c")
+    expect(tree.Neighbor("c", .Up) == "b")
+    expect(tree.Neighbor("a", .Left) == "")
+    expect(tree.Swap("a", "c"))
+    expect(texts.Join(tree.Tiles(), ",") == "c,b,a")
+    expect(tree.Move("c", "a", .Bottom))
+    expect(texts.Join(tree.Tiles(), ",") == "b,a,c")
+    expect(tree.Remove("b"))
+    expect(texts.Join(tree.Tiles(), ",") == "a,c")
+    expect(!tree.Remove("b"))
+    expect(!tree.Split("a", "d", .Center))
+}
+
+test "a tile tree survives a JSON round trip and checks its tiles" {
+    var ids = texts.NewList()
+    ids.Append("one")
+    ids.Append("two")
+    ids.Append("three")
+    var tree = BalancedTileTree(ids, true)
+    const written = tree.ToJson()
+    match TileTreeFromJson(written, ids) {
+        Some(read): {
+            var copy = read
+            expect(copy.ToJson() == written)
+            expect(texts.Join(copy.Tiles(), ",") == "one,two,three")
+        }
+        None: expect(false)
+    }
+    var fewer = texts.NewList()
+    fewer.Append("one")
+    match TileTreeFromJson(written, fewer) {
+        Some(found): expect(false)
+        None: expect(true)
+    }
+    match TileTreeFromJson("{\"tile\":\"\"}", fewer) {
+        Some(found): expect(false)
+        None: expect(true)
+    }
+    var empty = NewTileTree()
+    expect(empty.ToJson() == "null")
+}
+
+test "the zone under a point and the hot corners" {
+    match TileZoneAt(50.0, 50.0, 100.0, 100.0) {
+        Center: expect(true)
+        _: expect(false)
+    }
+    match TileZoneAt(2.0, 50.0, 100.0, 100.0) {
+        Left: expect(true)
+        _: expect(false)
+    }
+    match TileZoneAt(50.0, 98.0, 100.0, 100.0) {
+        Bottom: expect(true)
+        _: expect(false)
+    }
+    const setup = HotCornerSetup {
+        Width = 1000
+        CornerSize = 40
+        EdgeTrigger = 4
+        LeftEnabled = true
+        RightEnabled = true
+        LeftCorner = 0
+        RightCorner = 1
+    }
+    const hint = EvaluateHotCorner(setup, 20.0, 30.0)
+    expect(hint.HintCorner == 0 && !hint.Arm)
+    const arm = EvaluateHotCorner(setup, 0.0, -1.0)
+    expect(arm.HintCorner == 0 && arm.Arm)
+    const right = EvaluateHotCorner(setup, 998.0, 990.0)
+    expect(right.HintCorner == 1 && right.Arm)
+    const nothing = EvaluateHotCorner(setup, 500.0, 400.0)
+    expect(nothing.HintCorner == -1)
+    expect(GridSnap(47.0, 10, 20) == 50 && GridSnap(-30.0, 10, 20) == 10)
+    const free = FindFreeCell(
+        GridCell { X = 0 Y = 0 },
+        0,
+        10,
+        20,
+        fn(x i32, y i32) bool {
+            x == 0
+        }
+    )
+    expect(free.X == 10 && free.Y == 0)
+    expect(SnapFor(1, 0).Code() == 9 && SnapFor(2, 1).Code() == 2)
+    expect(SnapFor(3, 2).Code() == 8 && SnapFor(5, 4).Code() == 9)
+}

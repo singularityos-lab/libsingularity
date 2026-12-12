@@ -1,0 +1,396 @@
+package singularity
+
+import reals
+import std.text
+import texts
+
+// Names where a tile goes relative to another one.
+enum TileZone {
+    // Places the tile on the left.
+    Left
+    // Places the tile on the right.
+    Right
+    // Places the tile above.
+    Top
+    // Places the tile below.
+    Bottom
+    // Stacks the tile on the other one.
+    Center
+}
+
+// Picks the zone under a point of a rectangle: the middle half is the
+// centre, the rest goes to the nearest edge.
+fn TileZoneAt(x f64, y f64, width f64, height f64) TileZone {
+    const across = x / reals.Larger(1.0, width)
+    const down = y / reals.Larger(1.0, height)
+    if across >= 0.25 && across <= 0.75 && down >= 0.25 && down <= 0.75 {
+        return .Center
+    }
+    var edge = across
+    var zone = TileZone.Left
+    if 1.0 - across < edge {
+        edge = 1.0 - across
+        zone = .Right
+    }
+    if down < edge {
+        edge = down
+        zone = .Top
+    }
+    if 1.0 - down < edge {
+        zone = .Bottom
+    }
+    zone
+}
+
+// Tells whether a zone is the centre, which stacks instead of splitting.
+fn TileZoneCenter(zone TileZone) bool {
+    match zone {
+        Center: true
+        Left: false
+        Right: false
+        Top: false
+        Bottom: false
+    }
+}
+
+fn copyList(source texts.List) texts.List {
+    var target = texts.NewList()
+    copyRange(source, 0, source.Len(), &target)
+    target
+}
+
+// Tells whether a zone puts the new tile first.
+fn TileZoneBefore(zone TileZone) bool {
+    match zone {
+        Left: true
+        Top: true
+        Right: false
+        Bottom: false
+        Center: false
+    }
+}
+
+// Tells whether a zone splits side by side rather than one above the other.
+fn TileZoneHorizontal(zone TileZone) bool {
+    match zone {
+        Left: true
+        Right: true
+        Top: false
+        Bottom: false
+        Center: false
+    }
+}
+
+fn leafEntry(id String) String {
+    "t " + id
+}
+
+fn splitEntry(horizontal bool, ratio f64) String {
+    const bounded = reals.Clamped(ratio, 0.05, 0.95)
+    if horizontal return "h " + reals.Shortest(bounded)
+    "v " + reals.Shortest(bounded)
+}
+
+fn entryKind(entry String) u64 {
+    texts.ByteAt(entry, 0)
+}
+
+fn entryValue(entry String) String {
+    texts.Slice(entry, 2, text.ByteLen(entry))
+}
+
+fn isLeafEntry(entry String) bool {
+    entryKind(entry) == 116
+}
+
+fn copyRange(source texts.List, from i32, count i32, &target texts.List) void {
+    var index = from
+    while index < from + count {
+        target.Append(source.At(index))
+        index += 1
+    }
+}
+
+// Splits an area among tiles, as a binary tree of side by side and
+// stacked splits. A tree is a value: changing it returns nothing and
+// edits it in place.
+struct TileTree {
+    nodes texts.List
+
+    // Counts the tiles.
+    fn Len(self) i32 {
+        self.Tiles().Len()
+    }
+
+    // Tells whether the tree has no tile.
+    fn IsEmpty(self) bool {
+        self.nodes.Len() == 0
+    }
+
+    // Counts the nodes of the subtree that starts at a node.
+    fn Span(self, node i32) i32 {
+        if isLeafEntry(self.nodes.At(node)) return 1
+        const first = self.Span(node + 1)
+        1 + first + self.Span(node + 1 + first)
+    }
+
+    // Counts the tiles of the subtree that starts at a node.
+    fn Count(self, node i32) i32 {
+        if isLeafEntry(self.nodes.At(node)) return 1
+        const first = node + 1
+        self.Count(first) + self.Count(first + self.Span(first))
+    }
+
+    // Tells whether a node is a tile.
+    fn IsTile(self, node i32) bool {
+        isLeafEntry(self.nodes.At(node))
+    }
+
+    // Returns the id of a tile node.
+    fn Tile(self, node i32) String {
+        entryValue(self.nodes.At(node))
+    }
+
+    // Tells whether a split node is side by side.
+    fn Horizontal(self, node i32) bool {
+        entryKind(self.nodes.At(node)) == 104
+    }
+
+    // Returns the share of the first child of a split node.
+    fn Ratio(self, node i32) f64 {
+        const scanned = reals.Scan(entryValue(self.nodes.At(node)))
+        if scanned.Used == 0 return 0.5
+        scanned.Value
+    }
+
+    // Returns the first child of a split node.
+    fn First(self, node i32) i32 {
+        node + 1
+    }
+
+    // Returns the second child of a split node.
+    fn Second(self, node i32) i32 {
+        node + 1 + self.Span(node + 1)
+    }
+
+    // Lists the tile ids in order.
+    fn Tiles(self) texts.List {
+        var found = texts.NewList()
+        var index = 0
+        while index < self.nodes.Len() {
+            const entry = self.nodes.At(index)
+            if isLeafEntry(entry) {
+                found.Append(entryValue(entry))
+            }
+            index += 1
+        }
+        found
+    }
+
+    // Finds the node of a tile, or -1.
+    fn Find(self, id String) i32 {
+        self.nodes.Find(leafEntry(id))
+    }
+
+    // Tells whether a tile is in the tree.
+    fn Contains(self, id String) bool {
+        self.Find(id) >= 0
+    }
+
+    // Puts a tile beside another one; without that one, the whole tree
+    // is split. Returns false for the centre or a tile already present.
+    fn Split(&self, target String, id String, zone TileZone) bool {
+        if TileZoneCenter(zone) || self.Contains(id) return false
+        const horizontal = TileZoneHorizontal(zone)
+        const before = TileZoneBefore(zone)
+        if self.IsEmpty() {
+            self.nodes.Append(leafEntry(id))
+            return true
+        }
+        const anchor = self.Find(target)
+        if anchor < 0 {
+            self.wrapRoot(id, horizontal, before)
+            return true
+        }
+        var result = texts.NewList()
+        copyRange(self.nodes, 0, anchor, &result)
+        result.Append(splitEntry(horizontal, 0.5))
+        if before {
+            result.Append(leafEntry(id))
+            result.Append(self.nodes.At(anchor))
+        }
+        if !before {
+            result.Append(self.nodes.At(anchor))
+            result.Append(leafEntry(id))
+        }
+        copyRange(
+            self.nodes,
+            anchor + 1,
+            self.nodes.Len() - anchor - 1,
+            &result
+        )
+        self.nodes = result
+        true
+    }
+
+    fn wrapRoot(&self, id String, horizontal bool, before bool) void {
+        const total = reals.Of(i64.From(self.Count(0)))
+        var result = texts.NewList()
+        if before {
+            result.Append(splitEntry(horizontal, 1.0 / (total + 1.0)))
+            result.Append(leafEntry(id))
+            copyRange(self.nodes, 0, self.nodes.Len(), &result)
+            self.nodes = result
+            return
+        }
+        result.Append(splitEntry(horizontal, total / (total + 1.0)))
+        copyRange(self.nodes, 0, self.nodes.Len(), &result)
+        result.Append(leafEntry(id))
+        self.nodes = result
+    }
+
+    // Adds a tile after the last one, alternating side by side and
+    // stacked splits.
+    fn Add(&self, id String) void {
+        if self.Contains(id) return
+        if self.IsEmpty() {
+            self.nodes.Append(leafEntry(id))
+            return
+        }
+        const ids = self.Tiles()
+        var zone = TileZone.Bottom
+        if self.Count(0) % 2 == 1 {
+            zone = .Right
+        }
+        discard self.Split(ids.At(ids.Len() - 1), id, zone)
+    }
+
+    fn parentOf(self, node i32) i32 {
+        var index = 0
+        while index < node {
+            if !self.IsTile(index) {
+                const first = self.First(index)
+                if first == node || self.Second(index) == node return index
+            }
+            index += 1
+        }
+        - 1
+    }
+
+    // Takes a tile out; its sibling takes the place of their split.
+    fn Remove(&self, id String) bool {
+        const node = self.Find(id)
+        if node < 0 return false
+        if node == 0 {
+            self.nodes = texts.NewList()
+            return true
+        }
+        const parent = self.parentOf(node)
+        var sibling = self.First(parent)
+        if sibling == node {
+            sibling = self.Second(parent)
+        }
+        var result = texts.NewList()
+        copyRange(self.nodes, 0, parent, &result)
+        copyRange(self.nodes, sibling, self.Span(sibling), &result)
+        const after = parent + self.Span(parent)
+        copyRange(self.nodes, after, self.nodes.Len() - after, &result)
+        self.nodes = result
+        true
+    }
+
+    // Moves a tile beside another one.
+    fn Move(&self, id String, target String, zone TileZone) bool {
+        if id == target || TileZoneCenter(zone) return false
+        if !self.Contains(id) || !self.Contains(target) return false
+        const saved = copyList(self.nodes)
+        discard self.Remove(id)
+        if self.Split(target, id, zone) return true
+        self.nodes = saved
+        false
+    }
+
+    // Swaps the places of two tiles.
+    fn Swap(&self, first String, second String) bool {
+        const left = self.Find(first)
+        const right = self.Find(second)
+        if left < 0 || right < 0 || left == right return false
+        self.nodes.Set(left, leafEntry(second))
+        self.nodes.Set(right, leafEntry(first))
+        true
+    }
+
+    // Changes the share of the first child of a split node.
+    fn SetRatio(&self, node i32, ratio f64) void {
+        if self.IsTile(node) return
+        self.nodes.Set(node, splitEntry(self.Horizontal(node), ratio))
+    }
+
+    // Returns the node list, for saving the tree.
+    fn Nodes(self) texts.List {
+        copyList(self.nodes)
+    }
+}
+
+// Makes an empty tree.
+fn NewTileTree() TileTree {
+    TileTree { nodes = texts.NewList() }
+}
+
+fn appendBalanced(
+    ids texts.List,
+    first i32,
+    count i32,
+    horizontal bool,
+    &target texts.List
+) void {
+    if count == 1 {
+        target.Append(leafEntry(ids.At(first)))
+        return
+    }
+    const half = count / 2
+    const ratio = reals.Of(i64.From(half)) / reals.Of(i64.From(count))
+    target.Append(splitEntry(horizontal, ratio))
+    appendBalanced(ids, first, half, !horizontal, &target)
+    appendBalanced(ids, first + half, count - half, !horizontal, &target)
+}
+
+// Lays tiles out evenly, alternating side by side and stacked splits.
+fn BalancedTileTree(ids texts.List, horizontal bool) TileTree {
+    var nodes = texts.NewList()
+    if ids.Len() > 0 {
+        appendBalanced(ids, 0, ids.Len(), horizontal, &nodes)
+    }
+    TileTree { nodes = nodes }
+}
+
+fn validNodes(nodes texts.List, at i32) i32 {
+    if at >= nodes.Len() return -1
+    const entry = nodes.At(at)
+    if isLeafEntry(entry) {
+        if text.ByteLen(entry) < 3 return -1
+        return at + 1
+    }
+    const kind = entryKind(entry)
+    if kind != 104 && kind != 118 return -1
+    const middle = validNodes(nodes, at + 1)
+    if middle < 0 return -1
+    validNodes(nodes, middle)
+}
+
+// Rebuilds a tree from a saved node list; nothing when it is damaged.
+fn TileTreeFromNodes(nodes texts.List) Option<TileTree> {
+    if nodes.Len() == 0 return .Some(NewTileTree())
+    if validNodes(nodes, 0) != nodes.Len() return .None
+    .Some(TileTree { nodes = copyList(nodes) })
+}
+
+// Builds a split node entry for TileTreeFromNodes.
+fn TileSplitNode(horizontal bool, ratio f64) String {
+    splitEntry(horizontal, ratio)
+}
+
+// Builds a tile node entry for TileTreeFromNodes.
+fn TileLeafNode(id String) String {
+    leafEntry(id)
+}

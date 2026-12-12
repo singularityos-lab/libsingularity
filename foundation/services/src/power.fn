@@ -1,0 +1,357 @@
+package singularity.services
+
+import std.collections
+import std.fs
+import std.text
+import singularity
+import singularity.system
+import texts
+
+// Returns the address of the UPower display device, the summary of the
+// batteries the panel shows.
+fn DisplayDeviceRemote() Remote {
+    NewRemote(
+        "org.freedesktop.UPower",
+        "/org/freedesktop/UPower/devices/DisplayDevice",
+        "org.freedesktop.UPower.Device"
+    )
+}
+
+// Holds the battery state the panel shows.
+struct PowerState {
+    // Holds the charge in percent.
+    Percentage f64
+    // Tells whether the batteries charge.
+    IsCharging bool
+    // Tells whether a battery or UPS is present.
+    IsPresent bool
+    // Holds the symbolic icon.
+    IconName String
+    // Holds the seconds left on battery, 0 when unknown.
+    TimeToEmpty i64
+    // Holds the seconds to a full charge, 0 when unknown.
+    TimeToFull i64
+}
+
+// Returns the state shown when UPower does not answer.
+fn NoPowerState() PowerState {
+    PowerState {
+        Percentage = 0.0
+        IsCharging = false
+        IsPresent = false
+        IconName = "battery-missing-symbolic"
+        TimeToEmpty = 0
+        TimeToFull = 0
+    }
+}
+
+// Reads a power state out of the display device properties.
+fn PowerStateOf(values singularity.Variant) PowerState {
+    const percentage = DoubleOf(values, "Percentage", 0.0)
+    var icon = TextOf(values, "IconName", "")
+    if icon == "" {
+        icon = system.BatteryLevelIcon(percentage)
+    }
+    const kind = Uint32Of(values, "Type", 0)
+    const state = Uint32Of(values, "State", 0)
+    const battery = kind == 2 || kind == 3
+    PowerState {
+        Percentage = percentage
+        IsCharging = state == 1 || state == 5
+        IsPresent = battery && percentage > 0.0
+        IconName = icon
+        TimeToEmpty = Int64Of(values, "TimeToEmpty", 0)
+        TimeToFull = Int64Of(values, "TimeToFull", 0)
+    }
+}
+
+// Reads the battery state of the display device.
+fn ReadPowerState(bus singularity.Bus, $done fn(PowerState) void) void {
+    GetAllProperties(
+        bus,
+        DisplayDeviceRemote(),
+        fn(values Option<singularity.Variant>) void capture($done) {
+            match values {
+                Some(found): done(PowerStateOf(found))
+                None: done(NoPowerState())
+            }
+        }
+    )
+}
+
+// Reports changes of the display device, to read the state again.
+fn WatchPowerState(bus singularity.Bus, $changed fn() void) u32 {
+    WatchProperties(
+        bus,
+        DisplayDeviceRemote(),
+        fn(values singularity.Variant, names texts.List) void capture(
+            $changed
+        ) {
+            discard values
+            discard names
+            changed()
+        }
+    )
+}
+
+// Holds one point of the charge history of a battery.
+struct HistoryPoint {
+    // Holds the time in seconds since 1970.
+    Time u32
+    // Holds the charge in percent.
+    Value f64
+}
+
+fn upowerDevices(bus singularity.Bus) texts.List {
+    const reply = bus.CallSync(
+        "org.freedesktop.UPower",
+        "/org/freedesktop/UPower",
+        "org.freedesktop.UPower",
+        "EnumerateDevices",
+        singularity.VariantTuple0(),
+        3000
+    ) else {
+        return texts.NewList()
+    }
+    reply.At(0).Strings()
+}
+
+fn baseName(path String) String {
+    var start u64 = 0
+    var index u64 = 0
+    while index < text.ByteLen(path) {
+        if texts.ByteAt(path, index) == 47 {
+            start = index + 1
+        }
+        index += 1
+    }
+    texts.Slice(path, start, text.ByteLen(path))
+}
+
+// Finds the UPower object of a battery named like BAT0, or an empty text.
+fn UPowerDeviceFor(
+    bus singularity.Bus,
+    batteryName String,
+    exact bool
+) String {
+    const devices = upowerDevices(bus)
+    var index = 0
+    while index < devices.Len() {
+        const device = devices.At(index)
+        index += 1
+        const reply = bus.CallSync(
+            "org.freedesktop.UPower",
+            device,
+            "org.freedesktop.DBus.Properties",
+            "Get",
+            singularity.VariantTuple2(
+                singularity.VariantText("org.freedesktop.UPower.Device"),
+                singularity.VariantText("NativePath")
+            ),
+            3000
+        ) else {
+            continue
+        }
+        const native = reply.At(0).Unboxed().Text()
+        if native == batteryName return text.Copy(device)
+        if !exact && baseName(native) == batteryName {
+            return text.Copy(device)
+        }
+    }
+    ""
+}
+
+// Reads the charge history of a battery, oldest first; done gets nothing
+// when UPower does not know the battery.
+fn BatteryHistory(
+    bus singularity.Bus,
+    batteryName String,
+    seconds u32,
+    points u32,
+    $done fn($Option<own collections.Queue<HistoryPoint>>) void
+) void {
+    const device = UPowerDeviceFor(bus, batteryName, true)
+    if device == "" {
+        done(.None)
+        return
+    }
+    CallMethod(
+        bus,
+        NewRemote(
+            "org.freedesktop.UPower",
+            device,
+            "org.freedesktop.UPower.Device"
+        ),
+        "GetHistory",
+        singularity.VariantTuple3(
+            singularity.VariantText("charge"),
+            singularity.VariantUint32(seconds),
+            singularity.VariantUint32(points)
+        ),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            var list = collections.NewList<HistoryPoint>()
+            match reply {
+                Some(value): {
+                    const items = value.At(0)
+                    var index = items.Len() - 1
+                    while index >= 0 {
+                        const item = items.At(index)
+                        index -= 1
+                        const charge = item.At(1).Double()
+                        if charge > 0.0 {
+                            list.PushFront(
+                                HistoryPoint {
+                                    Time = item.At(0).Uint32()
+                                    Value = charge
+                                }
+                            )
+                        }
+                    }
+                }
+                None: {}
+            }
+            var sorted = collections.Sort<HistoryPoint>(
+                $list,
+                fn(left HistoryPoint, right HistoryPoint) i32 {
+                    if left.Time > right.Time return 1
+                    if left.Time < right.Time return -1
+                    0
+                }
+            )
+            var points = collections.NewQueue<HistoryPoint>()
+            while true {
+                match sorted.PopFront() {
+                    Some(point): points.Enqueue($point)
+                    None: {
+                        break
+                    }
+                }
+            }
+            done(.Some($points))
+        }
+    )
+}
+
+// Turns the charge end threshold of a battery on or off through UPower.
+//
+// Done gets an empty text or the error.
+fn SetChargeThreshold(
+    bus singularity.Bus,
+    batteryName String,
+    enabled bool,
+    $done fn(String) void
+) void {
+    const device = UPowerDeviceFor(bus, batteryName, false)
+    if device == "" {
+        done(
+            "The battery " + batteryName + " is not known to the power service"
+        )
+        return
+    }
+    CallMethod(
+        bus,
+        NewRemote(
+            "org.freedesktop.UPower",
+            device,
+            "org.freedesktop.UPower.Device"
+        ),
+        "EnableChargeThreshold",
+        singularity.VariantTuple1(singularity.VariantBool(enabled)),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}
+
+// Reads a value of singularity/power.conf.
+fn PowerConfigValue(group String, key String, fallback String) String {
+    ConfigValue("singularity/power.conf", group, key, fallback, "/etc")
+}
+
+// Returns the power_supply directory power.conf points batteries at.
+fn BatterySysfsPath() String {
+    PowerConfigValue("Battery", "SysfsPath", "/sys/class/power_supply")
+}
+
+// Tells whether power.conf lets the desktop set charge limits.
+fn ChargeLimitAllowed() bool {
+    const choice = texts.Lower(
+        PowerConfigValue("Battery", "ChargeLimit", "auto")
+    )
+    choice != "none" && choice != "disabled"
+}
+
+// Names the init that runs login sessions: logind or elogind.
+fn LoginManagerName() String {
+    const found = fs.IsDirectory("/run/systemd/system") else {
+        return "elogind"
+    }
+    if found return "logind"
+    "elogind"
+}
+
+// Tells whether power.conf and the login manager allow suspending.
+fn CanSuspend(bus singularity.Bus, $done fn(bool) void) void {
+    const choice = texts.Lower(PowerConfigValue("Suspend", "Backend", "auto"))
+    if choice == "command" || choice == "none" {
+        done(false)
+        return
+    }
+    CallMethod(
+        bus,
+        LoginManagerRemote(),
+        "CanSuspend",
+        singularity.VariantTuple0(),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): {
+                    const answer = value.At(0).Text()
+                    done(answer == "yes" || answer == "challenge")
+                }
+                None: done(false)
+            }
+        }
+    )
+}
+
+// Returns the address of the login manager on the system bus.
+fn LoginManagerRemote() Remote {
+    NewRemote(
+        "org.freedesktop.login1",
+        "/org/freedesktop/login1",
+        "org.freedesktop.login1.Manager"
+    )
+}
+
+// Tells whether the screen locks before the machine suspends.
+fn LockOnSuspend() bool {
+    SettingBool("dev.sinty.lockscreen", "lock-on-suspend", true)
+}
+
+// Suspends the machine through the login manager.
+//
+// Done gets an empty text or the error. A caller that locks the screen
+// first does so before calling this, as LockOnSuspend says.
+fn Suspend(bus singularity.Bus, $done fn(String) void) void {
+    CallMethod(
+        bus,
+        LoginManagerRemote(),
+        "Suspend",
+        singularity.VariantTuple1(singularity.VariantBool(true)),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard reply
+            done(failure)
+        }
+    )
+}

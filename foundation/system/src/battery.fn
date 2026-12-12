@@ -1,0 +1,126 @@
+package singularity.system
+
+import std.collections
+import std.parse
+import std.text
+import reals
+import texts
+
+// Holds the health of one battery as the kernel reports it.
+struct BatteryHealth {
+    // Holds the power supply name, such as BAT0.
+    Name String
+    // Holds the sysfs directory.
+    Path String
+    // Holds the model name.
+    Model String
+    // Holds the charging status.
+    Status String
+    // Holds the charge in percent, or -1.
+    Level i32
+    // Holds the full energy or charge now.
+    Full f64
+    // Holds the full energy or charge when new.
+    Design f64
+    // Holds the charge cycles, or -1.
+    Cycles i32
+    // Holds the charge end threshold in percent, or -1.
+    ChargeLimit i32
+
+    // Returns the full capacity left in percent of the design, or -1.
+    fn Health(self) i32 {
+        if self.Full <= 0.0 || self.Design <= 0.0 return -1
+        const ratio = reals.Smaller(self.Full / self.Design, 1.0)
+        intOf(reals.Whole(reals.Rounded(ratio * 100.0)))
+    }
+
+    // Tells whether the battery takes a charge end threshold.
+    fn LimitSupported(self) bool {
+        self.ChargeLimit >= 0
+    }
+
+    // Reads the battery again.
+    fn Refresh(&self) void {
+        self.Model = lineOr(self.Path + "/model_name", "")
+        self.Status = lineOr(self.Path + "/status", "")
+        self.Level = intOf(reals.Whole(self.number("capacity")))
+        self.Full = self.number("energy_full")
+        self.Design = self.number("energy_full_design")
+        if self.Full <= 0.0 || self.Design <= 0.0 {
+            self.Full = self.number("charge_full")
+            self.Design = self.number("charge_full_design")
+        }
+        self.Cycles = intOf(reals.Whole(self.number("cycle_count")))
+        if self.Cycles <= 0 {
+            self.Cycles = -1
+        }
+        const limit = lineOr(self.Path + "/charge_control_end_threshold", "")
+        self.ChargeLimit = -1
+        if limit != "" {
+            self.ChargeLimit = leadingInt(limit)
+        }
+    }
+
+    fn number(self, file String) f64 {
+        const value = lineOr(self.Path + "/" + file, "")
+        if value == "" return -1.0
+        const parsed = parse.F64(value) else {
+            return reals.Of(leadingLong(value))
+        }
+        parsed
+    }
+}
+
+// Reads one battery from its sysfs directory.
+fn ReadBattery(name String, path String) BatteryHealth {
+    var battery = BatteryHealth {
+        Name = text.Copy(name)
+        Path = text.Copy(path)
+        Model = ""
+        Status = ""
+        Level = -1
+        Full = 0.0
+        Design = 0.0
+        Cycles = -1
+        ChargeLimit = -1
+    }
+    battery.Refresh()
+    battery
+}
+
+// Lists the system batteries of a power_supply directory in name order,
+// leaving out device batteries such as those of a mouse.
+fn ScanBatteries(root String) own collections.Queue<BatteryHealth> {
+    var found = collections.NewQueue<BatteryHealth>()
+    const names = sortedTexts(DirectoryNames(root))
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        const path = root + "/" + name
+        index += 1
+        if lineOr(path + "/type", "") != "Battery" continue
+        if lineOr(path + "/scope", "") == "Device" continue
+        if lineOr(path + "/present", "1") == "0" continue
+        found.Enqueue(ReadBattery(name, path))
+    }
+    $found
+}
+
+// Holds the charge end threshold the desktop sets when limiting charge.
+fn ChargeLimitPercent() i32 {
+    80
+}
+
+// Tells whether a battery stops charging at or below the limit.
+fn ChargeLimitActive(battery BatteryHealth) bool {
+    battery.LimitSupported() && battery.ChargeLimit <= ChargeLimitPercent()
+}
+
+// Returns the battery icon of a charge level when the service names none.
+fn BatteryLevelIcon(percentage f64) String {
+    if percentage < 20.0 return "battery-level-10-symbolic"
+    if percentage < 40.0 return "battery-level-30-symbolic"
+    if percentage < 60.0 return "battery-level-50-symbolic"
+    if percentage < 80.0 return "battery-level-70-symbolic"
+    "battery-level-100-symbolic"
+}

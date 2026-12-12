@@ -1,0 +1,104 @@
+package singularity.services
+
+import std.text
+import singularity
+import texts
+
+fn ofonoModems(bus singularity.Bus) Option<singularity.Variant> {
+    const reply = bus.CallSync(
+        "org.ofono",
+        "/",
+        "org.ofono.Manager",
+        "GetModems",
+        singularity.VariantTuple0(),
+        2000
+    ) else {
+        return .None
+    }
+    .Some(reply.At(0))
+}
+
+// Tells whether oFono runs on the system bus with at least one modem.
+fn OfonoHasModems(bus singularity.Bus) bool {
+    match ofonoModems(bus) {
+        Some(modems): modems.Len() > 0
+        None: false
+    }
+}
+
+// Counts the voice calls oFono reports across all modems.
+fn OfonoCallCount(bus singularity.Bus) i32 {
+    var modems = singularity.VariantTuple0()
+    match ofonoModems(bus) {
+        Some(found): {
+            modems = found
+        }
+        None: {
+            return 0
+        }
+    }
+    var count = 0
+    var index = 0
+    while index < modems.Len() {
+        const modem = modems.At(index).At(0).Text()
+        index += 1
+        const reply = bus.CallSync(
+            "org.ofono",
+            modem,
+            "org.ofono.VoiceCallManager",
+            "GetCalls",
+            singularity.VariantTuple0(),
+            2000
+        ) else {
+            continue
+        }
+        count += reply.At(0).Len()
+    }
+    count
+}
+
+// Reports calls oFono adds, with true, or removes, with false, by object
+// path.
+fn WatchOfonoCalls(bus singularity.Bus, $changed fn(String, bool) void) [2]u32 {
+    const notify = $changed
+    [
+        bus.Subscribe(
+            "org.ofono",
+            "org.ofono.VoiceCallManager",
+            "CallAdded",
+            "",
+            "",
+            fn(sender String, parameters singularity.Variant) void capture(
+                notify
+            ) {
+                discard sender
+                notify(parameters.At(0).Text(), true)
+            }
+        ),
+        bus.Subscribe(
+            "org.ofono",
+            "org.ofono.VoiceCallManager",
+            "CallRemoved",
+            "",
+            "",
+            fn(sender String, parameters singularity.Variant) void capture(
+                notify
+            ) {
+                discard sender
+                notify(parameters.At(0).Text(), false)
+            }
+        )
+    ]
+}
+
+// Tells whether a Bluetooth headset microphone is open, which means a
+// call runs when there is no modem: the audio sources include a
+// bluez_input one.
+fn HandsFreeCallActive(sourceNames texts.List) bool {
+    var index = 0
+    while index < sourceNames.Len() {
+        if text.StartsWith(sourceNames.At(index), "bluez_input") return true
+        index += 1
+    }
+    false
+}

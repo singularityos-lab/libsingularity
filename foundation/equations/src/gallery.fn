@@ -1,0 +1,323 @@
+package singularity.equations
+
+import singularity.collections as col
+import sit.glib as glib
+import std.fs
+import std.format
+import std.json
+import std.parse
+import std.text
+import texts
+
+// An equation the user kept in the gallery.
+struct GalleryEntry {
+    // Holds the identifier.
+    Id String
+    // Holds the name shown.
+    Name String
+    // Holds the category, or an empty text.
+    Category String
+    // Holds the MathML.
+    Mathml String
+    // Holds the LaTeX source, or an empty text.
+    Latex String
+    // Holds when it was added, in seconds since 1970.
+    Created i64
+
+    // Returns the entry as an equation.
+    fn ToEquation(self) Equation {
+        EquationFromMathml(self.Mathml)
+    }
+
+    fn copy(self) GalleryEntry {
+        GalleryEntry {
+            Id = text.Copy(self.Id)
+            Name = text.Copy(self.Name)
+            Category = text.Copy(self.Category)
+            Mathml = text.Copy(self.Mathml)
+            Latex = text.Copy(self.Latex)
+            Created = self.Created
+        }
+    }
+}
+
+// The user's own equations, kept in a JSON file.
+struct UserGallery {
+    // Holds the JSON file.
+    Path String
+    entries col.Vec<GalleryEntry>
+
+    // Returns copies of the entries in the order they were added.
+    fn Items(self) col.Vec<GalleryEntry> {
+        var list = col.NewVec<GalleryEntry>()
+        var i = 0
+        while i < self.entries.Len() {
+            list.Push(self.entryAt(i))
+            i += 1
+        }
+        list
+    }
+
+    fn entryAt(self, i i32) GalleryEntry {
+        var found = blankEntry()
+        self.entries.Visit(
+            i,
+            fn(e GalleryEntry) void capture(&found) {
+                found = e.copy()
+            }
+        )
+        found
+    }
+
+    // Returns the categories in use, sorted, each once.
+    fn Categories(self) texts.List {
+        var list = texts.NewList()
+        var i = 0
+        while i < self.entries.Len() {
+            const entry = self.entryAt(i)
+            if entry.Category != "" && !list.Contains(entry.Category) {
+                list.Append(text.Copy(entry.Category))
+            }
+            i += 1
+        }
+        list.Sorted()
+    }
+
+    fn indexOf(self, id String) i32 {
+        var i = 0
+        while i < self.entries.Len() {
+            const entry = self.entryAt(i)
+            if entry.Id == id return i
+            i += 1
+        }
+        - 1
+    }
+
+    // Returns the entry with an identifier, or nothing.
+    fn Find(self, id String) Option<GalleryEntry> {
+        const at = self.indexOf(id)
+        if at < 0 return .None
+        .Some(self.entryAt(at))
+    }
+
+    // Adds an equation under a name and category and returns the entry;
+    // a blank name becomes "Equation".
+    fn Add(
+        &self,
+        name String,
+        category String,
+        mathml String,
+        latex String
+    ) GalleryEntry {
+        const now = glib.GetRealTime()
+        var shown = texts.Trim(name)
+        if shown == "" {
+            shown = tr("Equation")
+        }
+        const low = u32.From(now & 4294967295) else {
+            panic("time out of range")
+        }
+        const entry = GalleryEntry {
+            Id = hex8(glib.RandomInt()) + hex8(low)
+            Name = shown
+            Category = texts.Trim(category)
+            Mathml = text.Copy(mathml)
+            Latex = text.Copy(latex)
+            Created = now / 1000000
+        }
+        self.entries.Push(entry.copy())
+        entry
+    }
+
+    // Removes an entry; reports whether it was there.
+    fn Remove(&self, id String) bool {
+        const at = self.indexOf(id)
+        if at < 0 return false
+        discard self.entries.RemoveAt(at)
+        true
+    }
+
+    // Renames an entry and moves it to a category; reports whether it
+    // was there.
+    fn Rename(&self, id String, name String, category String) bool {
+        const at = self.indexOf(id)
+        if at < 0 return false
+        var entry = self.entryAt(at)
+        entry.Name = text.Copy(name)
+        entry.Category = text.Copy(category)
+        self.entries.Put(at, $entry)
+        true
+    }
+
+    // Reads the file again, as after it changed on disk.
+    fn Reload(&self) void {
+        self.entries = col.NewVec<GalleryEntry>()
+        const source = fs.ReadTextSync(self.Path, 67108864) else {
+            return
+        }
+        const value = json.Parse(source) else {
+            return
+        }
+        match value {
+            Object(found): {
+                var object = found
+                const taken = object.Take("equations")
+                match taken {
+                    Some(list): self.readList($list)
+                    None: {}
+                }
+            }
+            _: {}
+        }
+    }
+
+    fn readList(&self, $value json.Value) void {
+        match value {
+            Array(found): {
+                var items = found
+                self.readItems(&items)
+            }
+            _: {}
+        }
+    }
+
+    fn readItems(&self, &items json.Array) void {
+        while true {
+            const next = items.PopFront()
+            match next {
+                Some(item): {
+                    match item {
+                        Object(found): {
+                            var object = found
+                            var entry = readEntry(&object)
+                            if entry.Mathml != "" {
+                                self.entries.Push($entry)
+                            }
+                        }
+                        _: {}
+                    }
+                }
+                None: {
+                    return
+                }
+            }
+        }
+    }
+
+    // Writes the gallery to its file.
+    fn Save(self) Result<void, String> {
+        var list = json.NewArray()
+        var i = 0
+        while i < self.entries.Len() {
+            list.Add(entryJson(self.entryAt(i)))
+            i += 1
+        }
+        var object = json.NewObject()
+        setMember(&object, "version", .Number("1"))
+        setMember(&object, "equations", .Array($list))
+        writeJsonFile(self.Path, $object)
+    }
+}
+
+fn blankEntry() GalleryEntry {
+    GalleryEntry {
+        Id = ""
+        Name = ""
+        Category = ""
+        Mathml = ""
+        Latex = ""
+        Created = 0
+    }
+}
+
+fn takeText(&object json.Object, key String) Option<String> {
+    const taken = object.Take(key)
+    match taken {
+        Some(value): {
+            match value {
+                Text(found): .Some(found)
+                _: .None
+            }
+        }
+        None: .None
+    }
+}
+
+fn textOr(&object json.Object, key String) String {
+    match takeText(&object, key) {
+        Some(value): value
+        None: ""
+    }
+}
+
+fn takeInt(&object json.Object, key String) i64 {
+    const taken = object.Take(key)
+    match taken {
+        Some(value): {
+            match value {
+                Number(digits): {
+                    const parsed = parse.I64(digits) else {
+                        return 0
+                    }
+                    parsed
+                }
+                _: 0
+            }
+        }
+        None: 0
+    }
+}
+
+fn readEntry(&object json.Object) GalleryEntry {
+    var id = ""
+    match takeText(&object, "id") {
+        Some(value): {
+            id = value
+        }
+        None: {
+            id = hex8(glib.RandomInt())
+        }
+    }
+    GalleryEntry {
+        Id = id
+        Name = textOr(&object, "name")
+        Category = textOr(&object, "category")
+        Mathml = textOr(&object, "mathml")
+        Latex = textOr(&object, "latex")
+        Created = takeInt(&object, "created")
+    }
+}
+
+fn entryJson(e GalleryEntry) json.Value {
+    var object = json.NewObject()
+    setMember(&object, "id", .Text(text.Copy(e.Id)))
+    setMember(&object, "name", .Text(text.Copy(e.Name)))
+    setMember(&object, "category", .Text(text.Copy(e.Category)))
+    setMember(&object, "mathml", .Text(text.Copy(e.Mathml)))
+    setMember(&object, "latex", .Text(text.Copy(e.Latex)))
+    setMember(&object, "created", .Number(format.I64(e.Created)))
+    .Object($object)
+}
+
+// Returns the gallery file: SINGULARITY_EQUATION_GALLERY when set,
+// otherwise equations/gallery.json in the user's Singularity data.
+fn DefaultGalleryPath() String {
+    const over = glib.Getenv("SINGULARITY_EQUATION_GALLERY")
+    if over != "" return over
+    glib.GetUserDataDir() + "/singularity/equations/gallery.json"
+}
+
+// Makes the gallery kept in a file, read from it when it exists.
+fn NewUserGallery(path String) UserGallery {
+    var gallery = UserGallery {
+        Path = text.Copy(path)
+        entries = col.NewVec<GalleryEntry>()
+    }
+    gallery.Reload()
+    gallery
+}
+
+// Returns the user's gallery from its usual file.
+fn DefaultUserGallery() UserGallery {
+    NewUserGallery(DefaultGalleryPath())
+}

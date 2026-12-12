@@ -1,0 +1,580 @@
+package singularity.equations
+
+import sit.glib as glib
+import singularity.numeric as num
+import std.text
+import texts
+
+fn tableLookup(table String, key String) String {
+    const lines = texts.Split(table, 10)
+    var i = 0
+    while i < lines.Len() {
+        const line = lines.At(i)
+        const halves = texts.Cut(line, "\t")
+        if text.Contains(line, "\t") && halves.Before == key {
+            return tr(halves.After)
+        }
+        i += 1
+    }
+    ""
+}
+
+fn hexKey(ch String) String {
+    if RuneCount(ch) != 1 return ""
+    hex4(FirstCode(ch))
+}
+
+// Returns the spoken name of a symbol or Greek letter, or the symbol
+// itself.
+fn SymbolName(ch String) String {
+    const key = hexKey(ch)
+    if key != "" {
+        const greek = tableLookup(speechGreek(), key)
+        if greek != "" return greek
+        const symbol = tableLookup(speechSymbols(), key)
+        if symbol != "" return symbol
+    }
+    text.Copy(ch)
+}
+
+// Reads MathML aloud as words: fractions, powers, roots, limits,
+// matrices and symbols by name. An empty text when the MathML does not
+// parse.
+fn DescribeMath(mathml String) String {
+    const tree = Parse(mathml)
+    if tree.Root < 0 return ""
+    var math = tree.Find(tree.Root, "math")
+    if math < 0 {
+        math = tree.Root
+    }
+    TidySpeech(speakNode(tree, math))
+}
+
+// Collapses runs of white space, drops the space before commas and
+// trims the ends.
+fn TidySpeech(value String) String {
+    var out = text.NewBuilder()
+    const t = texts.Trim(value)
+    var pending = ""
+    var space = false
+    var wrote = false
+    const size = text.ByteLen(t)
+    var at u64 = 0
+    while at < size {
+        const rune = texts.RuneAt(t, at)
+        at += step(rune.Width)
+        const c = rune.Code
+        if c == 32 || c == 10 || c == 9 {
+            if !space {
+                pending = " "
+            }
+            space = true
+            continue
+        }
+        if c == 44 && space && wrote {
+            pending = ""
+        }
+        write(&out, pending)
+        pending = ""
+        space = false
+        wrote = true
+        writeCode(&out, c)
+    }
+    write(&out, pending)
+    texts.Trim(texts.Replace(finish(&out), ", ,", ","))
+}
+
+fn simpleNode(t MathTree, n i32) i32 {
+    var m = n
+    while isWrapper(t, m) {
+        m = t.First(m)
+    }
+    m
+}
+
+fn isWrapper(t MathTree, m i32) bool {
+    const l = t.Local(m)
+    (l == "mrow" || l == "mstyle") && t.ChildCount(m) == 1
+}
+
+fn simpleText(t MathTree, n i32) String {
+    const m = simpleNode(t, n)
+    const l = t.Local(m)
+    if l == "mi" || l == "mn" || l == "mo" return texts.Trim(t.AllText(m))
+    ""
+}
+
+fn isSimple(t MathTree, n i32) bool {
+    const m = simpleNode(t, n)
+    const l = t.Local(m)
+    if l == "mi" || l == "mn" return true
+    l == "mo" && RuneCount(texts.Trim(t.AllText(m))) == 1
+}
+
+fn speakList(t MathTree, items num.Numbers) String {
+    var parts = texts.NewList()
+    var i = 0
+    while i < items.Len() {
+        const s = speakNode(t, num.Int(items.At(i)))
+        if texts.Trim(s) != "" {
+            parts.Append(text.Copy(s))
+        }
+        i += 1
+    }
+    texts.Join(parts, " ")
+}
+
+fn speakKids(t MathTree, n i32) String {
+    speakList(t, t.Children(n))
+}
+
+fn functionWord(name String) String {
+    const found = tableLookup(speechFunctions(), name)
+    if found != "" return found
+    text.Copy(name)
+}
+
+fn speakToken(t MathTree, n i32) String {
+    const value = texts.Trim(t.AllText(n))
+    if value == "" return ""
+    const l = t.Local(n)
+    if l == "mn" || l == "mtext" || l == "ms" return value
+    const count = RuneCount(value)
+    if l == "mi" && count > 1 return functionWord(value)
+    if value == Uc(8289) || value == Uc(8290) || value == Uc(8291) return ""
+    if count == 1 return speakCharacter(value)
+    var out = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var at u64 = 0
+    while at < size {
+        const rune = texts.RuneAt(value, at)
+        at += step(rune.Width)
+        write(&out, SymbolName(Uc(rune.Code)) + " ")
+    }
+    finish(&out)
+}
+
+fn speakCharacter(value String) String {
+    const code = FirstCode(value)
+    const small = u32.From(code) else {
+        return SymbolName(value)
+    }
+    if glib.UnicharIsupper(small) && code < 880 {
+        const lower = Uc(u64.From(glib.UnicharTolower(small)))
+        return fill1(tr("capital %s"), lower)
+    }
+    SymbolName(value)
+}
+
+fn fenceTable() String {
+    "007c 007c absolute value of %s, end absolute value\n" +
+        "2016 2016 norm of %s, end norm\n" +
+        "230a 230b floor of %s, end floor\n" +
+        "2308 2309 ceiling of %s, end ceiling\n" +
+        "0028 0029 open paren %s close paren\n" +
+        "005b 005d open bracket %s close bracket\n" +
+        "007b 007d open brace %s close brace\n" +
+        "27e8 27e9 open angle bracket %s close angle bracket\n"
+}
+
+fn fencePhrase(o String, c String) String {
+    const key = hexKey(o) + " " + hexKey(c) + " "
+    if text.ByteLen(key) != 10 return ""
+    const lines = texts.Split(fenceTable(), 10)
+    var i = 0
+    while i < lines.Len() {
+        const line = lines.At(i)
+        if text.StartsWith(line, key) {
+            return tr(texts.Slice(line, 10, text.ByteLen(line)))
+        }
+        i += 1
+    }
+    ""
+}
+
+fn speakFence(t MathTree, n i32) String {
+    const count = t.ChildCount(n)
+    if count < 2 return speakKids(t, n)
+    const first = t.First(n)
+    const last = t.ChildAt(n, count - 1)
+    if t.Local(first) != "mo" || t.Local(last) != "mo" return speakKids(t, n)
+    const phrase = fencePhrase(
+        texts.Trim(t.AllText(first)),
+        texts.Trim(t.AllText(last))
+    )
+    if phrase == "" return speakKids(t, n)
+    var inner = num.NewNumbers()
+    var i = 1
+    while i < count - 1 {
+        inner.Push(num.Real(t.ChildAt(n, i)))
+        i += 1
+    }
+    fill1(phrase, speakList(t, inner))
+}
+
+fn naryName(t MathTree, op i32) String {
+    const value = texts.Trim(t.AllText(op))
+    if t.Local(op) == "mi" && RuneCount(value) > 1 return functionWord(value)
+    SymbolName(value)
+}
+
+fn isLarge(t MathTree, n i32) bool {
+    var m = n
+    while t.Local(m) == "mrow" && t.ChildCount(m) == 1 {
+        m = t.First(m)
+    }
+    const value = texts.Trim(t.AllText(m))
+    if t.Local(m) == "mo" return IsNary(value)
+    if t.Local(m) != "mi" return false
+    text.Contains(
+        " lim max min sup inf limsup liminf ",
+        " " + value + " "
+    ) && value != ""
+}
+
+fn speakPower(t MathTree, b i32, s i32) String {
+    const st = simpleText(t, s)
+    const base = speakNode(t, b)
+    if st == "2" return fill1(tr("%s squared"), base)
+    if st == "3" return fill1(tr("%s cubed"), base)
+    if st == Uc(8242) || st == "'" return fill1(tr("%s prime"), base)
+    if st == Uc(8243) return fill1(tr("%s double prime"), base)
+    if st == "T" || st == Uc(8868) return fill1(tr("%s transpose"), base)
+    if isSimple(t, s) {
+        return fill2(tr("%s to the power %s"), base, speakNode(t, s))
+    }
+    fill2(tr("%s to the power %s, end power"), base, speakNode(t, s))
+}
+
+fn overTable() String {
+    "0302 %s hat\n0303 %s tilde\n0304 %s bar\n203e %s bar\n" +
+        "0305 %s bar\n0307 %s dot\n0308 %s double dot\n" +
+        "20db %s triple dot\n20d7 vector %s\n2192 vector %s\n" +
+        "030c %s check\n0306 %s breve\n23de %s with a brace above\n"
+}
+
+fn overPhrase(m String) String {
+    const key = hexKey(m)
+    if key == "" return ""
+    const lines = texts.Split(overTable(), 10)
+    var i = 0
+    while i < lines.Len() {
+        const line = lines.At(i)
+        if text.StartsWith(line, key + " ") {
+            return tr(texts.Slice(line, 5, text.ByteLen(line)))
+        }
+        i += 1
+    }
+    ""
+}
+
+fn speakAccent(t MathTree, b i32, mark String, under bool) String {
+    const m = CombiningAccent(mark)
+    const body = speakNode(t, b)
+    if !under {
+        const phrase = overPhrase(m)
+        if phrase != "" return fill1(phrase, body)
+        return fill2(tr("%s with %s above"), body, SymbolName(mark))
+    }
+    if mark == "_" || m == Uc(818) return fill1(tr("%s underlined"), body)
+    if m == Uc(9183) return fill1(tr("%s with a brace below"), body)
+    fill2(tr("%s with %s below"), body, SymbolName(mark))
+}
+
+fn speakNode(t MathTree, n i32) String {
+    const l = t.Local(n)
+    const passes = l == "math" || l == "mstyle" || l == "mpadded" ||
+        l == "merror" || l == "mtd"
+    if passes return speakKids(t, n)
+    if l == "mrow" return speakFence(t, n)
+    if l == "semantics" {
+        if t.ChildCount(n) > 0 return speakNode(t, t.First(n))
+        return ""
+    }
+    const silent = l == "annotation" || l == "annotation-xml" ||
+        l == "mphantom" || l == "none" || l == "mprescripts" || l == "mspace"
+    if silent return ""
+    const token = l == "mi" || l == "mn" || l == "mo" || l == "mtext" ||
+        l == "ms"
+    if token return speakToken(t, n)
+    speakLayout(t, n, l)
+}
+
+fn speakLayout(t MathTree, n i32, l String) String {
+    if l == "mfrac" return speakFraction(t, n)
+    if l == "msqrt" {
+        const body = speakKids(t, n)
+        if t.ChildCount(n) == 1 && isSimple(t, t.First(n)) {
+            return fill1(tr("square root of %s"), body)
+        }
+        return fill1(tr("square root of %s, end root"), body)
+    }
+    if l == "mroot" return speakRoot(t, n)
+    if l == "msup" || l == "msub" || l == "msubsup" {
+        return speakScripts(t, n, l)
+    }
+    speakLimits(t, n, l)
+}
+
+fn speakLimits(t MathTree, n i32, l String) String {
+    if l == "munder" return speakUnder(t, n)
+    if l == "mover" return speakOver(t, n)
+    if l == "munderover" return speakUnderOver(t, n)
+    speakOther(t, n, l)
+}
+
+fn speakOther(t MathTree, n i32, l String) String {
+    if l == "mmultiscripts" return speakMultiscripts(t, n)
+    if l == "mtable" return speakTable(t, n)
+    if l == "menclose" {
+        const notation = t.Attr(n, "notation")
+        const inner = speakKids(t, n)
+        if text.Contains(notation, "strike") {
+            return fill1(tr("%s crossed out"), inner)
+        }
+        if text.Contains(notation, "circle") {
+            return fill1(tr("circle around %s"), inner)
+        }
+        return fill1(tr("box around %s"), inner)
+    }
+    if l == "mfenced" {
+        const o = attrOf(t, n, "open", "(")
+        const c = attrOf(t, n, "close", ")")
+        return SymbolName(o) + " " + speakKids(t, n) + " " + SymbolName(c)
+    }
+    speakKids(t, n)
+}
+
+fn attrOf(t MathTree, n i32, name String, fallback String) String {
+    match t.GetAttr(n, name) {
+        Some(value): value
+        None: text.Copy(fallback)
+    }
+}
+
+fn speakFraction(t MathTree, n i32) String {
+    if t.ChildCount(n) < 2 return speakKids(t, n)
+    const top = t.First(n)
+    const bottom = t.ChildAt(n, 1)
+    const a = speakNode(t, top)
+    const b = speakNode(t, bottom)
+    if texts.Trim(t.Attr(n, "linethickness")) == "0" {
+        return fill2(tr("%s choose %s"), a, b)
+    }
+    if isSimple(t, top) && isSimple(t, bottom) {
+        return fill2(tr("%s over %s"), a, b)
+    }
+    fill2(tr("fraction, %s, over, %s, end fraction"), a, b)
+}
+
+fn speakRoot(t MathTree, n i32) String {
+    if t.ChildCount(n) < 2 return speakKids(t, n)
+    const body = speakNode(t, t.First(n))
+    const index = t.ChildAt(n, 1)
+    const idx = simpleText(t, index)
+    if idx == "3" return fill1(tr("cube root of %s, end root"), body)
+    if idx == "2" return fill1(tr("square root of %s, end root"), body)
+    fill2(tr("root of order %s of %s, end root"), speakNode(t, index), body)
+}
+
+fn speakScripts(t MathTree, n i32, l String) String {
+    const count = t.ChildCount(n)
+    const need = 2 + pickInt(l == "msubsup", 1, 0)
+    if count < need return speakKids(t, n)
+    const b = t.First(n)
+    const s1 = t.ChildAt(n, 1)
+    if l == "msup" {
+        if isLarge(t, b) {
+            return fill2(tr("%s to %s of"), naryName(t, b), speakNode(t, s1))
+        }
+        return speakPower(t, b, s1)
+    }
+    if l == "msub" {
+        if isLarge(t, b) {
+            return fill2(tr("%s over %s of"), naryName(t, b), speakNode(t, s1))
+        }
+        return fill2(tr("%s sub %s"), speakNode(t, b), speakNode(t, s1))
+    }
+    const s2 = t.ChildAt(n, 2)
+    if isLarge(t, b) {
+        return fill3(
+            tr("%s from %s to %s of"),
+            naryName(t, b),
+            speakNode(t, s1),
+            speakNode(t, s2)
+        )
+    }
+    fill3(
+        tr("%s sub %s, to the power %s"),
+        speakNode(t, b),
+        speakNode(t, s1),
+        speakNode(t, s2)
+    )
+}
+
+fn pickInt(flag bool, yes i32, no i32) i32 {
+    if flag return yes
+    no
+}
+
+fn speakUnder(t MathTree, n i32) String {
+    if t.ChildCount(n) < 2 return speakKids(t, n)
+    const b = t.First(n)
+    const u = t.ChildAt(n, 1)
+    if isLarge(t, b) {
+        if texts.Trim(t.AllText(b)) == "lim" {
+            return fill1(tr("limit as %s of"), speakNode(t, u))
+        }
+        return fill2(tr("%s over %s of"), naryName(t, b), speakNode(t, u))
+    }
+    const st = simpleText(t, u)
+    const marked = t.Attr(n, "accentunder") == "true" || st == Uc(9183) ||
+        st == "_"
+    if isSimple(t, u) && marked return speakAccent(t, b, st, true)
+    fill2(tr("%s with %s below"), speakNode(t, b), speakNode(t, u))
+}
+
+fn speakOver(t MathTree, n i32) String {
+    if t.ChildCount(n) < 2 return speakKids(t, n)
+    const b = t.First(n)
+    const o = t.ChildAt(n, 1)
+    if isLarge(t, b) {
+        return fill2(tr("%s to %s of"), naryName(t, b), speakNode(t, o))
+    }
+    const om = simpleText(t, o)
+    const marked = t.Attr(n, "accent") == "true" || CombiningAccent(om) != om ||
+        om == Uc(8254) || om == Uc(9182)
+    if RuneCount(om) == 1 && marked return speakAccent(t, b, om, false)
+    fill2(tr("%s with %s above"), speakNode(t, b), speakNode(t, o))
+}
+
+fn speakUnderOver(t MathTree, n i32) String {
+    if t.ChildCount(n) < 3 return speakKids(t, n)
+    const b = t.First(n)
+    const u = speakNode(t, t.ChildAt(n, 1))
+    const o = speakNode(t, t.ChildAt(n, 2))
+    if isLarge(t, b) {
+        return fill3(tr("%s from %s to %s of"), naryName(t, b), u, o)
+    }
+    fill3(tr("%s with %s below and %s above"), speakNode(t, b), u, o)
+}
+
+fn speakMultiscripts(t MathTree, n i32) String {
+    if t.ChildCount(n) == 0 return ""
+    const b = t.First(n)
+    var pre = num.NewNumbers()
+    var post = num.NewNumbers()
+    var inPre = false
+    var c = t.Next(b)
+    while c >= 0 {
+        if t.Local(c) == "mprescripts" {
+            inPre = true
+        } else {
+            if inPre {
+                pre.Push(num.Real(c))
+            } else {
+                post.Push(num.Real(c))
+            }
+        }
+        c = t.Next(c)
+    }
+    var out = speakNode(t, b)
+    if pre.Len() >= 2 {
+        out = out + scriptPart(t, num.Int(pre.At(0)), tr("left subscript %s"))
+        out = out + scriptPart(t, num.Int(pre.At(1)), tr("left superscript %s"))
+    }
+    if post.Len() >= 2 {
+        out = out + scriptPart(t, num.Int(post.At(0)), tr("sub %s"))
+        out = out + scriptPart(t, num.Int(post.At(1)), tr("to the power %s"))
+    }
+    out
+}
+
+fn scriptPart(t MathTree, n i32, phrase String) String {
+    if t.Local(n) == "none" return ""
+    ", " + fill1(phrase, speakNode(t, n))
+}
+
+fn speakTable(t MathTree, table i32) String {
+    var rows = num.NewNumbers()
+    var cols = 0
+    var r = t.First(table)
+    while r >= 0 {
+        const l = t.Local(r)
+        if l == "mtr" || l == "mlabeledtr" {
+            rows.Push(num.Real(r))
+            cols = num.MaxInt(cols, rowCells(t, r))
+        }
+        r = t.Next(r)
+    }
+    const lines = t.Attr(table, "displaystyle") == "true" ||
+        text.StartsWith(t.Attr(table, "columnalign"), "right left")
+    const count = rows.Len()
+    var out = ""
+    if lines {
+        out = fill1(trn("%d line", "%d lines", count), number(count))
+    } else {
+        out = fill2(tr("%d by %d matrix"), number(count), number(cols))
+    }
+    var i = 0
+    while i < count {
+        out = out + ", " + speakRow(t, num.Int(rows.At(i)), i + 1, lines)
+        i += 1
+    }
+    if !lines {
+        out = out + ", " + tr("end matrix")
+    }
+    out
+}
+
+fn rowCells(t MathTree, r i32) i32 {
+    var c = 0
+    var d = t.First(r)
+    while d >= 0 {
+        if t.Local(d) == "mtd" {
+            c += 1
+        }
+        d = t.Next(d)
+    }
+    if t.Local(r) == "mlabeledtr" {
+        c -= 1
+    }
+    c
+}
+
+fn addSpoken(t MathTree, d i32, cell bool, &cells texts.List) void {
+    if !cell return
+    const s = speakNode(t, d)
+    if texts.Trim(s) != "" {
+        cells.Append(text.Copy(s))
+    }
+}
+
+fn speakRow(t MathTree, r i32, index i32, lines bool) String {
+    var cells = texts.NewList()
+    var label = ""
+    var labeled = false
+    var first = t.Local(r) == "mlabeledtr"
+    var d = t.First(r)
+    while d >= 0 {
+        const cell = t.Local(d) == "mtd"
+        if cell && first {
+            label = texts.Trim(t.AllText(d))
+            labeled = true
+            first = false
+        } else {
+            addSpoken(t, d, cell, &cells)
+        }
+        d = t.Next(d)
+    }
+    if !lines {
+        const head = fill1(tr("row %d"), number(index))
+        return head + ": " + texts.Join(cells, ", ")
+    }
+    var out = fill1(tr("line %d"), number(index)) + ": " +
+        texts.Join(cells, " ")
+    if labeled {
+        out = out + ", " + fill1(tr("equation %s"), label)
+    }
+    out
+}

@@ -1,0 +1,335 @@
+package singularity.services
+
+import std.collections
+import std.text
+import singularity
+import texts
+
+// Returns the address of the car link service on the session bus.
+fn CarLinkRemote() Remote {
+    NewRemote("dev.sinty.Auto1", "/dev/sinty/Auto1", "dev.sinty.Auto1")
+}
+
+// Returns the address of the car kit, which shares contacts and messages.
+fn CarKitRemote() Remote {
+    NewRemote(
+        "dev.sinty.Auto.Car",
+        "/dev/sinty/Auto/Car",
+        "dev.sinty.Auto.Car1"
+    )
+}
+
+// Describes the link with a car head unit.
+struct CarLinkState {
+    // Tells whether a head unit is connected.
+    Connected bool
+    // Holds the name of the head unit.
+    HeadUnit String
+    // Holds the certificate fingerprint of this phone.
+    Identity String
+    // Holds the name in the certificate.
+    IdentityName String
+    // Holds when the certificate ends.
+    IdentityEnds String
+    // Holds open, known or certificate.
+    TrustMode String
+    // Holds why the last radio was refused.
+    LastRefusal String
+    // Holds the code a radio asks to confirm, or an empty text.
+    PairingCode String
+    // Holds the name of the radio asking to pair.
+    PairingName String
+}
+
+// Returns the state before the service answers.
+fn NoCarLink() CarLinkState {
+    CarLinkState {
+        Connected = false
+        HeadUnit = ""
+        Identity = ""
+        IdentityName = ""
+        IdentityEnds = ""
+        TrustMode = "open"
+        LastRefusal = ""
+        PairingCode = ""
+        PairingName = ""
+    }
+}
+
+// Applies changed car link properties to a state.
+fn ApplyCarLink(state CarLinkState, values singularity.Variant) CarLinkState {
+    CarLinkState {
+        Connected = BoolOf(values, "Connected", state.Connected)
+        HeadUnit = TextOf(values, "HeadUnit", state.HeadUnit)
+        Identity = TextOf(values, "Identity", state.Identity)
+        IdentityName = TextOf(values, "IdentityName", state.IdentityName)
+        IdentityEnds = TextOf(values, "IdentityEnds", state.IdentityEnds)
+        TrustMode = TextOf(values, "TrustMode", state.TrustMode)
+        LastRefusal = TextOf(values, "LastRefusal", state.LastRefusal)
+        PairingCode = TextOf(values, "PairingCode", state.PairingCode)
+        PairingName = TextOf(values, "PairingName", state.PairingName)
+    }
+}
+
+// Reads the car link state; done gets nothing when the service is absent.
+fn ReadCarLink(bus singularity.Bus, $done fn(Option<CarLinkState>) void) void {
+    GetAllProperties(
+        bus,
+        CarLinkRemote(),
+        fn(values Option<singularity.Variant>) void capture($done) {
+            match values {
+                Some(found): done(.Some(ApplyCarLink(NoCarLink(), found)))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Reports car link property changes and changes of the paired radios.
+fn WatchCarLink(
+    bus singularity.Bus,
+    $changed fn(Option<singularity.Variant>) void
+) [2]u32 {
+    const notify = $changed
+    [
+        WatchProperties(
+            bus,
+            CarLinkRemote(),
+            fn(values singularity.Variant, names texts.List) void capture(
+                notify
+            ) {
+                discard names
+                notify(.Some(values.Copy()))
+            }
+        ),
+        WatchSignal(
+            bus,
+            CarLinkRemote(),
+            "PairedChanged",
+            fn(parameters singularity.Variant) void capture(notify) {
+                discard parameters
+                notify(.None)
+            }
+        )
+    ]
+}
+
+// Reports car kit signals; AccessRequested gives the address, name and
+// kind, other signals empty texts.
+fn WatchCarKit(
+    bus singularity.Bus,
+    $changed fn(String, String, String, String) void
+) u32 {
+    bus.Subscribe(
+        "dev.sinty.Auto.Car",
+        "dev.sinty.Auto.Car1",
+        "",
+        "/dev/sinty/Auto/Car",
+        "",
+        fn(sender String, parameters singularity.Variant) void capture(
+            $changed
+        ) {
+            discard sender
+            if parameters.Is("(sss)") {
+                changed(
+                    "AccessRequested",
+                    parameters.At(0).Text(),
+                    parameters.At(1).Text(),
+                    parameters.At(2).Text()
+                )
+                return
+            }
+            changed("", "", "", "")
+        }
+    )
+}
+
+fn carCall(
+    bus singularity.Bus,
+    remote Remote,
+    method String,
+    parameters singularity.Variant
+) Result<singularity.Variant, String> {
+    bus.CallSync(
+        remote.Name,
+        remote.Path,
+        remote.Interface,
+        method,
+        parameters,
+        10000
+    )
+}
+
+fn carDone(
+    bus singularity.Bus,
+    remote Remote,
+    method String,
+    parameters singularity.Variant
+) String {
+    const reply = carCall(bus, remote, method, parameters) else error {
+        return StripRemoteError(error)
+    }
+    discard reply
+    ""
+}
+
+fn textTuple(first String) singularity.Variant {
+    singularity.VariantTuple1(singularity.VariantText(first))
+}
+
+// Confirms the code a radio shows; tells whether the service accepted it.
+fn ConfirmCarPairing(bus singularity.Bus, code String) bool {
+    const reply = carCall(
+        bus,
+        CarLinkRemote(),
+        "ConfirmPairing",
+        textTuple(code)
+    ) else {
+        return false
+    }
+    reply.At(0).Bool()
+}
+
+// Refuses the radio asking to pair; returns an empty text or the error.
+fn RejectCarPairing(bus singularity.Bus) String {
+    carDone(bus, CarLinkRemote(), "RejectPairing", singularity.VariantTuple0())
+}
+
+// Describes a paired radio.
+struct CarRadio {
+    // Holds the certificate fingerprint.
+    Fingerprint String
+    // Holds the radio name.
+    Name String
+    // Holds when it was paired.
+    Added String
+}
+
+// Lists the paired radios.
+fn CarRadios(bus singularity.Bus) own collections.Queue<CarRadio> {
+    var found = collections.NewQueue<CarRadio>()
+    const reply = carCall(
+        bus,
+        CarLinkRemote(),
+        "Paired",
+        singularity.VariantTuple0()
+    ) else {
+        return $found
+    }
+    const rows = reply.At(0)
+    var index = 0
+    while index < rows.Len() {
+        const row = rows.At(index).Strings()
+        index += 1
+        if row.Len() < 3 continue
+        found.Enqueue(
+            CarRadio {
+                Fingerprint = text.Copy(row.At(0))
+                Name = text.Copy(row.At(1))
+                Added = text.Copy(row.At(2))
+            }
+        )
+    }
+    $found
+}
+
+// Forgets a paired radio; returns an empty text or the error.
+fn ForgetCarRadio(bus singularity.Bus, fingerprint String) String {
+    carDone(bus, CarLinkRemote(), "Forget", textTuple(fingerprint))
+}
+
+// Installs a certificate and its key; returns an empty text or the error.
+fn ImportCarCertificate(
+    bus singularity.Bus,
+    certificate String,
+    key String
+) String {
+    carDone(
+        bus,
+        CarLinkRemote(),
+        "ImportCertificate",
+        singularity.VariantTuple2(
+            singularity.VariantText(certificate),
+            singularity.VariantText(key)
+        )
+    )
+}
+
+// Removes the installed certificate; returns an empty text or the error.
+fn RemoveCarCertificate(bus singularity.Bus) String {
+    carDone(
+        bus,
+        CarLinkRemote(),
+        "RemoveCertificate",
+        singularity.VariantTuple0()
+    )
+}
+
+// Sets the trust mode; returns an empty text or the error.
+fn SetCarTrustMode(bus singularity.Bus, mode String) String {
+    carDone(bus, CarLinkRemote(), "SetTrustMode", textTuple(mode))
+}
+
+// Describes what a car may read.
+struct CarAccess {
+    // Holds the Bluetooth address of the car.
+    Address String
+    // Holds the car name.
+    Name String
+    // Holds the contacts state.
+    Contacts String
+    // Holds the messages state.
+    Messages String
+}
+
+// Lists the cars the car kit knows.
+fn CarAccesses(bus singularity.Bus) own collections.Queue<CarAccess> {
+    var found = collections.NewQueue<CarAccess>()
+    const reply = carCall(
+        bus,
+        CarKitRemote(),
+        "List",
+        singularity.VariantTuple0()
+    ) else {
+        return $found
+    }
+    const rows = reply.At(0)
+    var index = 0
+    while index < rows.Len() {
+        const row = rows.At(index)
+        index += 1
+        found.Enqueue(
+            CarAccess {
+                Address = row.At(0).Text()
+                Name = row.At(1).Text()
+                Contacts = row.At(2).Text()
+                Messages = row.At(3).Text()
+            }
+        )
+    }
+    $found
+}
+
+// Sets what a car may read; returns an empty text or the error.
+fn SetCarAccess(
+    bus singularity.Bus,
+    address String,
+    kind String,
+    state String
+) String {
+    carDone(
+        bus,
+        CarKitRemote(),
+        "SetAccess",
+        singularity.VariantTuple3(
+            singularity.VariantText(address),
+            singularity.VariantText(kind),
+            singularity.VariantText(state)
+        )
+    )
+}
+
+// Forgets a car; returns an empty text or the error.
+fn ForgetCar(bus singularity.Bus, address String) String {
+    carDone(bus, CarKitRemote(), "Forget", textTuple(address))
+}

@@ -1,0 +1,376 @@
+package singularity.services
+
+import std.text
+import sit.gio
+import sit.glib
+import singularity
+import singularity.system
+
+// Holds what night light should show now, as the settings say.
+struct NightLightPlan {
+    // Tells whether night light is on now.
+    Active bool
+    // Holds the temperature to show, neutral when off.
+    Temperature i32
+    // Holds the temperature chosen for the night.
+    NightTemperature i32
+    // Tells whether night light follows a schedule.
+    Adaptive bool
+    // Holds the seconds until the plan must be read again, 0 when it
+    // does not change by itself.
+    RecheckSeconds i32
+}
+
+fn desktopSchema() String {
+    "dev.sinty.desktop"
+}
+
+fn sunSchedule() bool {
+    const schedule = SettingText(desktopSchema(), "night-light-schedule", "")
+    schedule == "sunset-sunrise"
+}
+
+// Names the setting that holds the start of the night.
+fn NightLightFromKey() String {
+    if sunSchedule() return "night-light-sun-from"
+    "night-light-adaptive-from"
+}
+
+// Names the setting that holds the end of the night.
+fn NightLightToKey() String {
+    if sunSchedule() return "night-light-sun-to"
+    "night-light-adaptive-to"
+}
+
+// Reads the night light settings and the clock into a plan.
+fn ReadNightLightPlan() NightLightPlan {
+    const schema = desktopSchema()
+    const enabled = SettingBool(schema, "night-light-enabled", false)
+    const adaptive = SettingBool(schema, "night-light-adaptive", false)
+    const from = system.ParseClockMinutes(
+        SettingText(schema, NightLightFromKey(), ""),
+        1140
+    )
+    const to = system.ParseClockMinutes(
+        SettingText(schema, NightLightToKey(), ""),
+        420
+    )
+    const clock = glib.LocalClock()
+    const night = system.IsNightAt(from, to, clock.Minutes)
+    const active = enabled && (!adaptive || night)
+    const chosen = system.ClampNightLightTemperature(
+        SettingInt(schema, "night-light-temperature", 4000)
+    )
+    var shown = system.NightLightTemperatureMax()
+    if active {
+        shown = chosen
+    }
+    var recheck = 0
+    if enabled && adaptive {
+        recheck = system.SecondsUntilNightBoundary(
+            from,
+            to,
+            clock.Minutes,
+            clock.Seconds
+        )
+    }
+    NightLightPlan {
+        Active = active
+        Temperature = shown
+        NightTemperature = chosen
+        Adaptive = adaptive
+        RecheckSeconds = recheck
+    }
+}
+
+fn writeSetting(key String, value String) void {
+    if !gio.SchemaHasKey(desktopSchema(), key) return
+    const settings = gio.NewSettings(desktopSchema())
+    if settings.GetString(key) == value return
+    discard settings.SetString(key, value)
+}
+
+// Tells whether the user lets the desktop use the location.
+fn LocationAllowed() bool {
+    SettingBool(desktopSchema(), "privacy-location-enabled", true)
+}
+
+// Holds where the sun schedule takes the position from.
+struct SunPlace {
+    // Tells whether a position is known.
+    Known bool
+    // Holds the latitude.
+    Latitude f64
+    // Holds the longitude.
+    Longitude f64
+    // Names the source: location, timezone or an empty text.
+    Source String
+}
+
+// Returns the position of the local time zone, as the sun schedule uses
+// before a location arrives.
+fn TimezonePlace() SunPlace {
+    const zone = system.LocalTimezoneId()
+    if zone != "" {
+        match system.TimezoneCoordinates(zone, "") {
+            Some(place): {
+                return SunPlace {
+                    Known = true
+                    Latitude = place.Latitude
+                    Longitude = place.Longitude
+                    Source = "timezone"
+                }
+            }
+            None: {}
+        }
+    }
+    SunPlace { Known = false Latitude = 0.0 Longitude = 0.0 Source = "" }
+}
+
+// Writes today's sunset and sunrise of a position into the sun schedule
+// settings.
+fn UpdateSunSchedule(place SunPlace) void {
+    if !place.Known {
+        writeSetting("night-light-sun-source", "")
+        return
+    }
+    const date = glib.LocalDate()
+    const times = system.LocalSunTimesFor(
+        place.Latitude,
+        place.Longitude,
+        date.Year,
+        date.Month,
+        date.Day
+    )
+    var sunset = text.Copy(times.Sunset)
+    var sunrise = text.Copy(times.Sunrise)
+    match times.Day {
+        PolarDay: {
+            sunset = "00:00"
+            sunrise = "00:00"
+        }
+        PolarNight: {
+            sunset = "00:00"
+            sunrise = "23:59"
+        }
+        Normal: {}
+    }
+    writeSetting("night-light-sun-from", sunset)
+    writeSetting("night-light-sun-to", sunrise)
+    writeSetting("night-light-sun-source", place.Source)
+}
+
+// Tells whether the sun schedule has to be brought up to date.
+fn NightLightNeedsSun() bool {
+    const schema = desktopSchema()
+    const enabled = SettingBool(schema, "night-light-enabled", false)
+    const adaptive = SettingBool(schema, "night-light-adaptive", false)
+    enabled && adaptive && sunSchedule()
+}
+
+// Flips night light on or off.
+fn ToggleNightLight() void {
+    const schema = desktopSchema()
+    if !gio.SchemaHasKey(schema, "night-light-enabled") return
+    const settings = gio.NewSettings(schema)
+    const enabled = settings.GetBoolean("night-light-enabled")
+    discard settings.SetBoolean("night-light-enabled", !enabled)
+}
+
+// Sets the night colour temperature, kept inside the range.
+fn SetNightLightTemperature(kelvin i32) void {
+    const schema = desktopSchema()
+    if !gio.SchemaHasKey(schema, "night-light-temperature") return
+    discard gio.NewSettings(schema).SetInt(
+        "night-light-temperature",
+        system.ClampNightLightTemperature(kelvin)
+    )
+}
+
+// Holds a running GeoClue request of the position.
+//
+// Keep it until done ran; dropping it earlier cancels the request.
+struct LocationRequest {
+    bus singularity.Bus
+    remote Remote
+    answered glib.Cell
+    subscription u32
+    timer u32
+
+    fn drop(&self) void {
+        self.bus.Unsubscribe(self.subscription)
+        if self.timer != 0 && self.answered.Get() == 0 {
+            discard glib.SourceRemove(self.timer)
+        }
+        stopClient(self.bus, self.remote)
+    }
+}
+
+fn stopClient(bus singularity.Bus, remote Remote) void {
+    if remote.Path == "" return
+    bus.Call(
+        remote.Name,
+        remote.Path,
+        remote.Interface,
+        "Stop",
+        singularity.VariantTuple0(),
+        5000,
+        fn(reply Option<singularity.Variant>, failure String) void {
+            discard reply
+            discard failure
+        }
+    )
+}
+
+fn setClientProperty(
+    bus singularity.Bus,
+    remote Remote,
+    name String,
+    value singularity.Variant
+) void {
+    // A client that vanished needs no property; the next start sets it.
+    discard bus.CallSync(
+        remote.Name,
+        remote.Path,
+        "org.freedesktop.DBus.Properties",
+        "Set",
+        singularity.VariantTuple3(
+            singularity.VariantText(remote.Interface),
+            singularity.VariantText(name),
+            singularity.VariantBoxed(value)
+        ),
+        5000
+    )
+}
+
+// Asks GeoClue for the position, for the sun schedule.
+//
+// Done runs once, when a position arrives; nothing runs when GeoClue does
+// not answer within 30 seconds or the user turned location off.
+fn LocateForNightLight(
+    bus singularity.Bus,
+    $done fn(SunPlace) void
+) own LocationRequest {
+    var request = own LocationRequest {
+        bus = bus
+        remote = NewRemote("org.freedesktop.GeoClue2", "", "")
+        answered = glib.NewCell()
+        subscription = 0
+        timer = 0
+    }
+    if !LocationAllowed() return $request
+    const reply = bus.CallSync(
+        "org.freedesktop.GeoClue2",
+        "/org/freedesktop/GeoClue2/Manager",
+        "org.freedesktop.GeoClue2.Manager",
+        "GetClient",
+        singularity.VariantTuple0(),
+        10000
+    ) else {
+        return $request
+    }
+    const client = reply.At(0).Text()
+    request.remote = geoClient(client)
+    setClientProperty(
+        bus,
+        geoClient(client),
+        "DesktopId",
+        singularity.VariantText(desktopSchema())
+    )
+    setClientProperty(
+        bus,
+        geoClient(client),
+        "RequestedAccuracyLevel",
+        singularity.VariantUint32(4)
+    )
+    const flag = request.answered.Ref()
+    const busCopy = bus
+    request.subscription = WatchSignal(
+        bus,
+        geoClient(client),
+        "LocationUpdated",
+        fn(parameters singularity.Variant) void capture(
+            flag,
+            busCopy,
+            $done
+        ) {
+            if flag.Get() != 0 return
+            flag.Set(1)
+            const place = readLocation(busCopy, parameters.At(1).Text())
+            if place.Known {
+                done(place)
+            }
+        }
+    )
+    request.timer = glib.TimeoutAddFull(
+        0,
+        30000,
+        fn() bool capture(flag) {
+            flag.Set(2)
+            false
+        }
+    )
+    bus.Call(
+        "org.freedesktop.GeoClue2",
+        client,
+        "org.freedesktop.GeoClue2.Client",
+        "Start",
+        singularity.VariantTuple0(),
+        10000,
+        fn(started Option<singularity.Variant>, failure String) void {
+            discard started
+            discard failure
+        }
+    )
+    $request
+}
+
+fn readLocation(bus singularity.Bus, path String) SunPlace {
+    const unknown = SunPlace {
+        Known = false
+        Latitude = 0.0
+        Longitude = 0.0
+        Source = ""
+    }
+    const reply = bus.CallSync(
+        "org.freedesktop.GeoClue2",
+        path,
+        "org.freedesktop.DBus.Properties",
+        "GetAll",
+        singularity.VariantTuple1(
+            singularity.VariantText("org.freedesktop.GeoClue2.Location")
+        ),
+        5000
+    ) else {
+        return unknown
+    }
+    const values = reply.At(0)
+    const latitude = values.Lookup("Latitude")
+    const longitude = values.Lookup("Longitude")
+    match latitude {
+        Some(north): {
+            match longitude {
+                Some(east): {
+                    if !LocationAllowed() return unknown
+                    return SunPlace {
+                        Known = true
+                        Latitude = north.Double()
+                        Longitude = east.Double()
+                        Source = "location"
+                    }
+                }
+                None: {}
+            }
+        }
+        None: {}
+    }
+    unknown
+}
+
+fn geoClient(path String) Remote {
+    NewRemote(
+        "org.freedesktop.GeoClue2",
+        path,
+        "org.freedesktop.GeoClue2.Client"
+    )
+}

@@ -1,0 +1,158 @@
+package singularity.system
+
+import std.collections
+import std.format
+import std.text
+import sit.glib
+import reals
+import texts
+
+extern c fn socketQuery(flags u32, list **void) i32 as sinty_proc_sockets
+
+extern c fn socketCount(list *void) usize as sinty_proc_socket_list_count
+
+extern c fn socketAt(
+    list *void,
+    index usize
+) *const u8 as sinty_proc_socket_list_at
+
+extern c fn socketFree(list *void) void as sinty_proc_socket_list_free
+
+// Describes the traffic counters of one TCP connection.
+struct SocketCounters {
+    // Holds the local and remote endpoints.
+    Key String
+    // Holds the owning process.
+    Pid i32
+    // Holds the bytes sent.
+    Sent u64
+    // Holds the bytes received.
+    Received u64
+}
+
+fn socketAtRecord(record *const u8) SocketCounters {
+    const localPort = format.U32(u32.From(atU16(record, 4)))
+    const local = atText(record, 8) + ":" + localPort
+    const remotePort = format.U32(u32.From(atU16(record, 6)))
+    const remote = atText(record, 54) + ":" + remotePort
+    SocketCounters {
+        Key = local + " " + remote
+        Pid = atI32(record, 104)
+        Sent = atU64(record, 120)
+        Received = atU64(record, 128)
+    }
+}
+
+// Reads the TCP connections of every process the user may see.
+fn CollectSockets() own collections.Queue<SocketCounters> {
+    var sockets = collections.NewQueue<SocketCounters>()
+    // SAFETY: the slot receives a list the core allocates and frees here.
+    unsafe {
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = socketQuery(1, slot)
+        const list = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        if code != 0 || isNull(list) return $sockets
+        const count = socketCount(list)
+        var index usize = 0
+        while index < count {
+            const socket = socketAtRecord(socketAt(list, index))
+            index += 1
+            if socket.Pid > 0 {
+                sockets.Enqueue($socket)
+            }
+        }
+        socketFree(list)
+    }
+    $sockets
+}
+
+// Measures the network rate of each process between samples.
+struct ProcessNetworkUsage {
+    previous TextMap
+    previousTime i64
+    sentByPid TextMap
+    receivedByPid TextMap
+
+    // Returns the bytes per second a process sent.
+    fn SentRate(self, pid i32) f64 {
+        rateOf(self.sentByPid, pid)
+    }
+
+    // Returns the bytes per second a process received.
+    fn ReceivedRate(self, pid i32) f64 {
+        rateOf(self.receivedByPid, pid)
+    }
+
+    // Reads the connections again and updates the rates.
+    fn Sample(&self) void {
+        var sockets = CollectSockets()
+        self.Apply(&sockets, glib.GetMonotonicTime())
+    }
+
+    // Updates the rates from connection counters read at a monotonic time
+    // in microseconds.
+    fn Apply(&self, &sockets collections.Queue<SocketCounters>, now i64) void {
+        var seconds = 0.0
+        if self.previousTime > 0 {
+            seconds = reals.Of(now - self.previousTime) / 1000000.0
+        }
+        var sent = NewTextMap()
+        var received = NewTextMap()
+        var current = NewTextMap()
+        while true {
+            match sockets.Dequeue() {
+                Some(socket): {
+                    const counted = format.U64(socket.Sent) + " " +
+                        format.U64(socket.Received)
+                    current.Set(socket.Key, counted)
+                    if !self.previous.Has(socket.Key) || seconds <= 0.0 continue
+                    const before = texts.Cut(self.previous.Get(socket.Key), " ")
+                    const pid = format.I32(socket.Pid)
+                    const sentBefore = unsignedOf(leadingLong(before.Before))
+                    addRate(&sent, pid, socket.Sent, sentBefore, seconds)
+                    const receivedBefore = unsignedOf(leadingLong(before.After))
+                    addRate(
+                        &received,
+                        pid,
+                        socket.Received,
+                        receivedBefore,
+                        seconds
+                    )
+                }
+                None: {
+                    break
+                }
+            }
+        }
+        self.previous = current
+        self.previousTime = now
+        self.sentByPid = sent
+        self.receivedByPid = received
+    }
+}
+
+fn addRate(&rates TextMap, pid String, now u64, before u64, seconds f64) void {
+    if now < before return
+    var total = reals.OfUnsigned(now - before) / seconds
+    if rates.Has(pid) {
+        total += reals.Scan(rates.Get(pid)).Value
+    }
+    rates.Set(pid, reals.Shortest(total))
+}
+
+fn rateOf(rates TextMap, pid i32) f64 {
+    const key = format.I32(pid)
+    if !rates.Has(key) return 0.0
+    reals.Scan(rates.Get(key)).Value
+}
+
+// Starts measuring process network rates.
+fn NewProcessNetworkUsage() ProcessNetworkUsage {
+    ProcessNetworkUsage {
+        previous = NewTextMap()
+        previousTime = 0
+        sentByPid = NewTextMap()
+        receivedByPid = NewTextMap()
+    }
+}

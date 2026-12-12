@@ -1,0 +1,70 @@
+package singularity.equations
+
+import sit.glib as glib
+import std.format
+import std.text
+import texts
+
+fn tr(message String) String {
+    glib.Dgettext("libsingularity", message)
+}
+
+fn trn(singular String, plural String, count i32) String {
+    const n = u64.From(count) else {
+        return glib.Dngettext("libsingularity", singular, plural, 0)
+    }
+    glib.Dngettext("libsingularity", singular, plural, n)
+}
+
+fn isSlot(template String, at u64) bool {
+    if at + 1 >= text.ByteLen(template) return false
+    const next = byteOf(template, at + 1)
+    next == 115 || next == 100
+}
+
+fn fill(template String, values texts.List) String {
+    var out = text.NewBuilder()
+    const size = text.ByteLen(template)
+    var used = 0
+    var from u64 = 0
+    var i u64 = 0
+    while i < size {
+        const slot = byteOf(template, i) == 37 && isSlot(template, i)
+        if slot && used < values.Len() {
+            write(&out, texts.Slice(template, from, i))
+            write(&out, values.At(used))
+            used += 1
+            i += 2
+            from = i
+            continue
+        }
+        i += 1
+    }
+    write(&out, texts.Slice(template, from, size))
+    finish(&out)
+}
+
+fn fill1(template String, a String) String {
+    var values = texts.NewList()
+    values.Append(text.Copy(a))
+    fill(template, values)
+}
+
+fn fill2(template String, a String, b String) String {
+    var values = texts.NewList()
+    values.Append(text.Copy(a))
+    values.Append(text.Copy(b))
+    fill(template, values)
+}
+
+fn fill3(template String, a String, b String, c String) String {
+    var values = texts.NewList()
+    values.Append(text.Copy(a))
+    values.Append(text.Copy(b))
+    values.Append(text.Copy(c))
+    fill(template, values)
+}
+
+fn number(value i32) String {
+    format.I32(value)
+}

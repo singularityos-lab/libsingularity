@@ -1,0 +1,1446 @@
+package singularity.vector
+
+import singularity.numeric as num
+import std.text
+import texts
+
+// A point on the plane.
+struct Point {
+    // Holds the horizontal coordinate.
+    X f64
+    // Holds the vertical coordinate.
+    Y f64
+
+    // Returns the distance to another point.
+    fn Distance(self, other Point) f64 {
+        num.Hypot(other.X - self.X, other.Y - self.Y)
+    }
+}
+
+// Makes a point.
+fn Pt(x f64, y f64) Point {
+    Point { X = x Y = y }
+}
+
+// An upright rectangle.
+//
+// An empty rectangle has a negative size and grows to the first point it
+// includes.
+struct Rect {
+    // Holds the left edge.
+    X f64
+    // Holds the top edge.
+    Y f64
+    // Holds the width.
+    W f64
+    // Holds the height.
+    H f64
+
+    // Reports whether the rectangle holds no point.
+    fn IsEmpty(self) bool {
+        !(self.W >= 0.0 && self.H >= 0.0) || !num.IsFinite(self.X)
+    }
+
+    // Returns the right edge.
+    fn X2(self) f64 {
+        self.X + self.W
+    }
+
+    // Returns the bottom edge.
+    fn Y2(self) f64 {
+        self.Y + self.H
+    }
+
+    // Returns the horizontal centre.
+    fn Cx(self) f64 {
+        self.X + self.W / 2.0
+    }
+
+    // Returns the vertical centre.
+    fn Cy(self) f64 {
+        self.Y + self.H / 2.0
+    }
+
+    // Returns the smallest rectangle holding both.
+    fn Union(self, other Rect) Rect {
+        if self.IsEmpty() return other
+        if other.IsEmpty() return NewRect(self.X, self.Y, self.W, self.H)
+        const x = num.Min(self.X, other.X)
+        const y = num.Min(self.Y, other.Y)
+        Rect {
+            X = x
+            Y = y
+            W = num.Max(self.X2(), other.X2()) - x
+            H = num.Max(self.Y2(), other.Y2()) - y
+        }
+    }
+
+    // Returns the smallest rectangle holding this one and a point.
+    fn Include(self, px f64, py f64) Rect {
+        if self.IsEmpty() return Rect { X = px Y = py W = 0.0 H = 0.0 }
+        const x = num.Min(self.X, px)
+        const y = num.Min(self.Y, py)
+        Rect {
+            X = x
+            Y = y
+            W = num.Max(self.X2(), px) - x
+            H = num.Max(self.Y2(), py) - y
+        }
+    }
+
+    // Returns the rectangle grown by a distance on every side.
+    fn Inflate(self, distance f64) Rect {
+        Rect {
+            X = self.X - distance
+            Y = self.Y - distance
+            W = self.W + 2.0 * distance
+            H = self.H + 2.0 * distance
+        }
+    }
+
+    // Reports whether a point lies inside or on the edge.
+    fn Contains(self, px f64, py f64) bool {
+        px >= self.X && px <= self.X + self.W && py >= self.Y &&
+            py <= self.Y + self.H
+    }
+
+    // Reports whether another rectangle lies wholly inside.
+    fn ContainsRect(self, other Rect) bool {
+        other.X >= self.X && other.Y >= self.Y && other.X2() <= self.X2() &&
+            other.Y2() <= self.Y2()
+    }
+
+    // Reports whether the two rectangles touch or overlap.
+    fn Intersects(self, other Rect) bool {
+        !(other.X > self.X2() || other.X2() < self.X || other.Y > self.Y2() ||
+            other.Y2() < self.Y)
+    }
+}
+
+// Makes a rectangle.
+fn NewRect(x f64, y f64, w f64, h f64) Rect {
+    Rect { X = x Y = y W = w H = h }
+}
+
+// Makes the empty rectangle.
+fn EmptyRect() Rect {
+    Rect {
+        X = num.Infinity()
+        Y = num.Infinity()
+        W = 0.0 - num.Infinity()
+        H = 0.0 - num.Infinity()
+    }
+}
+
+// Makes the rectangle with two opposite corners.
+fn RectFromPoints(x1 f64, y1 f64, x2 f64, y2 f64) Rect {
+    Rect {
+        X = num.Min(x1, x2)
+        Y = num.Min(y1, y2)
+        W = num.Abs(x1 - x2)
+        H = num.Abs(y1 - y2)
+    }
+}
+
+// An affine transform, as Cairo writes one.
+//
+// A point (x, y) goes to (XX x + XY y + X0, YX x + YY y + Y0).
+struct Matrix {
+    // Holds the horizontal scale.
+    XX f64
+    // Holds the vertical shear.
+    YX f64
+    // Holds the horizontal shear.
+    XY f64
+    // Holds the vertical scale.
+    YY f64
+    // Holds the horizontal offset.
+    X0 f64
+    // Holds the vertical offset.
+    Y0 f64
+
+    // Returns where the transform takes a point.
+    fn Apply(self, point Point) Point {
+        Point {
+            X = self.XX * point.X + self.XY * point.Y + self.X0
+            Y = self.YX * point.X + self.YY * point.Y + self.Y0
+        }
+    }
+
+    // Returns the transform that applies this one and then another.
+    fn Then(self, other Matrix) Matrix {
+        Matrix {
+            XX = other.XX * self.XX + other.XY * self.YX
+            YX = other.YX * self.XX + other.YY * self.YX
+            XY = other.XX * self.XY + other.XY * self.YY
+            YY = other.YX * self.XY + other.YY * self.YY
+            X0 = other.XX * self.X0 + other.XY * self.Y0 + other.X0
+            Y0 = other.YX * self.X0 + other.YY * self.Y0 + other.Y0
+        }
+    }
+}
+
+// Makes the transform that changes nothing.
+fn Identity() Matrix {
+    Matrix { XX = 1.0 YX = 0.0 XY = 0.0 YY = 1.0 X0 = 0.0 Y0 = 0.0 }
+}
+
+// Makes a transform that scales.
+fn Scaling(sx f64, sy f64) Matrix {
+    Matrix { XX = sx YX = 0.0 XY = 0.0 YY = sy X0 = 0.0 Y0 = 0.0 }
+}
+
+// Makes a transform that moves.
+fn Translation(dx f64, dy f64) Matrix {
+    Matrix { XX = 1.0 YX = 0.0 XY = 0.0 YY = 1.0 X0 = dx Y0 = dy }
+}
+
+// Makes a transform that turns around the origin, in radians.
+fn Rotation(angle f64) Matrix {
+    const c = num.Cos(angle)
+    const s = num.Sin(angle)
+    Matrix { XX = c YX = s XY = 0.0 - s YY = c X0 = 0.0 Y0 = 0.0 }
+}
+
+// A run of points kept one after the other.
+struct Points {
+    data num.Numbers
+
+    // Counts the points.
+    fn Len(self) i32 {
+        self.data.Len() / 2
+    }
+
+    // Reports whether there is no point.
+    fn IsEmpty(self) bool {
+        self.data.IsEmpty()
+    }
+
+    // Returns the point at a position.
+    fn At(self, index i32) Point {
+        Point { X = self.data.At(index * 2) Y = self.data.At(index * 2 + 1) }
+    }
+
+    // Returns the last point.
+    fn Last(self) Point {
+        self.At(self.Len() - 1)
+    }
+
+    // Returns the point at a position counted round the run, so that the
+    // length is the first point again.
+    fn Wrap(self, index i32) Point {
+        const length = self.Len()
+        self.At(((index % length) + length) % length)
+    }
+
+    // Replaces the point at a position.
+    fn Set(&self, index i32, point Point) void {
+        self.data.Set(index * 2, point.X)
+        self.data.Set(index * 2 + 1, point.Y)
+    }
+
+    // Adds a point at the end.
+    fn Push(&self, point Point) void {
+        self.data.Push2(point.X, point.Y)
+    }
+
+    // Adds a point given by its coordinates at the end.
+    fn Add(&self, x f64, y f64) void {
+        self.data.Push2(x, y)
+    }
+
+    // Puts a point before a position.
+    fn Insert(&self, index i32, point Point) void {
+        self.data.Insert(index * 2, point.Y)
+        self.data.Insert(index * 2, point.X)
+    }
+
+    // Takes out the point at a position.
+    fn RemoveAt(&self, index i32) void {
+        self.data.Remove(index * 2, 2)
+    }
+
+    // Keeps only the first points.
+    fn Truncate(&self, length i32) void {
+        self.data.Truncate(length * 2)
+    }
+
+    // Empties the run.
+    fn Clear(&self) void {
+        self.data.Clear()
+    }
+
+    // Adds the points of another run, from a position up to another that
+    // is not included.
+    fn AppendRange(&self, other Points, from i32, to i32) void {
+        self.data.AppendRange(other.data, from * 2, to * 2)
+    }
+
+    // Adds all the points of another run.
+    fn Append(&self, other Points) void {
+        self.data.Append(other.data)
+    }
+
+    // Reverses the order of the points.
+    fn Reverse(&self) void {
+        self.data.Reverse(2)
+    }
+
+    // Returns a separate run with the same points.
+    fn Copy(self) Points {
+        Points { data = self.data.Copy() }
+    }
+
+    // Returns the points in reverse order.
+    fn Reversed(self) Points {
+        var result = self.Copy()
+        result.Reverse()
+        result
+    }
+}
+
+// Makes an empty run of points.
+fn NewPoints() Points {
+    Points { data = num.NewNumbers() }
+}
+
+// Makes a run of points from coordinates given in pairs.
+fn PointsOf(coordinates [f64]) Points {
+    Points { data = num.NumbersOf(coordinates) }
+}
+
+// The kind of a path segment.
+enum SegKind {
+    // Starts a new subpath at a point.
+    Move
+    // Draws a straight line to a point.
+    Line
+    // Draws a cubic Bezier curve to a point.
+    Curve
+    // Closes the subpath back to its start.
+    Close
+}
+
+fn kindCode(kind SegKind) f64 {
+    match kind {
+        Move: 0.0
+        Line: 1.0
+        Curve: 2.0
+        Close: 3.0
+    }
+}
+
+fn kindOf(code f64) SegKind {
+    if code == 0.0 return .Move
+    if code == 1.0 return .Line
+    if code == 2.0 return .Curve
+    .Close
+}
+
+// One segment of a path.
+//
+// A curve uses both control points; other kinds leave them at zero.
+struct Segment {
+    // Tells what the segment draws.
+    Kind SegKind
+    // Holds the first control point, horizontal.
+    X1 f64
+    // Holds the first control point, vertical.
+    Y1 f64
+    // Holds the second control point, horizontal.
+    X2 f64
+    // Holds the second control point, vertical.
+    Y2 f64
+    // Holds the end point, horizontal.
+    X f64
+    // Holds the end point, vertical.
+    Y f64
+
+    // Reports whether the segment is of a kind.
+    fn Is(self, kind SegKind) bool {
+        kindCode(self.Kind) == kindCode(kind)
+    }
+
+    // Returns the end point.
+    fn End(self) Point {
+        Point { X = self.X Y = self.Y }
+    }
+}
+
+// Makes a segment that only has an end point.
+fn Seg(kind SegKind, x f64, y f64) Segment {
+    Segment { Kind = kind X1 = 0.0 Y1 = 0.0 X2 = 0.0 Y2 = 0.0 X = x Y = y }
+}
+
+// Makes a curve segment.
+fn CurveSeg(
+    x1 f64,
+    y1 f64,
+    x2 f64,
+    y2 f64,
+    x f64,
+    y f64
+) Segment {
+    Segment { Kind = .Curve X1 = x1 Y1 = y1 X2 = x2 Y2 = y2 X = x Y = y }
+}
+
+// A run of points that is open or closed into a ring.
+struct Polygon {
+    // Holds the corners in order.
+    Pts Points
+    // Tells that the last corner joins the first.
+    Closed bool
+
+    // Adds a corner unless it repeats the last one.
+    fn Add(&self, x f64, y f64) void {
+        const n = self.Pts.Len()
+        if n > 0 {
+            const last = self.Pts.At(n - 1)
+            if num.Abs(last.X - x) < 0.000000001 &&
+                num.Abs(last.Y - y) < 0.000000001 {
+                return
+            }
+        }
+        self.Pts.Add(x, y)
+    }
+
+    // Takes out the last corner.
+    fn DropLast(&self) void {
+        self.Pts.Truncate(self.Pts.Len() - 1)
+    }
+
+    // Returns the signed area, positive when the corners turn clockwise on
+    // a screen.
+    fn Area(self) f64 {
+        SignedArea(self.Pts)
+    }
+
+    // Returns the length of the outline.
+    fn Length(self) f64 {
+        PolylineLength(self.Pts, self.Closed)
+    }
+
+    // Returns a separate polygon with the same corners.
+    fn Copy(self) Polygon {
+        Polygon { Pts = self.Pts.Copy() Closed = self.Closed }
+    }
+}
+
+// Makes an empty polygon.
+fn NewPolygon(closed bool) Polygon {
+    Polygon { Pts = NewPoints() Closed = closed }
+}
+
+// A list of polygons kept in one run of points.
+struct Polygons {
+    points Points
+    starts num.Numbers
+    closed num.Numbers
+
+    // Counts the polygons.
+    fn Len(self) i32 {
+        self.starts.Len()
+    }
+
+    // Reports whether there is no polygon.
+    fn IsEmpty(self) bool {
+        self.starts.IsEmpty()
+    }
+
+    fn startOf(self, index i32) i32 {
+        num.Int(self.starts.At(index))
+    }
+
+    fn endOf(self, index i32) i32 {
+        if index + 1 < self.starts.Len() return self.startOf(index + 1)
+        self.points.Len()
+    }
+
+    // Counts the corners of a polygon.
+    fn CountOf(self, index i32) i32 {
+        self.endOf(index) - self.startOf(index)
+    }
+
+    // Returns a corner of a polygon.
+    fn PointOf(self, index i32, corner i32) Point {
+        self.points.At(self.startOf(index) + corner)
+    }
+
+    // Reports whether a polygon is closed.
+    fn ClosedAt(self, index i32) bool {
+        self.closed.At(index) != 0.0
+    }
+
+    // Returns a separate copy of a polygon.
+    fn At(self, index i32) Polygon {
+        var pts = NewPoints()
+        pts.AppendRange(self.points, self.startOf(index), self.endOf(index))
+        Polygon { Pts = pts Closed = self.ClosedAt(index) }
+    }
+
+    // Returns the corners of a polygon as a separate run.
+    fn PointsAt(self, index i32) Points {
+        var pts = NewPoints()
+        pts.AppendRange(self.points, self.startOf(index), self.endOf(index))
+        pts
+    }
+
+    // Adds a copy of a polygon at the end.
+    fn Push(&self, polygon Polygon) void {
+        self.starts.Push(num.Real(self.points.Len()))
+        self.closed.Push(1.0 if polygon.Closed else 0.0)
+        self.points.Append(polygon.Pts)
+    }
+
+    // Adds a polygon from a run of corners.
+    fn PushPoints(&self, pts Points, closed bool) void {
+        self.starts.Push(num.Real(self.points.Len()))
+        self.closed.Push(1.0 if closed else 0.0)
+        self.points.Append(pts)
+    }
+
+    // Adds every polygon of another list.
+    fn Append(&self, other Polygons) void {
+        var index = 0
+        while index < other.Len() {
+            self.starts.Push(num.Real(self.points.Len()))
+            self.closed.Push(other.closed.At(index))
+            self.points.AppendRange(
+                other.points,
+                other.startOf(index),
+                other.endOf(index)
+            )
+            index += 1
+        }
+    }
+}
+
+// Makes an empty list of polygons.
+fn NewPolygons() Polygons {
+    Polygons {
+        points = NewPoints()
+        starts = num.NewNumbers()
+        closed = num.NewNumbers()
+    }
+}
+
+// Returns the control distance, as a share of the radius, that makes a
+// cubic curve follow a quarter circle.
+fn Kappa() f64 {
+    0.5522847498
+}
+
+// A path of straight lines and cubic curves, in one or more subpaths.
+struct Path {
+    data num.Numbers
+
+    // Counts the segments.
+    fn Len(self) i32 {
+        self.data.Len() / 7
+    }
+
+    // Reports whether the path has no segment.
+    fn IsEmpty(self) bool {
+        self.data.IsEmpty()
+    }
+
+    // Returns the segment at a position.
+    fn At(self, index i32) Segment {
+        const base = index * 7
+        Segment {
+            Kind = kindOf(self.data.At(base))
+            X1 = self.data.At(base + 1)
+            Y1 = self.data.At(base + 2)
+            X2 = self.data.At(base + 3)
+            Y2 = self.data.At(base + 4)
+            X = self.data.At(base + 5)
+            Y = self.data.At(base + 6)
+        }
+    }
+
+    // Returns the last segment.
+    fn Last(self) Segment {
+        self.At(self.Len() - 1)
+    }
+
+    // Replaces the segment at a position.
+    fn Set(&self, index i32, segment Segment) void {
+        const base = index * 7
+        self.data.Set(base, kindCode(segment.Kind))
+        self.data.Set(base + 1, segment.X1)
+        self.data.Set(base + 2, segment.Y1)
+        self.data.Set(base + 3, segment.X2)
+        self.data.Set(base + 4, segment.Y2)
+        self.data.Set(base + 5, segment.X)
+        self.data.Set(base + 6, segment.Y)
+    }
+
+    // Moves the end point of the segment at a position.
+    fn SetEnd(&self, index i32, x f64, y f64) void {
+        self.data.Set(index * 7 + 5, x)
+        self.data.Set(index * 7 + 6, y)
+    }
+
+    // Adds a segment at the end.
+    fn Push(&self, segment Segment) void {
+        self.data.Push(kindCode(segment.Kind))
+        self.data.Push2(segment.X1, segment.Y1)
+        self.data.Push2(segment.X2, segment.Y2)
+        self.data.Push2(segment.X, segment.Y)
+    }
+
+    // Takes out the segment at a position.
+    fn RemoveAt(&self, index i32) void {
+        self.data.Remove(index * 7, 7)
+    }
+
+    // Keeps only the first segments.
+    fn Truncate(&self, length i32) void {
+        self.data.Truncate(length * 7)
+    }
+
+    // Removes every segment.
+    fn Clear(&self) void {
+        self.data.Clear()
+    }
+
+    // Returns a separate path with the same segments.
+    fn Copy(self) Path {
+        Path { data = self.data.Copy() }
+    }
+
+    // Starts a new subpath.
+    fn MoveTo(&self, x f64, y f64) void {
+        self.Push(Seg(.Move, x, y))
+    }
+
+    // Draws a straight line.
+    fn LineTo(&self, x f64, y f64) void {
+        self.Push(Seg(.Line, x, y))
+    }
+
+    // Draws a cubic Bezier curve.
+    fn CurveTo(
+        &self,
+        x1 f64,
+        y1 f64,
+        x2 f64,
+        y2 f64,
+        x f64,
+        y f64
+    ) void {
+        self.Push(CurveSeg(x1, y1, x2, y2, x, y))
+    }
+
+    // Closes the current subpath.
+    fn Close(&self) void {
+        self.Push(Seg(.Close, 0.0, 0.0))
+    }
+
+    // Adds the segments of another path.
+    fn Append(&self, other Path) void {
+        self.data.Append(other.data)
+    }
+
+    // Adds the segments of another path from a position up to another
+    // that is not included.
+    fn AppendRange(&self, other Path, from i32, to i32) void {
+        self.data.AppendRange(other.data, from * 7, to * 7)
+    }
+
+    // Adds a rectangle with rounded corners as a closed subpath.
+    fn AddRoundRect(&self, x f64, y f64, w f64, h f64, radius f64) void {
+        const r = num.Min(radius, num.Min(w, h) / 2.0)
+        if r <= 0.01 {
+            self.MoveTo(x, y)
+            self.LineTo(x + w, y)
+            self.LineTo(x + w, y + h)
+            self.LineTo(x, y + h)
+            self.Close()
+            return
+        }
+        const k = r * (1.0 - Kappa())
+        self.MoveTo(x + r, y)
+        self.LineTo(x + w - r, y)
+        self.CurveTo(x + w - k, y, x + w, y + k, x + w, y + r)
+        self.LineTo(x + w, y + h - r)
+        self.CurveTo(x + w, y + h - k, x + w - k, y + h, x + w - r, y + h)
+        self.LineTo(x + r, y + h)
+        self.CurveTo(x + k, y + h, x, y + h - k, x, y + h - r)
+        self.LineTo(x, y + r)
+        self.CurveTo(x, y + k, x + k, y, x + r, y)
+        self.Close()
+    }
+
+    // Adds an ellipse as a closed subpath.
+    fn AddEllipse(&self, cx f64, cy f64, rx f64, ry f64) void {
+        const kx = rx * Kappa()
+        const ky = ry * Kappa()
+        self.MoveTo(cx + rx, cy)
+        self.CurveTo(cx + rx, cy + ky, cx + kx, cy + ry, cx, cy + ry)
+        self.CurveTo(cx - kx, cy + ry, cx - rx, cy + ky, cx - rx, cy)
+        self.CurveTo(cx - rx, cy - ky, cx - kx, cy - ry, cx, cy - ry)
+        self.CurveTo(cx + kx, cy - ry, cx + rx, cy - ky, cx + rx, cy)
+        self.Close()
+    }
+
+    // Adds a run of corners as a subpath.
+    fn AddPolygon(&self, pts Points, closed bool) void {
+        if pts.IsEmpty() return
+        const first = pts.At(0)
+        self.MoveTo(first.X, first.Y)
+        var i = 1
+        while i < pts.Len() {
+            const p = pts.At(i)
+            self.LineTo(p.X, p.Y)
+            i += 1
+        }
+        if closed {
+            self.Close()
+        }
+    }
+
+    // Adds an elliptic arc between two angles in radians, joined to the
+    // path by a line when connect is set and the path is not empty.
+    fn ArcTo(
+        &self,
+        cx f64,
+        cy f64,
+        rx f64,
+        ry f64,
+        a1 f64,
+        a2 f64,
+        connect bool
+    ) void {
+        const span = a2 - a1
+        var n = num.CeilInt(num.Abs(span) / (num.Pi() / 2.0) - 0.000000001)
+        if n < 1 {
+            n = 1
+        }
+        const step = span / num.Real(n)
+        const sx = cx + rx * num.Cos(a1)
+        const sy = cy + ry * num.Sin(a1)
+        if connect && !self.IsEmpty() {
+            self.LineTo(sx, sy)
+        } else {
+            self.MoveTo(sx, sy)
+        }
+        const t = 4.0 / 3.0 * num.Tan(step / 4.0)
+        var i = 0
+        while i < n {
+            const b1 = a1 + num.Real(i) * step
+            const b2 = b1 + step
+            const c1 = num.Cos(b1)
+            const s1 = num.Sin(b1)
+            const c2 = num.Cos(b2)
+            const s2 = num.Sin(b2)
+            self.CurveTo(
+                cx + rx * (c1 - t * s1),
+                cy + ry * (s1 + t * c1),
+                cx + rx * (c2 + t * s2),
+                cy + ry * (s2 - t * c2),
+                cx + rx * c2,
+                cy + ry * s2
+            )
+            i += 1
+        }
+    }
+
+    // Moves every point through a transform.
+    fn Transform(&self, matrix Matrix) void {
+        var i = 0
+        while i < self.Len() {
+            const s = self.At(i)
+            if !s.Is(.Close) {
+                const end = matrix.Apply(Pt(s.X, s.Y))
+                const c1 = matrix.Apply(Pt(s.X1, s.Y1))
+                const c2 = matrix.Apply(Pt(s.X2, s.Y2))
+                if s.Is(.Curve) {
+                    self.Set(i, CurveSeg(c1.X, c1.Y, c2.X, c2.Y, end.X, end.Y))
+                } else {
+                    self.Set(i, Seg(s.Kind, end.X, end.Y))
+                }
+            }
+            i += 1
+        }
+    }
+
+    // Returns a transformed copy.
+    fn Transformed(self, matrix Matrix) Path {
+        var result = self.Copy()
+        result.Transform(matrix)
+        result
+    }
+
+    // Scales every point around the origin.
+    fn Scale(&self, sx f64, sy f64) void {
+        self.Transform(Scaling(sx, sy))
+    }
+
+    // Moves every point.
+    fn Translate(&self, dx f64, dy f64) void {
+        self.Transform(Translation(dx, dy))
+    }
+
+    // Returns the rectangle holding every end and control point.
+    fn ControlBounds(self) Rect {
+        var r = EmptyRect()
+        var i = 0
+        while i < self.Len() {
+            const s = self.At(i)
+            if !s.Is(.Close) {
+                r = r.Include(s.X, s.Y)
+                if s.Is(.Curve) {
+                    r = r.Include(s.X1, s.Y1)
+                    r = r.Include(s.X2, s.Y2)
+                }
+            }
+            i += 1
+        }
+        r
+    }
+
+    // Returns the rectangle holding the drawn outline.
+    fn Bounds(self) Rect {
+        var r = EmptyRect()
+        const polys = self.Flatten(0.25)
+        var i = 0
+        while i < polys.points.Len() {
+            const p = polys.points.At(i)
+            r = r.Include(p.X, p.Y)
+            i += 1
+        }
+        r
+    }
+
+    // Reports whether any subpath is closed.
+    fn HasClosedSubpath(self) bool {
+        var i = 0
+        while i < self.Len() {
+            if self.At(i).Is(.Close) return true
+            i += 1
+        }
+        false
+    }
+
+    // Turns the path into polygons, curves split finely enough that no
+    // point strays further than the tolerance.
+    fn Flatten(self, tolerance f64) Polygons {
+        var list = NewPolygons()
+        var cur = NewPolygon(false)
+        var open = false
+        var cx = 0.0
+        var cy = 0.0
+        var sx = 0.0
+        var sy = 0.0
+        var i = 0
+        while i < self.Len() {
+            const s = self.At(i)
+            match s.Kind {
+                Move: {
+                    if open && cur.Pts.Len() > 0 {
+                        list.Push(cur)
+                    }
+                    cur = NewPolygon(false)
+                    open = true
+                    cur.Add(s.X, s.Y)
+                    cx = s.X
+                    sx = s.X
+                    cy = s.Y
+                    sy = s.Y
+                }
+                Line: {
+                    if !open {
+                        cur = NewPolygon(false)
+                        open = true
+                        cur.Add(cx, cy)
+                    }
+                    cur.Add(s.X, s.Y)
+                    cx = s.X
+                    cy = s.Y
+                }
+                Curve: {
+                    if !open {
+                        cur = NewPolygon(false)
+                        open = true
+                        cur.Add(cx, cy)
+                    }
+                    const length = num.Hypot(s.X1 - cx, s.Y1 - cy) +
+                        num.Hypot(s.X2 - s.X1, s.Y2 - s.Y1) +
+                        num.Hypot(s.X - s.X2, s.Y - s.Y2)
+                    const n = num.ClampInt(
+                        num.CeilInt(
+                            num.Sqrt(length / num.Max(tolerance, 0.01)) * 1.5
+                        ),
+                        2,
+                        200
+                    )
+                    var k = 1
+                    while k <= n {
+                        const t = num.Real(k) / num.Real(n)
+                        const p = BezierPoint(
+                            cx,
+                            cy,
+                            s.X1,
+                            s.Y1,
+                            s.X2,
+                            s.Y2,
+                            s.X,
+                            s.Y,
+                            t
+                        )
+                        cur.Add(p.X, p.Y)
+                        k += 1
+                    }
+                    cx = s.X
+                    cy = s.Y
+                }
+                Close: {
+                    if open {
+                        cur.Closed = true
+                        const last = cur.Pts.Len() - 1
+                        if last > 0 {
+                            const a = cur.Pts.At(last)
+                            const b = cur.Pts.At(0)
+                            if num.Abs(a.X - b.X) < 0.000000001 &&
+                                num.Abs(a.Y - b.Y) < 0.000000001 {
+                                cur.DropLast()
+                            }
+                        }
+                        if cur.Pts.Len() > 0 {
+                            list.Push(cur)
+                        }
+                        cur = NewPolygon(false)
+                        open = false
+                    }
+                    cx = sx
+                    cy = sy
+                }
+            }
+            i += 1
+        }
+        if open && cur.Pts.Len() > 0 {
+            list.Push(cur)
+        }
+        list
+    }
+
+    // Reports whether a point is inside the filled path, by the non-zero
+    // rule or by the even-odd rule.
+    fn Contains(self, px f64, py f64, evenOdd bool) bool {
+        var count = windingCount { Winding = 0 Crossings = 0 }
+        const polys = self.Flatten(0.5)
+        var index = 0
+        while index < polys.Len() {
+            const n = polys.CountOf(index)
+            var i = 0
+            while n >= 3 && i < n {
+                count = count.Add(
+                    polys.PointOf(index, i),
+                    polys.PointOf(index, (i + 1) % n),
+                    px,
+                    py
+                )
+                i += 1
+            }
+            index += 1
+        }
+        if evenOdd return count.Crossings % 2 == 1
+        count.Winding != 0
+    }
+
+    // Returns the distance from a point to the nearest part of the
+    // outline.
+    fn DistanceTo(self, px f64, py f64) f64 {
+        var best = num.Infinity()
+        const polys = self.Flatten(0.5)
+        var index = 0
+        while index < polys.Len() {
+            const n = polys.CountOf(index)
+            if n == 1 {
+                const p = polys.PointOf(index, 0)
+                best = num.Min(best, num.Hypot(p.X - px, p.Y - py))
+            }
+            var limit = n - 1
+            if polys.ClosedAt(index) {
+                limit = n
+            }
+            var i = 0
+            while i < limit {
+                best = num.Min(
+                    best,
+                    SegmentDistance(
+                        polys.PointOf(index, i),
+                        polys.PointOf(index, (i + 1) % n),
+                        px,
+                        py
+                    )
+                )
+                i += 1
+            }
+            index += 1
+        }
+        best
+    }
+
+    // Writes the path as SVG path data with a number of decimals.
+    fn ToSvg(self, decimals u32) String {
+        var out = ""
+        var i = 0
+        while i < self.Len() {
+            const s = self.At(i)
+            if i > 0 {
+                out += " "
+            }
+            match s.Kind {
+                Move: {
+                    out += "M" + Fmt(s.X, decimals) + " " + Fmt(s.Y, decimals)
+                }
+                Line: {
+                    out += "L" + Fmt(s.X, decimals) + " " + Fmt(s.Y, decimals)
+                }
+                Curve: {
+                    out += "C" + Fmt(s.X1, decimals) + " " +
+                        Fmt(s.Y1, decimals) + " " + Fmt(s.X2, decimals) + " " +
+                        Fmt(s.Y2, decimals) + " " + Fmt(s.X, decimals) + " " +
+                        Fmt(s.Y, decimals)
+                }
+                Close: {
+                    out += "Z"
+                }
+            }
+            i += 1
+        }
+        out
+    }
+
+    // Adds an SVG elliptic arc from (x1, y1) to (x2, y2), the angle of the
+    // ellipse in degrees.
+    fn SvgArc(
+        &self,
+        x1 f64,
+        y1 f64,
+        radiusX f64,
+        radiusY f64,
+        angle f64,
+        large bool,
+        sweep bool,
+        x2 f64,
+        y2 f64
+    ) void {
+        if radiusX == 0.0 || radiusY == 0.0 {
+            self.LineTo(x2, y2)
+            return
+        }
+        if x1 == x2 && y1 == y2 return
+        const arc = svgArcCenter(
+            x1,
+            y1,
+            num.Abs(radiusX),
+            num.Abs(radiusY),
+            angle,
+            large,
+            sweep,
+            x2,
+            y2
+        )
+        const cp = num.Cos(arc.Phi)
+        const sp = num.Sin(arc.Phi)
+        const rx = arc.Rx
+        const ry = arc.Ry
+        const cx = arc.Cx
+        const cy = arc.Cy
+        const t1 = arc.Start
+        const dt = arc.Sweep
+        var n = num.CeilInt(num.Abs(dt) / (num.Pi() / 2.0) - 0.000000001)
+        if n < 1 {
+            n = 1
+        }
+        const step = dt / num.Real(n)
+        const t = 4.0 / 3.0 * num.Tan(step / 4.0)
+        var i = 0
+        while i < n {
+            const a1 = t1 + num.Real(i) * step
+            const a2 = a1 + step
+            const c1 = num.Cos(a1)
+            const s1 = num.Sin(a1)
+            const c2 = num.Cos(a2)
+            const s2 = num.Sin(a2)
+            const ex1 = c1 - t * s1
+            const ey1 = s1 + t * c1
+            const ex2 = c2 + t * s2
+            const ey2 = s2 - t * c2
+            self.CurveTo(
+                cx + cp * rx * ex1 - sp * ry * ey1,
+                cy + sp * rx * ex1 + cp * ry * ey1,
+                cx + cp * rx * ex2 - sp * ry * ey2,
+                cy + sp * rx * ex2 + cp * ry * ey2,
+                cx + cp * rx * c2 - sp * ry * s2,
+                cy + sp * rx * c2 + cp * ry * s2
+            )
+            i += 1
+        }
+        self.SetEnd(self.Len() - 1, x2, y2)
+    }
+
+    // Counts the segments that have an end point.
+    fn NodeCount(self) i32 {
+        var n = 0
+        var i = 0
+        while i < self.Len() {
+            if !self.At(i).Is(.Close) {
+                n += 1
+            }
+            i += 1
+        }
+        n
+    }
+
+    // Reverses the direction of every subpath.
+    fn Reverse(&self) void {
+        const subs = self.SplitSubpaths()
+        self.Clear()
+        var index = 0
+        while index < subs.Len() {
+            self.appendReversed(subs.At(index))
+            index += 1
+        }
+    }
+
+    fn appendReversed(&self, sub Path) void {
+        const size = sub.Len()
+        if size == 0 return
+        const closed = sub.At(size - 1).Is(.Close)
+        var last = size - 1
+        if closed {
+            last = size - 2
+        }
+        const start = sub.At(last)
+        self.MoveTo(start.X, start.Y)
+        var i = last
+        while i >= 1 {
+            const s = sub.At(i)
+            const before = sub.At(i - 1)
+            if s.Is(.Curve) {
+                self.CurveTo(s.X2, s.Y2, s.X1, s.Y1, before.X, before.Y)
+            } else {
+                self.LineTo(before.X, before.Y)
+            }
+            i -= 1
+        }
+        if closed {
+            self.Close()
+        }
+    }
+
+    // Splits the path into its subpaths.
+    fn SplitSubpaths(self) Paths {
+        var list = NewPaths()
+        var start = 0
+        var i = 0
+        while i < self.Len() {
+            const s = self.At(i)
+            if s.Is(.Move) && i > start {
+                list.PushRange(self, start, i)
+                start = i
+            }
+            if s.Is(.Close) {
+                list.PushRange(self, start, i + 1)
+                start = i + 1
+            }
+            i += 1
+        }
+        if start < self.Len() {
+            list.PushRange(self, start, self.Len())
+        }
+        list
+    }
+}
+
+// Makes an empty path.
+fn NewPath() Path {
+    Path { data = num.NewNumbers() }
+}
+
+// Makes a closed rectangle.
+fn RectPath(x f64, y f64, w f64, h f64) Path {
+    var p = NewPath()
+    p.MoveTo(x, y)
+    p.LineTo(x + w, y)
+    p.LineTo(x + w, y + h)
+    p.LineTo(x, y + h)
+    p.Close()
+    p
+}
+
+// Makes a closed rectangle with rounded corners.
+fn RoundRectPath(x f64, y f64, w f64, h f64, radius f64) Path {
+    var p = NewPath()
+    p.AddRoundRect(x, y, w, h, radius)
+    p
+}
+
+// Makes a closed ellipse.
+fn EllipsePath(cx f64, cy f64, rx f64, ry f64) Path {
+    var p = NewPath()
+    p.AddEllipse(cx, cy, rx, ry)
+    p
+}
+
+// Makes a path with one subpath for each polygon.
+fn PathFromPolygons(polys Polygons) Path {
+    var p = NewPath()
+    var i = 0
+    while i < polys.Len() {
+        p.AddPolygon(polys.PointsAt(i), polys.ClosedAt(i))
+        i += 1
+    }
+    p
+}
+
+// A list of paths kept in one run of segments.
+struct Paths {
+    segments Path
+    starts num.Numbers
+
+    // Counts the paths.
+    fn Len(self) i32 {
+        self.starts.Len()
+    }
+
+    // Reports whether there is no path.
+    fn IsEmpty(self) bool {
+        self.starts.IsEmpty()
+    }
+
+    fn startOf(self, index i32) i32 {
+        num.Int(self.starts.At(index))
+    }
+
+    fn endOf(self, index i32) i32 {
+        if index + 1 < self.starts.Len() return self.startOf(index + 1)
+        self.segments.Len()
+    }
+
+    // Returns a separate copy of a path.
+    fn At(self, index i32) Path {
+        var p = NewPath()
+        p.AppendRange(self.segments, self.startOf(index), self.endOf(index))
+        p
+    }
+
+    // Counts the segments of a path.
+    fn CountOf(self, index i32) i32 {
+        self.endOf(index) - self.startOf(index)
+    }
+
+    // Returns a segment of a path.
+    fn SegmentOf(self, index i32, segment i32) Segment {
+        self.segments.At(self.startOf(index) + segment)
+    }
+
+    // Adds a copy of a path at the end.
+    fn Push(&self, path Path) void {
+        self.starts.Push(num.Real(self.segments.Len()))
+        self.segments.Append(path)
+    }
+
+    // Adds part of a path, from a segment up to another not included.
+    fn PushRange(&self, path Path, from i32, to i32) void {
+        self.starts.Push(num.Real(self.segments.Len()))
+        self.segments.AppendRange(path, from, to)
+    }
+
+    // Adds every path of another list.
+    fn Append(&self, other Paths) void {
+        var i = 0
+        while i < other.Len() {
+            self.PushRange(other.segments, other.startOf(i), other.endOf(i))
+            i += 1
+        }
+    }
+
+    // Returns every path joined into one.
+    fn Joined(self) Path {
+        self.segments.Copy()
+    }
+
+    // Returns a separate list with the same paths.
+    fn Copy(self) Paths {
+        Paths { segments = self.segments.Copy() starts = self.starts.Copy() }
+    }
+}
+
+// Makes an empty list of paths.
+fn NewPaths() Paths {
+    Paths { segments = NewPath() starts = num.NewNumbers() }
+}
+
+struct arcCenter {
+    Cx f64
+    Cy f64
+    Rx f64
+    Ry f64
+    Phi f64
+    Start f64
+    Sweep f64
+}
+
+fn svgArcCenter(
+    x1 f64,
+    y1 f64,
+    radiusX f64,
+    radiusY f64,
+    angle f64,
+    large bool,
+    sweep bool,
+    x2 f64,
+    y2 f64
+) arcCenter {
+    var rx = radiusX
+    var ry = radiusY
+    const phi = angle * num.Pi() / 180.0
+    const cp = num.Cos(phi)
+    const sp = num.Sin(phi)
+    const dx = (x1 - x2) / 2.0
+    const dy = (y1 - y2) / 2.0
+    const x1p = cp * dx + sp * dy
+    const y1p = cp * dy - sp * dx
+    const lambda = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+    if lambda > 1.0 {
+        const sl = num.Sqrt(lambda)
+        rx = rx * sl
+        ry = ry * sl
+    }
+    const top = rx * rx * ry * ry - rx * rx * y1p * y1p - ry * ry * x1p * x1p
+    const bottom = rx * rx * y1p * y1p + ry * ry * x1p * x1p
+    var coef = 0.0
+    if bottom != 0.0 {
+        coef = num.Sqrt(num.Max(0.0, top / bottom))
+    }
+    if large == sweep {
+        coef = 0.0 - coef
+    }
+    const cxp = coef * rx * y1p / ry
+    const cyp = 0.0 - coef * ry * x1p / rx
+    var dt = vectorAngle(
+        (x1p - cxp) / rx,
+        (y1p - cyp) / ry,
+        (0.0 - x1p - cxp) / rx,
+        (0.0 - y1p - cyp) / ry
+    )
+    if !sweep && dt > 0.0 {
+        dt -= 2.0 * num.Pi()
+    }
+    if sweep && dt < 0.0 {
+        dt += 2.0 * num.Pi()
+    }
+    arcCenter {
+        Cx = cp * cxp - sp * cyp + (x1 + x2) / 2.0
+        Cy = sp * cxp + cp * cyp + (y1 + y2) / 2.0
+        Rx = rx
+        Ry = ry
+        Phi = phi
+        Start = vectorAngle(1.0, 0.0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+        Sweep = dt
+    }
+}
+
+struct windingCount {
+    Winding i32
+    Crossings i32
+
+    fn Add(self, a Point, b Point, px f64, py f64) windingCount {
+        if a.Y <= py && b.Y > py && crossOf(a, b, px, py) > 0.0 {
+            return windingCount {
+                Winding = self.Winding + 1
+                Crossings = self.Crossings + 1
+            }
+        }
+        if a.Y > py && b.Y <= py && crossOf(a, b, px, py) < 0.0 {
+            return windingCount {
+                Winding = self.Winding - 1
+                Crossings = self.Crossings + 1
+            }
+        }
+        windingCount { Winding = self.Winding Crossings = self.Crossings }
+    }
+}
+
+fn crossOf(a Point, b Point, px f64, py f64) f64 {
+    (b.X - a.X) * (py - a.Y) - (px - a.X) * (b.Y - a.Y)
+}
+
+fn vectorAngle(ux f64, uy f64, vx f64, vy f64) f64 {
+    const a = num.Atan2(uy, ux)
+    const b = num.Atan2(vy, vx)
+    var d = b - a
+    while d > num.Pi() {
+        d -= 2.0 * num.Pi()
+    }
+    while d < 0.0 - num.Pi() {
+        d += 2.0 * num.Pi()
+    }
+    d
+}
+
+// Returns the point of a cubic Bezier curve at a parameter from 0 to 1.
+fn BezierPoint(
+    x0 f64,
+    y0 f64,
+    x1 f64,
+    y1 f64,
+    x2 f64,
+    y2 f64,
+    x3 f64,
+    y3 f64,
+    t f64
+) Point {
+    const u = 1.0 - t
+    const a = u * u * u
+    const b = 3.0 * u * u * t
+    const c = 3.0 * u * t * t
+    const d = t * t * t
+    Point {
+        X = a * x0 + b * x1 + c * x2 + d * x3
+        Y = a * y0 + b * y1 + c * y2 + d * y3
+    }
+}
+
+// Returns the distance from a point to a line segment.
+fn SegmentDistance(a Point, b Point, px f64, py f64) f64 {
+    const dx = b.X - a.X
+    const dy = b.Y - a.Y
+    const l2 = dx * dx + dy * dy
+    var t = 0.0
+    if l2 > 0.0 {
+        t = ((px - a.X) * dx + (py - a.Y) * dy) / l2
+    }
+    t = num.Clamp(t, 0.0, 1.0)
+    num.Hypot(a.X + t * dx - px, a.Y + t * dy - py)
+}
+
+// Writes a number rounded to a number of decimals, without trailing
+// zeros and never as minus zero.
+fn Fmt(value f64, decimals u32) String {
+    var v = value
+    if !num.IsFinite(v) {
+        v = 0.0
+    }
+    const m = num.Pow(10.0, f64.From(decimals))
+    var r = num.Round(v * m) / m
+    if r == 0.0 {
+        r = 0.0
+    }
+    var s = num.Fixed(r, decimals)
+    if text.Contains(s, ".") {
+        while text.EndsWith(s, "0") {
+            s = texts.Slice(s, 0, text.ByteLen(s) - 1)
+        }
+        if text.EndsWith(s, ".") {
+            s = texts.Slice(s, 0, text.ByteLen(s) - 1)
+        }
+    }
+    if s == "-0" return "0"
+    s
+}

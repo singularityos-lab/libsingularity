@@ -1,0 +1,315 @@
+package singularity.equations
+
+import std.bytes
+import std.text
+import texts
+
+// The media type of an ODF formula object.
+fn OdfMediaType() String {
+    "application/vnd.oasis.opendocument.formula"
+}
+
+// The clipboard type of Office Math markup.
+fn OmmlMime() String {
+    "application/x-omml+xml"
+}
+
+// An equation kept as MathML, with how it sits in the text: displayed
+// on its own line or inline, its justification and its number.
+struct Equation {
+    // Tells whether the equation stands on its own line.
+    Display bool
+    // Holds how a displayed equation lines up.
+    Justification Justification
+    // Tells whether a displayed equation is numbered.
+    Numbered bool
+    // Holds the identifier references point at, or an empty text.
+    Label String
+    // Holds the width to break lines at, in points, or 0.
+    MaxWidthPt f64
+    mathml String
+    pendingLatex String
+    hasLatex bool
+
+    // Returns the MathML, turning LaTeX given earlier into MathML through
+    // the equation editor when it is installed.
+    fn Mathml(&self) String {
+        self.ensureMathml()
+        text.Copy(self.mathml)
+    }
+
+    // Replaces the MathML, dropping LaTeX not yet converted.
+    fn SetMathml(&self, value String) void {
+        self.mathml = normalizeMathml(value)
+        self.pendingLatex = ""
+        self.hasLatex = false
+    }
+
+    // Returns the LaTeX source: the text given and not yet converted, or
+    // the TeX annotation of the MathML, or an empty text.
+    fn Latex(self) String {
+        if self.hasLatex return text.Copy(self.pendingLatex)
+        latexOf(self.mathml)
+    }
+
+    // Returns the equation read aloud, or a note that it is empty.
+    fn Speech(&self) String {
+        const spoken = DescribeMath(self.Mathml())
+        if spoken == "" return tr("Empty equation")
+        spoken
+    }
+
+    // Returns the MathML with the display and justification written on
+    // the root element.
+    fn MathmlForDisplay(&self) String {
+        const current = self.Mathml()
+        var tree = Parse(current)
+        if tree.Root < 0 return current
+        const shown = pick(self.Display, "block", "inline")
+        tree.SetAttr(tree.Root, "display", shown)
+        const jc = JustificationToMathml(self.Justification)
+        if self.Display && jc != "center-group" {
+            tree.SetAttr(tree.Root, "data-justification", jc)
+        }
+        tree.ToXml(tree.Root, false)
+    }
+
+    // Returns the equation as Office Math markup.
+    fn ToOmml(&self) String {
+        OmmlFromMathml(self.Mathml(), self.Display, self.Justification, false)
+    }
+
+    // Returns the equation as Office Math markup for HTML.
+    fn ToOmmlHtml(&self) String {
+        OmmlFromMathml(self.Mathml(), self.Display, self.Justification, true)
+    }
+
+    // Returns the equation as the content of an ODF formula object.
+    fn ToOdfObject(&self) String {
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" + self.MathmlForDisplay()
+    }
+
+    // Returns HTML that Word pastes as an equation and other programs as
+    // MathML.
+    fn ToWordHtml(&self) String {
+        const space = OmmlHtmlNamespace()
+        const omml = texts.Replace(
+            self.ToOmmlHtml(),
+            " xmlns:m=\"" + space + "\"",
+            ""
+        )
+        "<html xmlns:o=\"urn:schemas-microsoft-com:office:office\" " +
+            "xmlns:w=\"urn:schemas-microsoft-com:office:word\" xmlns:m=\"" +
+            space + "\" xmlns=\"http://www.w3.org/TR/REC-html40\">" +
+            "<head><meta charset=\"utf-8\"></head><body><!--StartFragment-->" +
+            "<p class=MsoNormal><!--[if gte msEquation 12]>" + omml +
+            "<![endif]--><![if !msEquation]>" + self.MathmlForDisplay() +
+            "<![endif]></p><!--EndFragment--></body></html>"
+    }
+
+    fn ensureMathml(&self) void {
+        if !self.hasLatex return
+        if texts.Trim(self.pendingLatex) == "" {
+            self.pendingLatex = ""
+            self.hasLatex = false
+            return
+        }
+        match latexToMathml(self.pendingLatex) {
+            Some(value): {
+                self.mathml = normalizeMathml(value)
+                self.pendingLatex = ""
+                self.hasLatex = false
+            }
+            None: {}
+        }
+    }
+}
+
+fn latexOf(mathml String) String {
+    const tree = Parse(mathml)
+    if tree.Root < 0 return ""
+    const sem = tree.Find(tree.Root, "semantics")
+    if sem < 0 return ""
+    var a = tree.First(sem)
+    while a >= 0 {
+        if tree.Local(a) == "annotation" {
+            const enc = tree.Attr(a, "encoding")
+            const tex = enc == "application/x-tex" || enc == "TeX" ||
+                enc == "LaTeX"
+            if tex return texts.Trim(tree.Text(a))
+        }
+        a = tree.Next(a)
+    }
+    ""
+}
+
+fn emptyMathml() String {
+    "<math xmlns=\"" + MathmlNamespace() + "\" display=\"block\"><mrow/></math>"
+}
+
+fn stripPrefixes(&out MathTree, source MathTree, n i32) i32 {
+    const c = out.NewNode(source.Local(n))
+    out.SetText(c, source.Text(n))
+    const names = source.AttributeNames(n)
+    var i = 0
+    while i < names.Len() {
+        const a = names.At(i)
+        i += 1
+        if text.StartsWith(a, "xmlns:") continue
+        if a == "xmlns" {
+            out.SetAttr(c, "xmlns", MathmlNamespace())
+            continue
+        }
+        const value = source.Attr(n, a)
+        out.SetAttr(c, AfterColon(a), value)
+    }
+    var k = source.First(n)
+    while k >= 0 {
+        const copied = stripPrefixes(&out, source, k)
+        discard out.Append(c, copied)
+        k = source.Next(k)
+    }
+    c
+}
+
+fn normalizeMathml(mathml String) String {
+    const source = Parse(mathml)
+    if source.Root < 0 return text.Copy(mathml)
+    const math = source.Find(source.Root, "math")
+    if math < 0 return text.Copy(mathml)
+    var out = NewMathTree()
+    const clean = stripPrefixes(&out, source, math)
+    if !out.HasAttr(clean, "xmlns") {
+        out.SetAttr(clean, "xmlns", MathmlNamespace())
+    }
+    out.ToXml(clean, false)
+}
+
+fn blankEquation() Equation {
+    Equation {
+        Display = true
+        Justification = .CenterGroup
+        Numbered = false
+        Label = ""
+        MaxWidthPt = 0.0
+        mathml = emptyMathml()
+        pendingLatex = ""
+        hasLatex = false
+    }
+}
+
+// Makes an empty displayed equation.
+fn NewEquation() Equation {
+    blankEquation()
+}
+
+// Makes an equation from MathML, reading display and justification
+// from its root element.
+fn EquationFromMathml(mathml String) Equation {
+    var eq = blankEquation()
+    eq.mathml = normalizeMathml(mathml)
+    const tree = Parse(eq.mathml)
+    if tree.Root >= 0 {
+        const d = tree.Attr(tree.Root, "display")
+        eq.Display = d == "" || d == "block"
+        var j = tree.Attr(tree.Root, "data-justification")
+        if j == "" {
+            j = tree.Attr(tree.Root, "indentalign")
+        }
+        if j != "" {
+            eq.Justification = ParseJustification(j)
+        }
+    }
+    eq
+}
+
+// Makes an equation from LaTeX; it becomes MathML when first asked for.
+fn EquationFromLatex(latex String) Equation {
+    var eq = blankEquation()
+    eq.pendingLatex = text.Copy(latex)
+    eq.hasLatex = true
+    eq
+}
+
+// Makes an equation from Office Math markup, or nothing when there is
+// none in it.
+fn EquationFromOmml(omml String) Option<Equation> {
+    if !text.Contains(omml, "oMath") return .None
+    const c = MathmlFromOmml(omml)
+    var eq = EquationFromMathml(c.Mathml)
+    eq.Display = c.Display
+    eq.Justification = c.Justification
+    .Some(eq)
+}
+
+// Makes an equation from the content of an ODF formula object, or
+// nothing when it holds no MathML.
+fn EquationFromOdfObject(content String) Option<Equation> {
+    const tree = Parse(content)
+    if tree.Root < 0 return .None
+    const math = tree.Find(tree.Root, "math")
+    if math < 0 return .None
+    .Some(EquationFromMathml(tree.ToXml(math, false)))
+}
+
+// Makes an equation from clipboard data: Office Math, MathML, or HTML
+// that holds either. Nothing when the data holds no equation.
+fn EquationFromClipboard(mime String, data bytes.Bytes) Option<Equation> {
+    const body = texts.MadeValid(data)
+    const m = texts.Lower(mime)
+    if m == OmmlMime() || text.Contains(m, "omml") {
+        return EquationFromOmml(body)
+    }
+    if text.Contains(m, "mathml") {
+        if !text.Contains(body, "math") return .None
+        return .Some(EquationFromMathml(body))
+    }
+    if m == "text/html" return equationFromHtml(body)
+    const t = texts.Trim(body)
+    if text.StartsWith(t, "<") && text.Contains(t, "<math") {
+        return .Some(EquationFromMathml(t))
+    }
+    .None
+}
+
+fn htmlOmml(body String) Option<Equation> {
+    const ms = findFrom(body, "<m:oMath", 0)
+    if ms < 0 return .None
+    const para = findFrom(body, "<m:oMathPara", 0)
+    const inPara = para >= 0 && para <= ms
+    var start = ms
+    var close = "</m:oMath>"
+    if inPara {
+        start = para
+        close = "</m:oMathPara>"
+    }
+    const from = u64.From(start) else {
+        return .None
+    }
+    const end = findFrom(body, close, from)
+    if end <= start return .None
+    const stop = u64.From(end) else {
+        return .None
+    }
+    EquationFromOmml(texts.Slice(body, from, stop + text.ByteLen(close)))
+}
+
+fn equationFromHtml(body String) Option<Equation> {
+    match htmlOmml(body) {
+        Some(eq): {
+            return .Some(eq)
+        }
+        None: {}
+    }
+    const s = findFrom(body, "<math", 0)
+    if s < 0 return .None
+    const from = u64.From(s) else {
+        return .None
+    }
+    const e = findFrom(body, "</math>", from)
+    if e < 0 return .None
+    const stop = u64.From(e) else {
+        return .None
+    }
+    .Some(EquationFromMathml(texts.Slice(body, from, stop + 7)))
+}

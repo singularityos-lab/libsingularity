@@ -1,0 +1,306 @@
+package singularity.vector
+
+import singularity.numeric as num
+
+// How an offset outline turns a corner.
+enum CornerStyle {
+    // Meets where the offset edges cross.
+    Intersect
+    // Squares the corner off past the edge.
+    Square
+    // Cuts the corner straight.
+    Bevel
+    // Rounds the corner.
+    Round
+}
+
+// Returns the name a corner style is stored under.
+fn CornerStyleId(style CornerStyle) String {
+    match style {
+        Square: "square"
+        Bevel: "bevel"
+        Round: "round"
+        Intersect: "intersect"
+    }
+}
+
+// Reads a corner style from its stored name; anything else meets at the
+// crossing.
+fn CornerStyleFromId(id String) CornerStyle {
+    if id == "square" return .Square
+    if id == "bevel" return .Bevel
+    if id == "round" return .Round
+    .Intersect
+}
+
+fn cornerCode(style CornerStyle) f64 {
+    match style {
+        Intersect: 0.0
+        Square: 1.0
+        Bevel: 2.0
+        Round: 3.0
+    }
+}
+
+fn cornerOf(code f64) CornerStyle {
+    if code == 1.0 return .Square
+    if code == 2.0 return .Bevel
+    if code == 3.0 return .Round
+    .Intersect
+}
+
+// The edges of a ring, each a run of points pushed out by its own width
+// and ending in its own kind of corner.
+struct OffsetEdges {
+    edges Polygons
+    widths num.Numbers
+    corners num.Numbers
+
+    // Counts the edges.
+    fn Len(self) i32 {
+        self.edges.Len()
+    }
+
+    // Adds an edge.
+    fn Push(&self, pts Points, width f64, corner CornerStyle) void {
+        self.edges.PushPoints(pts, false)
+        self.widths.Push(width)
+        self.corners.Push(cornerCode(corner))
+    }
+
+    // Returns the points of an edge.
+    fn PointsAt(self, index i32) Points {
+        self.edges.PointsAt(index)
+    }
+
+    // Returns the width of an edge.
+    fn WidthAt(self, index i32) f64 {
+        self.widths.At(index)
+    }
+
+    // Returns the corner that ends an edge.
+    fn CornerAt(self, index i32) CornerStyle {
+        cornerOf(self.corners.At(index))
+    }
+}
+
+// Makes an empty list of edges.
+fn NewOffsetEdges() OffsetEdges {
+    OffsetEdges {
+        edges = NewPolygons()
+        widths = num.NewNumbers()
+        corners = num.NewNumbers()
+    }
+}
+
+struct normalOf {
+    X f64
+    Y f64
+    Found bool
+}
+
+fn edgeNormal(a Point, b Point) normalOf {
+    const dx = b.X - a.X
+    const dy = b.Y - a.Y
+    const l = num.Hypot(dx, dy)
+    if l < 0.000000000001 return normalOf { X = 0.0 Y = 0.0 Found = false }
+    normalOf { X = dy / l Y = (0.0 - dx) / l Found = true }
+}
+
+fn neighbourNormals(pts Points, i i32) Points {
+    const n = pts.Len()
+    var first = normalOf { X = 0.0 Y = 0.0 Found = false }
+    var second = normalOf { X = 0.0 Y = 0.0 Found = false }
+    if i > 0 {
+        first = edgeNormal(pts.At(i - 1), pts.At(i))
+    }
+    if i < n - 1 {
+        second = edgeNormal(pts.At(i), pts.At(i + 1))
+    }
+    if !first.Found {
+        first = normalOf { X = second.X Y = second.Y Found = false }
+    }
+    if !second.Found {
+        second = normalOf { X = first.X Y = first.Y Found = false }
+    }
+    PointsOf([first.X, first.Y, second.X, second.Y])
+}
+
+fn miterAt(pts Points, i i32, distance f64) Point {
+    const normals = neighbourNormals(pts, i)
+    const first = normals.At(0)
+    const second = normals.At(1)
+    var bx = first.X + second.X
+    var by = first.Y + second.Y
+    const bl = num.Hypot(bx, by)
+    if bl < 0.000000001 {
+        bx = first.X
+        by = first.Y
+    } else {
+        bx = bx / bl
+        by = by / bl
+    }
+    const along = bx * first.X + by * first.Y
+    var k = distance * 5.0
+    if num.Abs(along) > 0.2 {
+        k = distance / along
+    }
+    Pt(bx * k, by * k)
+}
+
+// Returns a run of points pushed sideways by a distance, corners mitred.
+fn OffsetPolyline(pts Points, distance f64) Points {
+    const n = pts.Len()
+    if n < 2 return pts.Copy()
+    var result = NewPoints()
+    var i = 0
+    while i < n {
+        const shift = miterAt(pts, i, distance)
+        const p = pts.At(i)
+        result.Add(p.X + shift.X, p.Y + shift.Y)
+        i += 1
+    }
+    result
+}
+
+// Returns the outline of a ring of edges, each pushed outward by its own
+// width and joined by its own corner.
+fn OffsetClosed(edges OffsetEdges) Points {
+    var all = NewPoints()
+    var i = 0
+    while i < edges.Len() {
+        all.Append(edges.PointsAt(i))
+        i += 1
+    }
+    var sign = -1.0
+    if SignedArea(all) >= 0.0 {
+        sign = 1.0
+    }
+    const count = edges.Len()
+    var moved = NewPolygons()
+    i = 0
+    while i < count {
+        moved.PushPoints(
+            OffsetPolyline(edges.PointsAt(i), edges.WidthAt(i) * sign),
+            false
+        )
+        i += 1
+    }
+    var result = NewPoints()
+    i = 0
+    while i < count {
+        const cur = moved.PointsAt(i)
+        const next = moved.PointsAt((i + 1) % count)
+        if cur.Len() >= 2 {
+            var k = 1
+            while k < cur.Len() - 1 {
+                result.Push(cur.At(k))
+                k += 1
+            }
+            if next.Len() < 2 {
+                result.Push(cur.Last())
+            } else {
+                const edge = edges.PointsAt(i)
+                result.Append(
+                    joinCorner(
+                        cur.At(cur.Len() - 2),
+                        cur.Last(),
+                        next.At(0),
+                        next.At(1),
+                        edge.Last(),
+                        edges.WidthAt(i),
+                        edges.WidthAt((i + 1) % count),
+                        edges.CornerAt(i)
+                    )
+                )
+            }
+        }
+        i += 1
+    }
+    result
+}
+
+fn joinCorner(
+    a0 Point,
+    a1 Point,
+    b0 Point,
+    b1 Point,
+    corner Point,
+    wa f64,
+    wb f64,
+    style CornerStyle
+) Points {
+    var result = NewPoints()
+    const crossing = SegmentIntersection(a0, a1, b0, b1)
+    match style {
+        Bevel: {
+            result.Push(a1)
+            result.Push(b0)
+            return result
+        }
+        Round: {
+            result.Push(a1)
+            const r = (a1.Distance(corner) + b0.Distance(corner)) / 2.0
+            const s = num.Atan2(a1.Y - corner.Y, a1.X - corner.X)
+            const e = num.Atan2(b0.Y - corner.Y, b0.X - corner.X)
+            var sweep = e - s
+            while sweep > num.Pi() {
+                sweep -= 2.0 * num.Pi()
+            }
+            while sweep < 0.0 - num.Pi() {
+                sweep += 2.0 * num.Pi()
+            }
+            const steps = num.MaxInt(2, num.Int(num.Abs(sweep) / 0.15))
+            var i = 1
+            while i < steps {
+                const angle = s + sweep * num.Real(i) / num.Real(steps)
+                result.Add(
+                    corner.X + r * num.Cos(angle),
+                    corner.Y + r * num.Sin(angle)
+                )
+                i += 1
+            }
+            result.Push(b0)
+            return result
+        }
+        Square: {
+            const dax = a1.X - a0.X
+            const day = a1.Y - a0.Y
+            const la = num.Hypot(dax, day)
+            const dbx = b1.X - b0.X
+            const dby = b1.Y - b0.Y
+            const lb = num.Hypot(dbx, dby)
+            if la >= 0.000000000001 && lb >= 0.000000000001 {
+                const pa = Pt(a1.X + dax / la * wb, a1.Y + day / la * wb)
+                const pb = Pt(b0.X - dbx / lb * wa, b0.Y - dby / lb * wa)
+                match crossing {
+                    Some(hit): {
+                        if hit.T > 1.0 &&
+                            hit.Hit.Distance(a1) < pa.Distance(a1) {
+                            result.Push(hit.Hit)
+                            return result
+                        }
+                    }
+                    None: {}
+                }
+                result.Push(pa)
+                result.Push(pb)
+                return result
+            }
+        }
+        Intersect: {}
+    }
+    match crossing {
+        Some(hit): {
+            if hit.Hit.Distance(corner) <
+                10.0 * num.Max(num.Abs(wa), num.Abs(wb)) + 0.000001 {
+                result.Push(hit.Hit)
+                return result
+            }
+        }
+        None: {}
+    }
+    result.Push(a1)
+    result.Push(b0)
+    result
+}

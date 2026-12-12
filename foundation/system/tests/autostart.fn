@@ -1,0 +1,31 @@
+package singularity.system
+
+import texts
+
+fn autostartFixture() Autostart {
+    var prefix = texts.NewList()
+    prefix.Append("testdata/autostart/prefix")
+    var system = texts.NewList()
+    system.Append("testdata/autostart/system")
+    AutostartWith("testdata/autostart/user", prefix, system)
+}
+
+test "autostart entries follow the desktop entry rules" {
+    const autostart = autostartFixture()
+    const launching = autostart.LaunchableEntries("Singularity")
+    expect(launching.Len() == 3)
+    expect(launching.At(0) == "testdata/autostart/user/mine.desktop")
+    expect(launching.At(1) == "testdata/autostart/system/ours.desktop")
+    expect(launching.At(2) == "testdata/autostart/prefix/prefix.desktop")
+    const shown = autostart.VisibleEntries()
+    expect(shown.Len() == 3)
+    expect(autostart.Contains("ours.desktop"))
+    expect(!autostart.Contains("gnome.desktop"))
+    expect(!autostart.Contains("off.desktop"))
+    expect(autostart.IsSystemEntry("testdata/autostart/system/any.desktop"))
+    expect(autostart.Entries().Len() == 2)
+    expect(!AutostartConditionMet("if-exists"))
+    expect(AutostartConditionMet("unless-exists no/such/file"))
+    expect(BaseName("/a/b.desktop") == "b.desktop")
+    expect(ParentPath("/a/b.desktop") == "/a" && ParentPath("x") == "")
+}

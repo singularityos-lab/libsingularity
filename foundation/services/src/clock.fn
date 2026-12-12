@@ -1,0 +1,46 @@
+package singularity.services
+
+import sit.glib
+
+// Holds a timer that fires at the start of every minute.
+//
+// Keep it while the clock is shown; dropping it stops the timer.
+struct MinuteClock {
+    timer glib.Cell
+
+    fn drop(&self) void {
+        const id = self.timer.Get()
+        if id != 0 {
+            discard glib.SourceRemove(id)
+        }
+    }
+}
+
+fn scheduleMinute(timer glib.CellRef, $tick fn() void) void {
+    const clock = glib.LocalClock()
+    const wait = 60 - clock.Seconds
+    const seconds = u32.From(wait) else {
+        return
+    }
+    timer.Set(
+        glib.TimeoutAddFull(
+            0,
+            seconds * 1000,
+            fn() bool capture(timer, $tick) {
+                timer.Set(0)
+                tick()
+                scheduleMinute(timer, fn() void capture(tick) {
+                    tick()
+                })
+                false
+            }
+        )
+    )
+}
+
+// Calls tick at the start of every minute, as clocks in the panel need.
+fn WatchMinutes($tick fn() void) own MinuteClock {
+    var clock = own MinuteClock { timer = glib.NewCell() }
+    scheduleMinute(clock.timer.Ref(), $tick)
+    $clock
+}

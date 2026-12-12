@@ -1,0 +1,278 @@
+package singularity.system
+
+import std.collections
+import singularity.collections as vectors
+import texts
+
+// Names what happened to a run of lines.
+enum LineChangeKind {
+    // New lines.
+    Added
+    // Lines replaced by others.
+    Modified
+    // Lines removed.
+    Deleted
+}
+
+// Describes one change between two versions of a text.
+struct LineChange {
+    // Tells what happened.
+    Kind LineChangeKind
+    // Holds the first line in the new text, counted from 0.
+    Start i32
+    // Counts the new lines; 0 for a deletion.
+    Count i32
+    // Holds the first line in the old text, counted from 0.
+    OldStart i32
+    // Holds the removed lines.
+    OldLines texts.List
+}
+
+// Splits a text in lines, without a last empty line after a final newline.
+fn SplitLines(value String) texts.List {
+    const lines = texts.Split(value, 10)
+    if lines.Len() > 0 && lines.At(lines.Len() - 1) == "" {
+        return lines.WithoutAt(lines.Len() - 1)
+    }
+    lines
+}
+
+struct diffSide {
+    Lines texts.List
+    First i32
+    Len i32
+}
+
+fn sameLine(earlier diffSide, later diffSide, x i32, y i32) bool {
+    earlier.Lines.At(earlier.First + x) == later.Lines.At(later.First + y)
+}
+
+fn everything(n i32, m i32) vectors.Vec<i32> {
+    var all = vectors.NewVec<i32>()
+    var index = 0
+    while index < n {
+        all.Push(-1)
+        index += 1
+    }
+    index = 0
+    while index < m {
+        all.Push(1)
+        index += 1
+    }
+    all
+}
+
+fn previousDiagonal(row vectors.Vec<i32>, base i32, k i32, d i32) bool {
+    if k == -d return true
+    if k == d return false
+    vectors.IntAt(row, base + k - 1) < vectors.IntAt(row, base + k + 1)
+}
+
+fn zeroRow(width i32) vectors.Vec<i32> {
+    var row = vectors.NewVec<i32>()
+    var fill = 0
+    while fill < width {
+        row.Push(0)
+        fill += 1
+    }
+    row
+}
+
+fn furthest(
+    earlier diffSide,
+    later diffSide,
+    row vectors.Vec<i32>,
+    k i32,
+    d i32
+) i32 {
+    const offset = earlier.Len + later.Len
+    var x = 0
+    if previousDiagonal(row, offset, k, d) {
+        x = vectors.IntAt(row, offset + k + 1)
+    } else {
+        x = vectors.IntAt(row, offset + k - 1) + 1
+    }
+    var y = x - k
+    while x < earlier.Len && y < later.Len {
+        if !sameLine(earlier, later, x, y) break
+        x += 1
+        y += 1
+    }
+    x
+}
+
+fn appendRow(&trace vectors.Vec<i32>, row vectors.Vec<i32>) void {
+    var index = 0
+    while index < row.Len() {
+        trace.Push(vectors.IntAt(row, index))
+        index += 1
+    }
+}
+
+fn traceRows(earlier diffSide, later diffSide) Option<vectors.Vec<i32>> {
+    const n = earlier.Len
+    const m = later.Len
+    const max = n + m
+    var v = zeroRow(2 * max + 2)
+    var trace = vectors.NewVec<i32>()
+    var d = 0
+    while d <= max {
+        if d > 3000 return .None
+        appendRow(&trace, v)
+        var k = -d
+        while k <= d {
+            const x = furthest(earlier, later, v, k, d)
+            v.Put(max + k, x)
+            if x >= n && x - k >= m return .Some(trace)
+            k += 2
+        }
+        d += 1
+    }
+    .Some(trace)
+}
+
+fn movedOp(x i32, previousX i32) i32 {
+    if x == previousX return 1
+    -1
+}
+
+fn backtrack(trace vectors.Vec<i32>, n i32, m i32) vectors.Vec<i32> {
+    const offset = n + m
+    const width = 2 * offset + 2
+    var ops = vectors.NewVec<i32>()
+    var x = n
+    var y = m
+    var step = trace.Len() / width - 1
+    while step >= 0 && (x > 0 || y > 0) {
+        const base = step * width + offset
+        const k = x - y
+        var previousK = k - 1
+        if previousDiagonal(trace, base, k, step) {
+            previousK = k + 1
+        }
+        const previousX = vectors.IntAt(trace, base + previousK)
+        const previousY = previousX - previousK
+        while x > previousX && y > previousY {
+            ops.Push(0)
+            x -= 1
+            y -= 1
+        }
+        if step > 0 {
+            ops.Push(movedOp(x, previousX))
+        }
+        x = previousX
+        y = previousY
+        step -= 1
+    }
+    ops.Reverse()
+    ops
+}
+
+fn myers(earlier diffSide, later diffSide) vectors.Vec<i32> {
+    const n = earlier.Len
+    const m = later.Len
+    if n + m == 0 return vectors.NewVec<i32>()
+    if i64.From(n) * i64.From(m) > 4000000 return everything(n, m)
+    match traceRows(earlier, later) {
+        Some(trace): backtrack(trace, n, m)
+        None: everything(n, m)
+    }
+}
+
+fn changeKind(removed i32, added i32) LineChangeKind {
+    if removed > 0 && added > 0 return .Modified
+    if added > 0 return .Added
+    .Deleted
+}
+
+fn commonPrefix(a texts.List, b texts.List) i32 {
+    var prefix = 0
+    while prefix < a.Len() && prefix < b.Len() {
+        if a.At(prefix) != b.At(prefix) break
+        prefix += 1
+    }
+    prefix
+}
+
+fn commonSuffix(a texts.List, b texts.List, prefix i32) i32 {
+    const n = a.Len()
+    const m = b.Len()
+    var suffix = 0
+    while suffix < n - prefix && suffix < m - prefix {
+        if a.At(n - 1 - suffix) != b.At(m - 1 - suffix) break
+        suffix += 1
+    }
+    suffix
+}
+
+fn removedLines(a texts.List, first i32, count i32) texts.List {
+    var lines = texts.NewList()
+    var line = 0
+    while line < count {
+        lines.Append(a.At(first + line))
+        line += 1
+    }
+    lines
+}
+
+fn runLength(edits vectors.Vec<i32>, from i32, sign i32) i32 {
+    var count = 0
+    var at = from
+    while at < edits.Len() && vectors.IntAt(edits, at) != 0 {
+        if vectors.IntAt(edits, at) * sign > 0 {
+            count += 1
+        }
+        at += 1
+    }
+    count
+}
+
+// Compares two texts line by line and returns the changed runs in order.
+// Large or very different texts come back as one replacement.
+fn CompareLines(
+    oldText String,
+    newText String
+) own collections.Queue<LineChange> {
+    const a = SplitLines(oldText)
+    const b = SplitLines(newText)
+    const prefix = commonPrefix(a, b)
+    const suffix = commonSuffix(a, b, prefix)
+    const earlier = diffSide {
+        Lines = SplitLines(oldText)
+        First = prefix
+        Len = a.Len() - suffix - prefix
+    }
+    const later = diffSide {
+        Lines = SplitLines(newText)
+        First = prefix
+        Len = b.Len() - suffix - prefix
+    }
+    const edits = myers(earlier, later)
+    var result = collections.NewQueue<LineChange>()
+    var i = 0
+    var j = 0
+    var at = 0
+    while at < edits.Len() {
+        if vectors.IntAt(edits, at) == 0 {
+            i += 1
+            j += 1
+            at += 1
+            continue
+        }
+        const removed = runLength(edits, at, -1)
+        const added = runLength(edits, at, 1)
+        result.Enqueue(
+            LineChange {
+                Kind = changeKind(removed, added)
+                Start = prefix + j
+                Count = added
+                OldStart = prefix + i
+                OldLines = removedLines(a, prefix + i, removed)
+            }
+        )
+        i += removed
+        j += added
+        at += removed + added
+    }
+    $result
+}

@@ -1,0 +1,105 @@
+package singularity.system
+
+import std.collections
+import std.fs
+import std.text
+import texts
+
+fn skippedZoneEntry(name String) bool {
+    const skipped = [
+        "posix", "right", "Etc", "SystemV", "leapseconds", "posixrules",
+        "localtime", "Factory"
+    ]
+    for entry in skipped {
+        if entry == name return true
+    }
+    text.Contains(name, ".")
+}
+
+fn walkZones(directory String, prefix String, &found texts.List) void {
+    const opened = fs.OpenDir(directory) else {
+        return
+    }
+    var reader = opened
+    while true {
+        const next = reader.Next() else {
+            break
+        }
+        match next {
+            Some(name): {
+                if !skippedZoneEntry(name) {
+                    const path = directory + "/" + name
+                    if isDirectory(path) {
+                        walkZones(path, prefix + name + "/", &found)
+                    } else {
+                        found.Append(prefix + name)
+                    }
+                }
+            }
+            None: {
+                break
+            }
+        }
+    }
+    // A failed close of a read-only directory loses nothing.
+    discard reader.Close()
+}
+
+fn isDirectory(path String) bool {
+    const kind = fs.Kind(path) else {
+        return false
+    }
+    match kind {
+        Directory: true
+        _: false
+    }
+}
+
+// Lists the time zone ids of a zoneinfo directory in locale order.
+fn TimezonesIn(directory String) texts.List {
+    var found = texts.NewList()
+    walkZones(directory, "", &found)
+    SortTexts(found)
+}
+
+// Lists the installed time zone ids, such as Europe/Rome.
+//
+// Falls back to a few common zones when no zone table is installed.
+fn Timezones() texts.List {
+    if !regularFile("/usr/share/zoneinfo/zone.tab") {
+        var fallback = texts.NewList()
+        fallback.Append("UTC")
+        fallback.Append("Europe/Rome")
+        fallback.Append("America/New_York")
+        fallback.Append("Asia/Tokyo")
+        return fallback
+    }
+    TimezonesIn("/usr/share/zoneinfo")
+}
+
+// Sorts texts in the order of the current locale.
+fn SortTexts(list texts.List) texts.List {
+    var pending = collections.NewList<String>()
+    var index = list.Len() - 1
+    while index >= 0 {
+        pending.PushFront(text.Copy(list.At(index)))
+        index -= 1
+    }
+    var sorted = collections.Sort<String>(
+        $pending,
+        fn(left String, right String) i32 {
+            Collate(left, right)
+        }
+    )
+    var result = texts.NewList()
+    while true {
+        const next = sorted.PopFront()
+        match next {
+            Some(value): result.Append($value)
+            None: {
+                break
+            }
+        }
+    }
+    result
+}

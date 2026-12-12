@@ -1,0 +1,11 @@
+format foundation.package/v1
+name singularity.keychain
+version 0.1.0
+language 1
+fcs strict
+native_library c
+native_name singularity_keychain
+source src
+dependency texts ^0.1.13 registry foundation
+dependency sit.glib 0.1.0 path ../../../sit/foundation/glib
+native_link secret-1

@@ -1,0 +1,180 @@
+package singularity.equations
+
+import singularity.collections as col
+import singularity.numeric as num
+import sit.glib as glib
+import std.format
+import std.text
+import texts
+
+// How an equation number is enclosed.
+enum NumberStyle {
+    // Writes (1).
+    Parens
+    // Writes [1].
+    Brackets
+    // Writes 1.
+    Plain
+}
+
+// Returns the stored name of a number style.
+fn NumberStyleName(style NumberStyle) String {
+    match style {
+        Brackets: "brackets"
+        Plain: "plain"
+        Parens: "parens"
+    }
+}
+
+// Reads a number style by its stored name; unknown names give Parens.
+fn ParseNumberStyle(name String) NumberStyle {
+    if name == "brackets" return .Brackets
+    if name == "plain" return .Plain
+    .Parens
+}
+
+// How equation numbers are written.
+struct NumberFormat {
+    // Holds the enclosing style.
+    Style NumberStyle
+    // Holds text written before the number.
+    Prefix String
+    // Tells whether the chapter number comes first.
+    WithChapter bool
+    // Holds the text between chapter and number.
+    Separator String
+    // Holds the first number, again in each chapter.
+    Start i32
+
+    // Writes a number without its enclosing marks.
+    fn Bare(self, value i32, chapter i32) String {
+        var out = text.Copy(self.Prefix)
+        if self.WithChapter && chapter > 0 {
+            out = out + format.I32(chapter) + self.Separator
+        }
+        out + format.I32(value)
+    }
+
+    // Encloses a label in the marks of the style.
+    fn Wrap(self, label String) String {
+        match self.Style {
+            Brackets: "[" + label + "]"
+            Plain: text.Copy(label)
+            Parens: "(" + label + ")"
+        }
+    }
+
+    // Writes a number with its marks.
+    fn Format(self, value i32, chapter i32) String {
+        self.Wrap(self.Bare(value, chapter))
+    }
+}
+
+// Returns the usual format: (1), starting at one, without chapters.
+fn NewNumberFormat() NumberFormat {
+    NumberFormat {
+        Style = .Parens
+        Prefix = ""
+        WithChapter = false
+        Separator = "."
+        Start = 1
+    }
+}
+
+// Drops the parentheses or brackets around a label.
+fn UnwrapNumber(label String) String {
+    const l = texts.Trim(label)
+    const size = text.ByteLen(l)
+    const parens = text.StartsWith(l, "(") && text.EndsWith(l, ")")
+    const brackets = text.StartsWith(l, "[") && text.EndsWith(l, "]")
+    if size >= 2 && (parens || brackets) return texts.Slice(l, 1, size - 1)
+    l
+}
+
+// Numbers the displayed, numbered equations in order, starting again
+// in each chapter when the format names chapters. Equations without a
+// number get an empty label.
+fn AssignNumbers(
+    equations col.Vec<Equation>,
+    numbers NumberFormat,
+    chapters num.Numbers
+) texts.List {
+    var labels = texts.NewList()
+    var n = numbers.Start
+    var lastChapter = -1
+    var i = 0
+    while i < equations.Len() {
+        var ch = 0
+        if i < chapters.Len() {
+            ch = num.Int(chapters.At(i))
+        }
+        if numbers.WithChapter && ch != lastChapter {
+            n = numbers.Start
+            lastChapter = ch
+        }
+        if numberedAt(equations, i) {
+            labels.Append(numbers.Format(n, ch))
+            n += 1
+        } else {
+            labels.Append("")
+        }
+        i += 1
+    }
+    labels
+}
+
+fn numberedAt(equations col.Vec<Equation>, i i32) bool {
+    var numbered = false
+    equations.Visit(
+        i,
+        fn(eq Equation) void capture(&numbered) {
+            numbered = eq.Display && eq.Numbered
+        }
+    )
+    numbered
+}
+
+fn labelAt(equations col.Vec<Equation>, i i32) String {
+    var label = ""
+    equations.Visit(
+        i,
+        fn(eq Equation) void capture(&label) {
+            label = text.Copy(eq.Label)
+        }
+    )
+    label
+}
+
+// Maps the label of each numbered equation to the number written for
+// it, for cross references.
+fn NumberReferences(
+    equations col.Vec<Equation>,
+    numbers NumberFormat,
+    chapters num.Numbers
+) col.Map<String> {
+    var map = col.NewMap<String>()
+    const labels = AssignNumbers(equations, numbers, chapters)
+    var i = 0
+    while i < equations.Len() {
+        const id = labelAt(equations, i)
+        const written = labels.At(i)
+        if id != "" && written != "" {
+            map.Set(id, text.Copy(written))
+        }
+        i += 1
+    }
+    map
+}
+
+// Makes a new random equation label such as eq-1a2b3c4d.
+fn NewEquationLabel() String {
+    "eq-" + hex8(glib.RandomInt())
+}
+
+fn hex8(value u32) String {
+    var digits = texts.FormatUnsigned(u64.From(value), 16)
+    while text.ByteLen(digits) < 8 {
+        digits = "0" + digits
+    }
+    digits
+}

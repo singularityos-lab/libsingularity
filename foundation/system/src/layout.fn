@@ -1,0 +1,161 @@
+package singularity.system
+
+import reals
+
+// Snaps a coordinate to the nearest grid cell at or after the origin.
+fn GridSnap(value f64, origin i32, grid i32) i32 {
+    const offset = value - reals.Of(i64.From(origin))
+    const cells = reals.Rounded(offset / reals.Of(i64.From(grid)))
+    var cell = intOf(reals.Whole(cells))
+    if cell < 0 {
+        cell = 0
+    }
+    cell * grid + origin
+}
+
+// Holds a grid cell position.
+struct GridCell {
+    // Holds the column coordinate.
+    X i32
+    // Holds the row coordinate.
+    Y i32
+}
+
+// Walks down the grid, then to the next column, until a free cell.
+//
+// The walk gives up after 4096 steps and returns the cell it reached.
+fn FindFreeCell(
+    start GridCell,
+    originY i32,
+    grid i32,
+    bottomLimit i32,
+    taken fn(i32, i32) bool
+) GridCell {
+    var x = start.X
+    var y = start.Y
+    var guard = 0
+    while taken(x, y) && guard < 4096 {
+        y += grid
+        if y > bottomLimit {
+            y = originY
+            x += grid
+        }
+        guard += 1
+    }
+    GridCell { X = x Y = y }
+}
+
+// Tells which hot corner the pointer hints and whether it arms.
+struct HotCornerHit {
+    // Holds the hinted corner index, or -1.
+    HintCorner i32
+    // Tells whether the action of the hinted corner should arm.
+    Arm bool
+}
+
+// Holds the setup of the two hot corners of an edge.
+struct HotCornerSetup {
+    // Holds the width of the edge.
+    Width i32
+    // Holds the size of the hint area of a corner.
+    CornerSize i32
+    // Holds the distance from the edge that arms a corner.
+    EdgeTrigger i32
+    // Tells whether the left corner works.
+    LeftEnabled bool
+    // Tells whether the right corner works.
+    RightEnabled bool
+    // Holds the index of the left corner.
+    LeftCorner i32
+    // Holds the index of the right corner.
+    RightCorner i32
+}
+
+// Evaluates the pointer position against the hot corners of an edge.
+//
+// A negative last position means the pointer was not seen before.
+fn EvaluateHotCorner(setup HotCornerSetup, x f64, lastX f64) HotCornerHit {
+    const movingLeft = lastX >= 0.0 && x < lastX - 0.5
+    const movingRight = lastX >= 0.0 && x > lastX + 0.5
+    const width = reals.Of(i64.From(setup.Width))
+    const corner = reals.Of(i64.From(setup.CornerSize))
+    const trigger = reals.Of(i64.From(setup.EdgeTrigger))
+    if x < corner && setup.LeftEnabled {
+        const leftArm = x <= trigger && (movingLeft || x <= 1.0)
+        return HotCornerHit { HintCorner = setup.LeftCorner Arm = leftArm }
+    }
+    const inRight = setup.Width > 0 && x > width - corner
+    if inRight && setup.RightEnabled {
+        const edge = x >= width - trigger
+        const rightArm = edge && (movingRight || x >= width - 1.0)
+        return HotCornerHit { HintCorner = setup.RightCorner Arm = rightArm }
+    }
+    HotCornerHit { HintCorner = -1 Arm = false }
+}
+
+// Names where a tiled window snaps.
+enum Snap {
+    // Leaves the window where it is.
+    None
+    // Fills the left half.
+    Left
+    // Fills the right half.
+    Right
+    // Fills the top half.
+    Top
+    // Fills the bottom half.
+    Bottom
+    // Fills the top left quarter.
+    TopLeft
+    // Fills the top right quarter.
+    TopRight
+    // Fills the bottom left quarter.
+    BottomLeft
+    // Fills the bottom right quarter.
+    BottomRight
+    // Fills the whole area.
+    Maximize
+}
+
+methods Snap {
+    // Returns the numeric code of the snap, as the compositor reads it.
+    fn Code(self) u32 {
+        match self {
+            None: 0
+            Left: 1
+            Right: 2
+            Top: 3
+            Bottom: 4
+            TopLeft: 5
+            TopRight: 6
+            BottomLeft: 7
+            BottomRight: 8
+            Maximize: 9
+        }
+    }
+}
+
+// Returns where a window snaps when count windows tile the area.
+fn SnapFor(count i32, index i32) Snap {
+    if count <= 1 return .Maximize
+    if count == 2 {
+        if index == 0 return .Left
+        return .Right
+    }
+    if count == 3 return thirdSnap(index)
+    quarterSnap(index)
+}
+
+fn thirdSnap(index i32) Snap {
+    if index == 0 return .Left
+    if index == 1 return .TopRight
+    .BottomRight
+}
+
+fn quarterSnap(index i32) Snap {
+    if index == 0 return .TopLeft
+    if index == 1 return .TopRight
+    if index == 2 return .BottomLeft
+    if index == 3 return .BottomRight
+    .Maximize
+}

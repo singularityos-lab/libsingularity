@@ -1,0 +1,133 @@
+package singularity.services
+
+import std.collections
+import sit.glib
+import singularity
+
+test "fan channels are read and their curves set through the service" {
+    const opened = singularity.SessionBus()
+    match opened {
+        Some(bus): {
+            const xml = introspection(
+                "dev.sinty.FanControl1",
+                methodOut("GetChannels", "", "aa{sv}") +
+                    "<method name=\"SetCurve\"><arg type=\"s\" direction=" +
+                    "\"in\"/><arg type=\"ai\" direction=\"in\"/><arg " +
+                    "type=\"ai\" direction=\"in\"/></method>" +
+                    method("ResetFirmware", "s")
+            )
+            const calls = glib.NewCell()
+            const seen = calls.Ref()
+            const exported = bus.Export(
+                "/dev/sinty/FanControl",
+                xml,
+                "dev.sinty.FanControl1",
+                fn(
+                    call singularity.Invocation,
+                    parameters singularity.Variant
+                ) void capture(seen) {
+                    answerFans(call, parameters, seen)
+                }
+            )
+            expect(ownNow(bus, "dev.sinty.FanControl"))
+            const done = glib.NewCell()
+            const flag = done.Ref()
+            ReadFanChannels(
+                bus,
+                fn(
+                    $channels Option<own collections.Queue<FanControlChannel>>
+                ) void capture(flag) {
+                    match channels {
+                        Some(list): {
+                            var queue = $list
+                            match queue.Dequeue() {
+                                Some(fan): {
+                                    const good = fan.Id == "cpu" &&
+                                        fan.Tunable() &&
+                                        fan.Temps.Len() == 2 &&
+                                        fan.Percents.At(1) == 90 &&
+                                        fan.MinPercent == 20
+                                    if good {
+                                        flag.Set(1)
+                                        return
+                                    }
+                                    flag.Set(5)
+                                }
+                                None: flag.Set(6)
+                            }
+                        }
+                        None: flag.Set(7)
+                    }
+                }
+            )
+            expect(waitFor(flag, 1))
+            expect(done.Get() == 1)
+            var temps = NewInts()
+            temps.Append(40)
+            var percents = NewInts()
+            percents.Append(30)
+            SetFanCurve(
+                bus,
+                "cpu",
+                temps,
+                percents,
+                fn(failure String) void capture(flag) {
+                    if failure == "" {
+                        flag.Set(2)
+                    }
+                }
+            )
+            expect(waitFor(flag, 2) && calls.Get() == 10)
+            ResetFanFirmware(
+                bus,
+                "gpu",
+                fn(failure String) void capture(flag) {
+                    if failure == "no fan gpu" {
+                        flag.Set(3)
+                    }
+                }
+            )
+            expect(waitFor(flag, 3))
+            // The export only has to live until the calls above returned.
+            discard exported
+            settle()
+        }
+        None: expect(false)
+    }
+}
+
+fn answerFans(
+    call singularity.Invocation,
+    parameters singularity.Variant,
+    seen glib.CellRef
+) void {
+    if call.Method == "SetCurve" {
+        const curve = parameters.At(1).Len() == 1
+        if parameters.At(0).Text() == "cpu" && curve {
+            seen.Set(seen.Get() + 10)
+        }
+        call.ReturnEmpty()
+        return
+    }
+    if call.Method == "ResetFirmware" {
+        call.Fail(
+            "org.freedesktop.DBus.Error.Failed",
+            "no fan " + parameters.At(0).Text()
+        )
+        return
+    }
+    var temps = singularity.NewVariantBuilder("ai")
+    temps.Add(singularity.VariantInt32(40))
+    temps.Add(singularity.VariantInt32(80))
+    var percents = singularity.NewVariantBuilder("ai")
+    percents.Add(singularity.VariantInt32(30))
+    percents.Add(singularity.VariantInt32(90))
+    var fan = singularity.NewVariantBuilder("a{sv}")
+    fan.AddEntry("id", singularity.VariantText("cpu"))
+    fan.AddEntry("method", singularity.VariantText("pwm"))
+    fan.AddEntry("temps", temps.End())
+    fan.AddEntry("percents", percents.End())
+    var list = singularity.NewVariantBuilder("aa{sv}")
+    list.Add(fan.End())
+    call.Return(singularity.VariantTuple1(list.End()))
+}

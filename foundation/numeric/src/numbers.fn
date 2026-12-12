@@ -1,0 +1,192 @@
+package singularity.numeric
+
+extern c fn numbersNew() u64 as singularity_numbers_new
+extern c fn numbersFree(handle u64) void as singularity_numbers_free
+extern c fn numbersLength(handle u64) u64 as singularity_numbers_length
+extern c fn numbersAt(handle u64, index u64) f64 as singularity_numbers_at
+extern c fn numbersData(handle u64) *const f64 as singularity_numbers_data
+extern c fn numbersSet(
+    handle u64,
+    index u64,
+    value f64
+) void as singularity_numbers_set
+extern c fn numbersPush(handle u64, value f64) u32 as singularity_numbers_push
+extern c fn numbersInsert(
+    handle u64,
+    index u64,
+    value f64
+) u32 as singularity_numbers_insert
+extern c fn numbersRemove(
+    handle u64,
+    index u64,
+    count u64
+) void as singularity_numbers_remove
+extern c fn numbersTruncate(
+    handle u64,
+    length u64
+) void as singularity_numbers_truncate
+extern c fn numbersAppend(
+    handle u64,
+    source u64,
+    from u64,
+    to u64
+) u32 as singularity_numbers_append
+extern c fn numbersReverse(
+    handle u64,
+    stride u64
+) void as singularity_numbers_reverse
+extern c fn numbersSort(handle u64) void as singularity_numbers_sort
+
+fn index(value i32) u64 {
+    const result = u64.From(value) else {
+        panic("negative index")
+    }
+    result
+}
+
+fn count(value u64) i32 {
+    const result = i32.From(value) else {
+        panic("too many numbers")
+    }
+    result
+}
+
+// A growable list of real numbers, read and written by position.
+//
+// Geometry, images and charts keep their points, pixels and series in it
+// as plain runs of numbers.
+struct Numbers {
+    handle u64
+
+    // Counts the numbers.
+    fn Len(self) i32 {
+        count(numbersLength(self.handle))
+    }
+
+    // Reports whether the list holds nothing.
+    fn IsEmpty(self) bool {
+        numbersLength(self.handle) == 0
+    }
+
+    // Returns the number at a position; a position outside the list
+    // stops the program.
+    fn At(self, position i32) f64 {
+        const at = index(position)
+        if at >= numbersLength(self.handle) {
+            panic("position outside the numbers")
+        }
+        numbersAt(self.handle, at)
+    }
+
+    // Returns the native storage of the numbers for a foreign call.
+    //
+    // SAFETY: the pointer is valid until the numbers change or are dropped,
+    // and may be null when the list is empty.
+    fn Data(self) *const f64 {
+        // SAFETY: the handle is live; the caller keeps the list unchanged.
+        unsafe {
+            return numbersData(self.handle)
+        }
+    }
+
+    // Returns the last number, or zero for an empty list.
+    fn Last(self) f64 {
+        const length = numbersLength(self.handle)
+        if length == 0 return 0.0
+        numbersAt(self.handle, length - 1)
+    }
+
+    // Puts a number at a position inside the list.
+    fn Set(&self, position i32, value f64) void {
+        const at = index(position)
+        if at >= numbersLength(self.handle) {
+            panic("position outside the numbers")
+        }
+        numbersSet(self.handle, at, value)
+    }
+
+    // Adds a number at the end.
+    fn Push(&self, value f64) void {
+        if numbersPush(self.handle, value) == 0 {
+            panic("out of memory")
+        }
+    }
+
+    // Adds two numbers at the end.
+    fn Push2(&self, first f64, second f64) void {
+        self.Push(first)
+        self.Push(second)
+    }
+
+    // Puts a number before a position; the length is a valid position.
+    fn Insert(&self, position i32, value f64) void {
+        if numbersInsert(self.handle, index(position), value) == 0 {
+            panic("position outside the numbers")
+        }
+    }
+
+    // Takes out a run of numbers starting at a position.
+    fn Remove(&self, position i32, amount i32) void {
+        numbersRemove(self.handle, index(position), index(amount))
+    }
+
+    // Keeps only the first numbers.
+    fn Truncate(&self, length i32) void {
+        numbersTruncate(self.handle, index(length))
+    }
+
+    // Empties the list.
+    fn Clear(&self) void {
+        numbersTruncate(self.handle, 0)
+    }
+
+    // Adds a run of another list at the end, from a position up to
+    // another one that is not included.
+    fn AppendRange(&self, other Numbers, from i32, to i32) void {
+        if numbersAppend(self.handle, other.handle, index(from), index(to)) ==
+            0 {
+            panic("out of memory")
+        }
+    }
+
+    // Adds all of another list at the end.
+    fn Append(&self, other Numbers) void {
+        self.AppendRange(other, 0, other.Len())
+    }
+
+    // Reverses the order of groups of numbers, each group as many
+    // numbers long as stride, keeping each group in its own order.
+    fn Reverse(&self, stride i32) void {
+        numbersReverse(self.handle, index(stride))
+    }
+
+    // Sorts the numbers from the smallest.
+    fn Sort(&self) void {
+        numbersSort(self.handle)
+    }
+
+    // Returns a separate list with the same numbers.
+    fn Copy(self) Numbers {
+        var result = NewNumbers()
+        result.Append(self)
+        result
+    }
+
+    fn drop(&self) void {
+        numbersFree(self.handle)
+    }
+}
+
+// Makes an empty list of numbers.
+fn NewNumbers() Numbers {
+    Numbers { handle = numbersNew() }
+}
+
+// Makes a list of numbers from a fixed run of them.
+fn NumbersOf(values [f64]) Numbers {
+    var result = NewNumbers()
+    for value in values {
+        result.Push(value)
+    }
+    result
+}

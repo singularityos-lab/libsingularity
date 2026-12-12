@@ -1,0 +1,217 @@
+package singularity.services
+
+import std.text
+import sit.glib
+import singularity
+import texts
+
+// Returns the address of systemd-hostnamed on the system bus.
+fn HostnameRemote() Remote {
+    NewRemote(
+        "org.freedesktop.hostname1",
+        "/org/freedesktop/hostname1",
+        "org.freedesktop.hostname1"
+    )
+}
+
+// Returns the name a computer shows: the pretty name, else the host name.
+fn HostDisplayName(pretty String, hostname String) String {
+    const trimmed = texts.Trim(pretty)
+    if trimmed != "" return trimmed
+    text.Copy(hostname)
+}
+
+fn alphanumeric(code u64) bool {
+    const digit = code >= 48 && code <= 57
+    const upper = code >= 65 && code <= 90
+    digit || upper || (code >= 97 && code <= 122)
+}
+
+fn trimDashes(value String) String {
+    var name = text.Copy(value)
+    while text.EndsWith(name, "-") {
+        name = texts.Slice(name, 0, text.ByteLen(name) - 1)
+    }
+    name
+}
+
+// Turns a pretty name into a valid static host name, such as my-laptop.
+fn StaticHostName(pretty String) String {
+    const folded = glib.Utf8Normalize(pretty, -1, .Nfkd)
+    var name = ""
+    var dash = false
+    var index u64 = 0
+    while index < text.ByteLen(folded) {
+        const code = texts.ByteAt(folded, index)
+        index += 1
+        if code < 128 && alphanumeric(code) {
+            name += texts.Lower(texts.Slice(folded, index - 1, index))
+            dash = false
+            continue
+        }
+        const separator = code == 32 || code == 45 || code == 95
+        const joins = separator || code == 46 || code == 39
+        if joins && !dash && name != "" {
+            name += "-"
+            dash = true
+        }
+    }
+    name = trimDashes(name)
+    if text.ByteLen(name) > 63 {
+        name = trimDashes(texts.Slice(name, 0, 63))
+    }
+    if name == "" return "computer"
+    name
+}
+
+// Holds the computer names and how they can change.
+struct HostnameState {
+    // Holds the static host name.
+    Hostname String
+    // Holds the pretty name, possibly empty.
+    PrettyName String
+    // Names the backend: hostnamed or none.
+    Backend String
+    // Tells whether the names can change.
+    CanChange bool
+}
+
+// Reads the Backend choice of the [Hostname] group of sharing.conf.
+//
+// Looks in the system configuration directories, then in the extra one.
+fn HostnameBackendChoice(extraDirectory String) String {
+    const value = ConfigValue(
+        "singularity/sharing.conf",
+        "Hostname",
+        "Backend",
+        "auto",
+        extraDirectory
+    )
+    texts.Lower(value)
+}
+
+// Returns the host name of the machine as the kernel knows it.
+fn LocalHostName() String {
+    glib.GetHostName()
+}
+
+fn namesHold(reply singularity.Variant, name String) bool {
+    reply.At(0).Strings().Contains(name)
+}
+
+// Reads the computer names from hostnamed, unless sharing.conf turns the
+// backend off; done gets the names and whether they can change.
+fn ReadHostname(
+    bus singularity.Bus,
+    extraDirectory String,
+    $done fn(HostnameState) void
+) void {
+    const fallback = HostnameState {
+        Hostname = LocalHostName()
+        PrettyName = ""
+        Backend = "none"
+        CanChange = false
+    }
+    if HostnameBackendChoice(extraDirectory) == "none" {
+        done(fallback)
+        return
+    }
+    if !bus.HasOwner("org.freedesktop.hostname1") && !activatable(bus) {
+        done(fallback)
+        return
+    }
+    GetAllProperties(
+        bus,
+        HostnameRemote(),
+        fn(properties Option<singularity.Variant>) void capture($done) {
+            var state = HostnameState {
+                Hostname = LocalHostName()
+                PrettyName = ""
+                Backend = "hostnamed"
+                CanChange = true
+            }
+            match properties {
+                Some(values): {
+                    var name = TextOf(values, "StaticHostname", "")
+                    if name == "" {
+                        name = TextOf(values, "Hostname", "")
+                    }
+                    if name != "" {
+                        state.Hostname = name
+                    }
+                    state.PrettyName = TextOf(values, "PrettyHostname", "")
+                }
+                None: {}
+            }
+            done(state)
+        }
+    )
+}
+
+fn activatable(bus singularity.Bus) bool {
+    const reply = bus.CallSync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListActivatableNames",
+        singularity.VariantTuple0(),
+        2000
+    ) else {
+        return false
+    }
+    namesHold(reply, "org.freedesktop.hostname1")
+}
+
+// Sets the pretty name and the static name made from it.
+//
+// Done gets an empty text or the error.
+fn SetComputerName(
+    bus singularity.Bus,
+    pretty String,
+    $done fn(String) void
+) void {
+    const name = StaticHostName(pretty)
+    const busCopy = bus
+    bus.Call(
+        "org.freedesktop.hostname1",
+        "/org/freedesktop/hostname1",
+        "org.freedesktop.hostname1",
+        "SetPrettyHostname",
+        singularity.VariantTuple2(
+            singularity.VariantText(texts.Trim(pretty)),
+            singularity.VariantBool(true)
+        ),
+        60000,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done,
+            busCopy,
+            $name
+        ) {
+            discard reply
+            if failure != "" {
+                done(failure)
+                return
+            }
+            busCopy.Call(
+                "org.freedesktop.hostname1",
+                "/org/freedesktop/hostname1",
+                "org.freedesktop.hostname1",
+                "SetStaticHostname",
+                singularity.VariantTuple2(
+                    singularity.VariantText(name),
+                    singularity.VariantBool(true)
+                ),
+                60000,
+                fn(
+                    second Option<singularity.Variant>,
+                    error String
+                ) void capture(
+                    $done
+                ) {
+                    discard second
+                    done(error)
+                }
+            )
+        }
+    )
+}

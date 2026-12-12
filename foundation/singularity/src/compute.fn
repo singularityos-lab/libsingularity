@@ -1,0 +1,393 @@
+package singularity
+
+import std.bytes
+import linux
+import sit.glib
+
+extern c fn ownsMainContext(context *void) i32 as g_main_context_is_owner
+
+export c var computeProbed i32 as singularity_compute_probed = 0
+
+export c var computeContext usize as singularity_compute_context = 0
+
+export c var computeCall usize as singularity_compute_call = 0
+
+export c var computeReport usize as singularity_compute_report = 0
+
+export c var computeFlushArmed i32 as singularity_compute_flush_armed = 0
+
+// Shares computed results between Sinty apps through sinty-compute.
+//
+// A Compute is a plain value: work on worker threads may capture it.
+// Without sinty-compute every call simply runs its producer.
+struct Compute {
+    context usize
+    call usize
+    report usize
+
+    // Returns the bytes stored under key in region, running produce
+    // only when no app has computed them yet.
+    fn Call(
+        self,
+        region u32,
+        key bytes.Bytes,
+        $produce fn() own bytes.Bytes
+    ) own bytes.Bytes {
+        if self.context == 0 return produce()
+        const onMain = ownsDefaultContext()
+        if onMain {
+            scheduleComputeFlush(self.copy())
+        }
+        const keyLength = key.Len() else {
+            return produce()
+        }
+        const keyBuffer = rawCopyOf(key, keyLength)
+        const slot = newComputeSlot()
+        const result = self.callTwice(region, keyBuffer, keyLength, slot, $produce)
+        releaseRaw(keyBuffer)
+        releaseComputeSlot(slot)
+        if !onMain {
+            self.flush()
+        }
+        $result
+    }
+
+    fn copy(self) Compute {
+        Compute {
+            context = self.context
+            call = self.call
+            report = self.report
+        }
+    }
+
+    fn callTwice(
+        self,
+        region u32,
+        keyBuffer usize,
+        keyLength u64,
+        slot usize,
+        $produce fn() own bytes.Bytes
+    ) own bytes.Bytes {
+        const keySize = usize.From(keyLength)
+        const callback = cCallback<extern c fn(*void, *void, usize) i32>(
+            fn(output *void, length usize) i32 capture(slot, $produce) {
+                fillComputeSlot(slot, output, length, produce)
+            },
+            userData = 1
+        )
+        var size u32 = 0
+        var status i32 = 0
+        setSlotWord(slot, 3, 1)
+        // SAFETY: the buffers outlive the call and the address is sinty_compute_call.
+        unsafe {
+            const function = pointerFromAddress<
+            extern c fn(
+                *void,
+                u32,
+                *void,
+                usize,
+                *void,
+                usize,
+                *void,
+                usize,
+                extern c fn(*void, *void, usize) i32,
+                *void
+            ) i32
+            >(self.call)
+            status = function(
+                pointerFromAddress<*void>(self.context),
+                region * 2,
+                pointerFromAddress<*void>(keyBuffer),
+                keySize,
+                null<*void>(),
+                0,
+                pointerCast<*void>(addressOf(size)),
+                4,
+                callback.Function,
+                callback.Data
+            )
+        }
+        if status != 0 return producedBytes(slot, callback.Function, callback.Data)
+        const total = u64.From(size)
+        const totalSize = usize.From(total)
+        const result = newRaw(total)
+        setSlotWord(slot, 3, 0)
+        // SAFETY: the buffers outlive the call and the address is sinty_compute_call.
+        unsafe {
+            const function = pointerFromAddress<
+            extern c fn(
+                *void,
+                u32,
+                *void,
+                usize,
+                *void,
+                usize,
+                *void,
+                usize,
+                extern c fn(*void, *void, usize) i32,
+                *void
+            ) i32
+            >(self.call)
+            status = function(
+                pointerFromAddress<*void>(self.context),
+                region * 2 + 1,
+                pointerFromAddress<*void>(keyBuffer),
+                keySize,
+                null<*void>(),
+                0,
+                pointerFromAddress<*void>(result),
+                totalSize,
+                callback.Function,
+                callback.Data
+            )
+        }
+        if status != 0 {
+            releaseRaw(result)
+            return producedBytes(slot, callback.Function, callback.Data)
+        }
+        const copied = rawToBytes(result, total)
+        releaseRaw(result)
+        $copied
+    }
+
+    fn flush(self) void {
+        var report [6]u64 = [0, 0, 0, 0, 0, 0]
+        // SAFETY: the report holds the six counters sinty-compute writes.
+        unsafe {
+            const function = pointerFromAddress<
+            extern c fn(*void, *void) void
+            >(self.report)
+            function(
+                pointerFromAddress<*void>(self.context),
+                pointerCast<*void>(addressOf(report[0]))
+            )
+        }
+    }
+}
+
+// Tells whether sinty-compute is installed.
+fn ComputeAvailable() bool {
+    loadCompute()
+}
+
+// Returns the shared computation cache of this process. Call it first on
+// the main thread; workers then capture the value it returns.
+fn SharedCompute() Compute {
+    discard loadCompute()
+    // SAFETY: the globals are written once, on the first load.
+    unsafe {
+        return Compute {
+            context = computeContext
+            call = computeCall
+            report = computeReport
+        }
+    }
+    Compute { context = 0 call = 0 report = 0 }
+}
+
+// Derives a cache key from a kind and the bytes that identify the input.
+fn ComputeKey(kind String, data bytes.Bytes) own bytes.Bytes {
+    var sum = bytes.NewSha256()
+    discard sum.WriteText(kind)
+    discard sum.WriteText("\0")
+    discard sum.WriteBytes(data)
+    const digest = sum.Finish() else {
+        return bytes.FromText(kind)
+    }
+    $digest
+}
+
+fn loadCompute() bool {
+    // SAFETY: the globals are only written here, before workers read them.
+    unsafe {
+        if computeProbed != 0 return computeContext != 0
+        computeProbed = 1
+    }
+    const library = linux.OpenLibrary("libsintycompute.so.0") else error {
+        discard error
+        return false
+    }
+    const create = library.Symbol("sinty_compute_ctx_new")
+    const call = library.Symbol("sinty_compute_call")
+    const report = library.Symbol("sinty_compute_ctx_report")
+    const free = library.Symbol("sinty_compute_ctx_free")
+    if create == 0 || call == 0 || report == 0 || free == 0 return false
+    // SAFETY: the address is sinty_compute_ctx_new, which takes a budget.
+    unsafe {
+        const function = pointerFromAddress<extern c fn(usize) *void>(create)
+        const context = function(0)
+        if isNull(context) return false
+        computeCall = call
+        computeReport = report
+        computeContext = pointerAddress(context)
+        return true
+    }
+    false
+}
+
+fn ownsDefaultContext() bool {
+    // SAFETY: a null context selects the default main context.
+    unsafe {
+        return ownsMainContext(null<*void>()) != 0
+    }
+    false
+}
+
+fn scheduleComputeFlush(compute Compute) void {
+    // SAFETY: only the main thread reads and writes the flag.
+    unsafe {
+        if computeFlushArmed != 0 return
+        computeFlushArmed = 1
+    }
+    discard glib.TimeoutAddFull(
+        0,
+        1000,
+        fn() bool capture(compute) {
+            // SAFETY: only the main thread reads and writes the flag.
+            unsafe {
+                computeFlushArmed = 0
+            }
+            compute.flush()
+            false
+        }
+    )
+}
+
+fn newComputeSlot() usize {
+    // SAFETY: calloc returns zeroed memory for four words, or null.
+    unsafe {
+        const memory = allocate(4, 8)
+        if isNull(memory) {
+            panic("out of memory")
+        }
+        return pointerAddress(memory)
+    }
+    0
+}
+
+fn slotWord(slot usize, index usize) u64 {
+    // SAFETY: the slot holds four words and stays alive while it is used.
+    unsafe {
+        return *pointerFromAddress<*u64>(slot + index * 8)
+    }
+    0
+}
+
+fn setSlotWord(slot usize, index usize, value u64) void {
+    // SAFETY: the slot holds four words and stays alive while it is used.
+    unsafe {
+        *pointerFromAddress<*u64>(slot + index * 8) = value
+    }
+}
+
+fn releaseComputeSlot(slot usize) void {
+    const data = usize.From(slotWord(slot, 0))
+    if data != 0 {
+        releaseRaw(data)
+    }
+    releaseRaw(slot)
+}
+
+fn fillComputeSlot(
+    slot usize,
+    output *void,
+    length usize,
+    produce fn() own bytes.Bytes
+) i32 {
+    if slotWord(slot, 2) == 0 {
+        const produced = produce()
+        const size = produced.Len() else {
+            return -1
+        }
+        setSlotWord(slot, 0, u64.From(rawCopyOf(produced, size)))
+        setSlotWord(slot, 1, size)
+        setSlotWord(slot, 2, 1)
+    }
+    const stored = usize.From(slotWord(slot, 1))
+    if slotWord(slot, 3) != 0 {
+        if length < 4 return -1
+        const counted = u32.From(slotWord(slot, 1)) else {
+            return -1
+        }
+        var size = counted
+        // SAFETY: output holds at least four bytes, checked above.
+        unsafe {
+            copyMemory(output, pointerCast<*void>(addressOf(size)), 4)
+        }
+        return 0
+    }
+    if length != stored return -1
+    if length == 0 return 0
+    // SAFETY: output and the stored copy both hold length bytes.
+    unsafe {
+        copyMemory(
+            output,
+            pointerFromAddress<*void>(usize.From(slotWord(slot, 0))),
+            length
+        )
+    }
+    0
+}
+
+fn producedBytes(
+    slot usize,
+    function extern c fn(*void, *void, usize) i32,
+    data *void
+) own bytes.Bytes {
+    var size u32 = 0
+    setSlotWord(slot, 3, 1)
+    // SAFETY: the callback belongs to this call and size holds four bytes.
+    unsafe {
+        discard function(data, pointerCast<*void>(addressOf(size)), 4)
+    }
+    if slotWord(slot, 2) == 0 return bytes.FromText("")
+    rawToBytes(usize.From(slotWord(slot, 0)), slotWord(slot, 1))
+}
+
+fn newRaw(size u64) usize {
+    const count = usize.From(size)
+    // SAFETY: calloc returns zeroed memory or null, checked here.
+    unsafe {
+        const memory = allocate(maxSize(count, 1), 1)
+        if isNull(memory) {
+            panic("out of memory")
+        }
+        return pointerAddress(memory)
+    }
+    0
+}
+
+fn releaseRaw(address usize) void {
+    // SAFETY: the address came from calloc in this file.
+    unsafe {
+        release(pointerFromAddress<*void>(address))
+    }
+}
+
+fn rawCopyOf(value bytes.Bytes, size u64) usize {
+    const address = newRaw(size)
+    // SAFETY: the buffer holds size bytes.
+    unsafe {
+        discard value.CopyToRaw(pointerFromAddress<*u8>(address), size)
+    }
+    address
+}
+
+fn rawToBytes(address usize, size u64) own bytes.Bytes {
+    // SAFETY: the buffer holds size bytes.
+    unsafe {
+        const copied = bytes.CopyFromRaw(
+            pointerFromAddress<*const u8>(address),
+            size
+        ) else {
+            return bytes.FromText("")
+        }
+        return $copied
+    }
+    bytes.FromText("")
+}
+
+fn maxSize(left usize, right usize) usize {
+    if left > right return left
+    right
+}

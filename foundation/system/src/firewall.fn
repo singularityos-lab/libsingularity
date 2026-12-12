@@ -1,0 +1,217 @@
+package singularity.system
+
+import std.format
+import std.text
+import keyfile
+import texts
+import xdg
+
+// Names where the firewall puts this machine.
+enum FirewallProfile {
+    // Trusts the network.
+    Home
+    // Distrusts the network.
+    Public
+    // Uses a zone the desktop does not name.
+    Other
+}
+
+methods FirewallProfile {
+    // Returns the profile id.
+    fn Id(self) String {
+        match self {
+            Home: "home"
+            Public: "public"
+            Other: "other"
+        }
+    }
+}
+
+// Describes ports opened for an app or a service.
+struct FirewallRule {
+    // Holds the rule id.
+    Id String
+    // Holds the name shown for the rule.
+    Label String
+    // Holds the ports, such as 22/tcp or 6000-6010/udp.
+    Ports texts.List
+    // Tells whether the ports open on public networks too.
+    PublicToo bool
+    // Tells whether the desktop made the rule and may remove it.
+    Removable bool
+
+    // Returns the ports as people read them, such as 22 TCP, 53 UDP.
+    fn PortsText(self) String {
+        var shown = texts.NewList()
+        var index = 0
+        while index < self.Ports.Len() {
+            const port = texts.Replace(self.Ports.At(index), "/", " ")
+            shown.Append(upperAscii(port))
+            index += 1
+        }
+        texts.Join(shown, ", ")
+    }
+}
+
+// Returns a value of [Firewall] in singularity/firewall.conf from the
+// system config directories and /etc, or a fallback.
+fn FirewallConfigValue(key String, fallback String) String {
+    var directories = xdg.ConfigDirectories()
+    directories.Append("/etc")
+    var index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/singularity/firewall.conf"
+        index += 1
+        const file = keyfile.Open(path, keyfile.NoFlags()) else {
+            continue
+        }
+        const value = file.String("Firewall", key) else {
+            return text.Copy(fallback)
+        }
+        return texts.Trim(value)
+    }
+    text.Copy(fallback)
+}
+
+// Tells whether a rule id is 1 to 32 lowercase letters, digits or dashes.
+fn ValidFirewallId(id String) bool {
+    const length = text.ByteLen(id)
+    if length == 0 || length > 32 return false
+    var index u64 = 0
+    while index < length {
+        const code = texts.ByteAt(id, index)
+        index += 1
+        const letter = code >= 97 && code <= 122
+        const digit = code >= 48 && code <= 57
+        if !letter && !digit && code != 45 return false
+    }
+    true
+}
+
+// Holds a parsed port range.
+struct PortRange {
+    // Holds the first port.
+    First i64
+    // Holds the last port.
+    Last i64
+    // Holds tcp or udp.
+    Protocol String
+}
+
+// Parses a port such as 22/tcp or 6000-6010/udp.
+fn ParseFirewallPort(port String) Option<PortRange> {
+    const parts = texts.Split(texts.Lower(texts.Trim(port)), 47)
+    if parts.Len() != 2 return .None
+    const protocol = parts.At(1)
+    if protocol != "tcp" && protocol != "udp" return .None
+    const range = texts.Split(parts.At(0), 45)
+    if range.Len() < 1 || range.Len() > 2 return .None
+    const first = texts.ParseUnsigned(range.At(0), 10, 32) else {
+        return .None
+    }
+    var last = first
+    if range.Len() == 2 {
+        const parsed = texts.ParseUnsigned(range.At(1), 10, 32) else {
+            return .None
+        }
+        last = parsed
+    }
+    if first < 1 || last > 65535 || first > last return .None
+    if range.Len() == 2 && first == last return .None
+    .Some(
+        PortRange {
+            First = signedOf(first)
+            Last = signedOf(last)
+            Protocol = text.Copy(protocol)
+        }
+    )
+}
+
+// Tells whether every port of a non-empty list parses.
+fn ValidFirewallPorts(ports texts.List) bool {
+    if ports.Len() == 0 return false
+    var index = 0
+    while index < ports.Len() {
+        match ParseFirewallPort(ports.At(index)) {
+            Some(range): {
+                discard range
+            }
+            None: {
+                return false
+            }
+        }
+        index += 1
+    }
+    true
+}
+
+// Returns the ports in the form the Sinty firewall takes, comma separated
+// and normalized; invalid ports are left out.
+fn FirewallPortSpec(ports texts.List) String {
+    var parts = texts.NewList()
+    var index = 0
+    while index < ports.Len() {
+        match ParseFirewallPort(ports.At(index)) {
+            Some(range): {
+                parts.Append(portText(range) + "/" + range.Protocol)
+            }
+            None: {}
+        }
+        index += 1
+    }
+    texts.Join(parts, ",")
+}
+
+fn portText(range PortRange) String {
+    if range.First == range.Last return format.I64(range.First)
+    format.I64(range.First) + "-" + format.I64(range.Last)
+}
+
+// Returns a port range as firewalld writes it, such as 22 or 6000-6010.
+fn FirewallPortNumber(range PortRange) String {
+    portText(range)
+}
+
+// Cleans a rule name: no control characters, quotes or backslashes, at
+// most 64 characters, App when nothing is left.
+fn CleanFirewallLabel(label String) String {
+    var clean = ""
+    var index u64 = 0
+    const length = text.ByteLen(label)
+    while index < length {
+        const at = index
+        const rune = texts.RuneAt(label, at)
+        index += rune.Width
+        const code = rune.Code
+        if code < 32 || code == 34 || code == 92 || code == 127 continue
+        clean += texts.FromCode(code)
+    }
+    var trimmed = texts.Trim(clean)
+    while runeCount(trimmed) > 64 {
+        trimmed = dropLastRune(trimmed)
+    }
+    if trimmed == "" return "App"
+    trimmed
+}
+
+fn runeCount(value String) i32 {
+    var count = 0
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        const width = texts.RuneAt(value, index).Width
+        index += width
+        count += 1
+    }
+    count
+}
+
+fn dropLastRune(value String) String {
+    var last u64 = 0
+    var index u64 = 0
+    while index < text.ByteLen(value) {
+        last = index
+        const width = texts.RuneAt(value, index).Width
+        index += width
+    }
+    texts.Slice(value, 0, last)
+}

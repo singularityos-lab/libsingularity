@@ -1,0 +1,928 @@
+package singularity.system
+
+import std.collections
+import std.format
+import std.fs
+import std.parse
+import std.text
+import reals
+import texts
+
+fn copyReadings(
+    &queue collections.Queue<SensorReading>
+) own collections.Queue<SensorReading> {
+    var copied = collections.NewQueue<SensorReading>()
+    const count = queue.Len()
+    var index = 0
+    while index < count {
+        match queue.Dequeue() {
+            Some(reading): {
+                copied.Enqueue(reading.Copy())
+                queue.Enqueue($reading)
+            }
+            None: {}
+        }
+        index += 1
+    }
+    $copied
+}
+
+fn readingAt(
+    &queue collections.Queue<SensorReading>,
+    wanted i32
+) SensorReading {
+    var found = NewSensorReading("", 0, .System, 0, false)
+    const count = queue.Len()
+    var index = 0
+    while index < count {
+        match queue.Dequeue() {
+            Some(reading): {
+                if index == wanted {
+                    found = reading.Copy()
+                }
+                queue.Enqueue($reading)
+            }
+            None: {}
+        }
+        index += 1
+    }
+    found
+}
+
+fn replaceReading(
+    &queue collections.Queue<SensorReading>,
+    wanted i32,
+    fresh SensorReading
+) void {
+    const count = queue.Len()
+    var index = 0
+    while index < count {
+        match queue.Dequeue() {
+            Some(reading): {
+                if index == wanted {
+                    queue.Enqueue(fresh.Copy())
+                } else {
+                    queue.Enqueue($reading)
+                }
+            }
+            None: {}
+        }
+        index += 1
+    }
+}
+
+// Names a sensor kind from the chip name and the label of a sensor.
+fn ClassifySensor(
+    chip String,
+    label String,
+    cpuHint String,
+    gpuHint String
+) SensorKind {
+    var joined = text.Copy(chip)
+    if label != "" {
+        joined = chip + " " + label
+    }
+    if hinted(joined, gpuHint) return .Gpu
+    if hinted(joined, cpuHint) return .Cpu
+    classifyChip(chip, label, joined)
+}
+
+fn hinted(joined String, hint String) bool {
+    hint != "" && text.Contains(joined, hint)
+}
+
+fn classifyChip(chip String, label String, joined String) SensorKind {
+    const gpuChips = "amdgpu,radeon,nouveau,i915,xe,panfrost,panthor,mali," +
+        "lima,v3d,vc4,gpu-thermal,gpu-therm,gpu"
+    if matchesAny(chip, wordsOf(gpuChips)) return .Gpu
+    const cpuChips = "coretemp,k10temp,zenpower,x86_pkg_temp,cpu_thermal," +
+        "cpu-thermal,soc_thermal,soc-thermal,cpu-therm,tj-thermal,cpu," +
+        "cluster,armada_thermal,imx_thermal,sun4i-ts,scpi-sensors"
+    if matchesAny(chip, wordsOf(cpuChips)) return .Cpu
+    const die = !matchesAny(label, wordsOf("vrm,vrout,vddq,ambient"))
+    if label != "" && die {
+        if matchesAny(label, wordsOf("gpu")) return .Gpu
+        const cpuLabels = "package id,tctl,tdie,tccd,core ,cpu"
+        if matchesAny(label, wordsOf(cpuLabels)) return .Cpu
+    }
+    classifyOther(joined)
+}
+
+fn classifyOther(joined String) SensorKind {
+    if matchesAny(joined, wordsOf("npu,aipu")) return .Npu
+    if matchesAny(joined, wordsOf("vpu,amvx,venc,vdec")) return .Vpu
+    if matchesAny(joined, wordsOf("ddr,dram,dimm,lpddr")) return .Memory
+    if matchesAny(joined, wordsOf("nvme,drivetemp,sd_,ssd")) return .Storage
+    const network = "r8169,r8125,mt7921,iwlwifi,phy,eth,enp,wlan"
+    if matchesAny(joined, wordsOf(network)) return .Network
+    if matchesAny(joined, wordsOf("pcb,soc_,acpitz,board")) return .Board
+    .System
+}
+
+fn lineOr(path String, fallback String) String {
+    match firstLine(path) {
+        Some(value): value
+        None: text.Copy(fallback)
+    }
+}
+
+fn hwmonLimit(base String, stem String) i32 {
+    const suffixes = ["_crit", "_max"]
+    for suffix in suffixes {
+        match firstLine(base + "/" + stem + suffix) {
+            Some(raw): {
+                const value = leadingInt(raw)
+                if plausible(value) return value
+            }
+            None: {}
+        }
+    }
+    0
+}
+
+fn thermalLimit(base String) i32 {
+    var best = 0
+    var index = 0
+    while index < 16 {
+        const trip = base + "/trip_point_" + format.I32(index)
+        index += 1
+        const kind = texts.Lower(lineOr(trip + "_type", ""))
+        if kind != "critical" continue
+        match firstLine(trip + "_temp") {
+            Some(raw): {
+                const value = leadingInt(raw)
+                if plausible(value) && (best == 0 || value < best) {
+                    best = value
+                }
+            }
+            None: {}
+        }
+    }
+    best
+}
+
+fn stemOf(entry String, prefix String, suffix String) String {
+    if !text.StartsWith(entry, prefix) return ""
+    if !text.EndsWith(entry, suffix) return ""
+    texts.Slice(entry, 0, text.ByteLen(entry) - text.ByteLen(suffix))
+}
+
+fn collectHwmon(
+    directory String,
+    cpuHint String,
+    gpuHint String
+) own collections.Queue<SensorReading> {
+    var found = collections.NewQueue<SensorReading>()
+    const nodes = DirectoryNames(directory)
+    var index = 0
+    while index < nodes.Len() {
+        const base = directory + "/" + nodes.At(index)
+        const chip = lineOr(base + "/name", nodes.At(index))
+        index += 1
+        const entries = DirectoryNames(base)
+        var position = 0
+        while position < entries.Len() {
+            const stem = stemOf(entries.At(position), "temp", "_input")
+            const raw = lineOr(base + "/" + entries.At(position), "")
+            position += 1
+            if stem == "" || raw == "" continue
+            const millidegrees = leadingInt(raw)
+            if !plausible(millidegrees) continue
+            const label = lineOr(base + "/" + stem + "_label", "")
+            var name = text.Copy(chip)
+            if label != "" {
+                name = chip + " " + label
+            }
+            found.Enqueue(
+                NewSensorReading(
+                    name,
+                    millidegrees,
+                    ClassifySensor(chip, label, cpuHint, gpuHint),
+                    hwmonLimit(base, stem),
+                    label != ""
+                )
+            )
+        }
+    }
+    $found
+}
+
+fn collectThermal(
+    directory String,
+    cpuHint String,
+    gpuHint String
+) own collections.Queue<SensorReading> {
+    var found = collections.NewQueue<SensorReading>()
+    const nodes = DirectoryNames(directory)
+    var index = 0
+    while index < nodes.Len() {
+        const node = nodes.At(index)
+        index += 1
+        if !text.StartsWith(node, "thermal_zone") continue
+        const base = directory + "/" + node
+        const zone = lineOr(base + "/type", "")
+        const raw = lineOr(base + "/temp", "")
+        if zone == "" || raw == "" continue
+        const millidegrees = leadingInt(raw)
+        if !plausible(millidegrees) continue
+        found.Enqueue(
+            NewSensorReading(
+                zone,
+                millidegrees,
+                ClassifySensor(zone, "", cpuHint, gpuHint),
+                thermalLimit(base),
+                false
+            )
+        )
+    }
+    $found
+}
+
+fn squashed(value String) String {
+    const lower = texts.Lower(value)
+    texts.Replace(
+        texts.Replace(texts.Replace(lower, "-", ""), "_", ""),
+        " ",
+        ""
+    )
+}
+
+// Tells whether two sensor names differ only in case and separators.
+fn SameSensor(left String, right String) bool {
+    squashed(left) == squashed(right)
+}
+
+fn mergeZone(
+    &found collections.Queue<SensorReading>,
+    $zone SensorReading
+) void {
+    var upgrade = -1
+    var bestDelta = 2147483647
+    var duplicate = false
+    const count = found.Len()
+    var index = 0
+    while index < count {
+        const reading = readingAt(&found, index)
+        index += 1
+        if !SameSensor(reading.Label, zone.Label) continue
+        duplicate = true
+        if reading.LimitIsReported continue
+        const delta = absInt(reading.Millidegrees - zone.Millidegrees)
+        if delta < bestDelta {
+            bestDelta = delta
+            upgrade = index - 1
+        }
+    }
+    if upgrade >= 0 {
+        replaceReading(&found, upgrade, zone)
+        return
+    }
+    if !duplicate {
+        found.Enqueue($zone)
+    }
+}
+
+fn lendLimits(&found collections.Queue<SensorReading>) void {
+    var used = texts.NewList()
+    const count = found.Len()
+    var index = 0
+    while index < count {
+        const reading = readingAt(&found, index)
+        if reading.IsLabelled && !reading.LimitIsReported {
+            const donor = limitDonor(&found, reading, used)
+            if donor >= 0 {
+                const twin = readingAt(&found, donor)
+                replaceReading(
+                    &found,
+                    index,
+                    NewSensorReading(
+                        reading.Label,
+                        reading.Millidegrees,
+                        reading.Kind,
+                        twin.LimitMillidegrees,
+                        true
+                    )
+                )
+                used.Append(format.I32(donor))
+            }
+        }
+        index += 1
+    }
+}
+
+fn limitDonor(
+    &found collections.Queue<SensorReading>,
+    reading SensorReading,
+    used texts.List
+) i32 {
+    const count = found.Len()
+    var index = 0
+    while index < count {
+        const twin = readingAt(&found, index)
+        index += 1
+        if used.Contains(format.I32(index - 1)) continue
+        if twin.IsLabelled || !twin.LimitIsReported continue
+        const same = twin.Kind.Same(reading.Kind)
+        if same && twin.Millidegrees == reading.Millidegrees return index - 1
+    }
+    -1
+}
+
+fn dropShadowed(
+    &found collections.Queue<SensorReading>
+) own collections.Queue<SensorReading> {
+    var kept = collections.NewQueue<SensorReading>()
+    const count = found.Len()
+    var index = 0
+    while index < count {
+        const candidate = readingAt(&found, index)
+        index += 1
+        if candidate.IsLabelled || !shadowed(&found, candidate) {
+            kept.Enqueue(candidate.Copy())
+        }
+    }
+    $kept
+}
+
+fn shadowed(
+    &found collections.Queue<SensorReading>,
+    candidate SensorReading
+) bool {
+    const count = found.Len()
+    var index = 0
+    while index < count {
+        const other = readingAt(&found, index)
+        index += 1
+        const same = other.Kind.Same(candidate.Kind)
+        if other.IsLabelled && same {
+            if other.Millidegrees == candidate.Millidegrees return true
+        }
+    }
+    false
+}
+
+fn readNumber(path String, fallback i32) i32 {
+    const raw = lineOr(path, "")
+    if raw == "" return fallback
+    const parsed = parse.I64(raw) else {
+        return fallback
+    }
+    intOf(parsed)
+}
+
+fn exists(path String) bool {
+    const found = fs.Exists(path) else {
+        return false
+    }
+    found
+}
+
+fn pwmChannelOf(base String, channel i32) i32 {
+    if exists(base + "/pwm" + format.I32(channel)) return channel
+    const single = exists(base + "/pwm1") && !exists(base + "/pwm2")
+    if single return 1
+    0
+}
+
+fn collectFans(directory String) own collections.Queue<FanReading> {
+    var found = collections.NewQueue<FanReading>()
+    const nodes = sortedTexts(DirectoryNames(directory))
+    var index = 0
+    while index < nodes.Len() {
+        const base = directory + "/" + nodes.At(index)
+        const chip = lineOr(base + "/name", nodes.At(index))
+        index += 1
+        const entries = fanEntries(base)
+        var position = 0
+        while position < entries.Len() {
+            const stem = entries.At(position)
+            position += 1
+            const raw = lineOr(base + "/" + stem + "_input", "")
+            if raw == "" continue
+            const rpm = leadingInt(raw)
+            if rpm < 0 continue
+            const channel = leadingInt(texts.Slice(stem, 3, text.ByteLen(stem)))
+            const label = lineOr(base + "/" + stem + "_label", "")
+            var name = chip + " " + stem
+            if label != "" {
+                name = chip + " " + label
+            }
+            const pwmChannel = pwmChannelOf(base, channel)
+            var pwm = -1
+            var enable = -1
+            if pwmChannel > 0 {
+                const pwmPath = base + "/pwm" + format.I32(pwmChannel)
+                pwm = readNumber(pwmPath, -1)
+                enable = readNumber(pwmPath + "_enable", -1)
+            }
+            found.Enqueue(
+                FanReading {
+                    Label = name
+                    Rpm = rpm
+                    Chip = text.Copy(chip)
+                    HwmonPath = text.Copy(base)
+                    Channel = channel
+                    PwmChannel = pwmChannel
+                    Pwm = pwm
+                    PwmEnable = enable
+                }
+            )
+        }
+    }
+    $found
+}
+
+fn fanEntries(base String) texts.List {
+    var stems = texts.NewList()
+    var numbers = texts.NewList()
+    const entries = DirectoryNames(base)
+    var index = 0
+    while index < entries.Len() {
+        const stem = stemOf(entries.At(index), "fan", "_input")
+        index += 1
+        if stem == "" continue
+        stems.Append(text.Copy(stem))
+        numbers.Append(
+            texts.PadLeft(texts.Slice(stem, 3, text.ByteLen(stem)), 8)
+        )
+    }
+    var ordered = texts.NewList()
+    const sorted = sortedTexts(numbers)
+    index = 0
+    while index < sorted.Len() {
+        const wanted = "fan" + texts.Trim(sorted.At(index))
+        index += 1
+        if stems.Contains(wanted) && !ordered.Contains(wanted) {
+            ordered.Append($wanted)
+        }
+    }
+    ordered
+}
+
+fn sortedTexts(values texts.List) texts.List {
+    var list = collections.NewList<String>()
+    var index = values.Len() - 1
+    while index >= 0 {
+        list.PushFront(text.Copy(values.At(index)))
+        index -= 1
+    }
+    var ordered = collections.Sort<String>(
+        $list,
+        fn(left String, right String) i32 {
+            text.Compare(left, right)
+        }
+    )
+    var sorted = texts.NewList()
+    while true {
+        match ordered.PopFront() {
+            Some(value): sorted.Append($value)
+            None: {
+    break
+}
+        }
+    }
+    sorted
+}
+
+fn collectPower(directory String) own collections.Queue<PowerReading> {
+    var found = collections.NewQueue<PowerReading>()
+    const nodes = DirectoryNames(directory)
+    var index = 0
+    while index < nodes.Len() {
+        const base = directory + "/" + nodes.At(index)
+        const chip = lineOr(base + "/name", nodes.At(index))
+        index += 1
+        var direct = texts.NewList()
+        const entries = DirectoryNames(base)
+        var position = 0
+        while position < entries.Len() {
+            const stem = stemOf(entries.At(position), "power", "_input")
+            const raw = lineOr(base + "/" + entries.At(position), "")
+            position += 1
+            if stem == "" || raw == "" continue
+            const microwatts = leadingLong(raw)
+            if microwatts <= 0 continue
+            direct.Append(texts.Slice(stem, 5, text.ByteLen(stem)))
+            const label = lineOr(base + "/" + stem + "_label", "")
+            var name = text.Copy(chip)
+            if label != "" {
+                name = chip + " " + label
+            }
+            found.Enqueue(
+                PowerReading {
+                    Label = name
+                    Milliwatts = intOf(microwatts / 1000)
+                }
+            )
+        }
+        derivedPower(base, chip, direct, &found)
+    }
+    $found
+}
+
+fn derivedPower(
+    base String,
+    chip String,
+    direct texts.List,
+    &found collections.Queue<PowerReading>
+) void {
+    var channel = 1
+    while channel <= 8 {
+        const number = format.I32(channel)
+        channel += 1
+        if direct.Contains(number) continue
+        const volts = lineOr(base + "/in" + number + "_input", "")
+        const amps = lineOr(base + "/curr" + number + "_input", "")
+        if volts == "" || amps == "" continue
+        const millivolts = leadingInt(volts)
+        const milliamps = leadingInt(amps)
+        if millivolts <= 0 || milliamps <= 0 continue
+        const label = lineOr(base + "/curr" + number + "_label", "")
+        var name = chip + " ch" + number
+        if label != "" {
+            name = chip + " " + label
+        }
+        found.Enqueue(
+            PowerReading {
+                Label = name
+                Milliwatts = millivolts * milliamps / 1000
+            }
+        )
+    }
+}
+
+fn policyMaxKhz(policy String) i32 {
+    const names = ["cpuinfo_max_freq", "scaling_max_freq"]
+    for name in names {
+        const khz = leadingInt(lineOr(policy + "/" + name, ""))
+        if khz > 0 return khz
+    }
+    0
+}
+
+fn clocksFromCpuinfo(path String) own collections.Queue<ClockReading> {
+    var found = collections.NewQueue<ClockReading>()
+    const lines = texts.Lines(lineOr(path, ""))
+    var index = 0
+    var number = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if !text.StartsWith(texts.Lower(line), "cpu mhz") continue
+        const parts = texts.Cut(line, ":")
+        if !parts.Found continue
+        const mhz = parse.F64(texts.Trim(parts.After)) else {
+            continue
+        }
+        const whole = intOf(reals.Whole(mhz))
+        if whole > 0 {
+            found.Enqueue(
+                ClockReading {
+                    Label = "cpu" + format.I32(number)
+                    Khz = whole * 1000
+                    MaxKhz = 0
+                }
+            )
+            number += 1
+        }
+    }
+    $found
+}
+
+fn collectClocks(root String) own collections.Queue<ClockReading> {
+    const directory = root + "/sys/devices/system/cpu/cpufreq"
+    var list = collections.NewList<ClockReading>()
+    const nodes = DirectoryNames(directory)
+    var index = 0
+    var count = 0
+    while index < nodes.Len() {
+        const node = nodes.At(index)
+        index += 1
+        if !text.StartsWith(node, "policy") continue
+        const policy = directory + "/" + node
+        const raw = lineOr(policy + "/scaling_cur_freq", "")
+        if raw == "" continue
+        const khz = leadingInt(raw)
+        if khz <= 0 continue
+        list.PushFront(
+            ClockReading {
+                Label = text.Copy(node)
+                Khz = khz
+                MaxKhz = policyMaxKhz(policy)
+            }
+        )
+        count += 1
+    }
+    if count == 0 return clocksFromCpuinfo(root + "/proc/cpuinfo")
+    var ordered = collections.Sort<ClockReading>(
+        $list,
+        fn(left ClockReading, right ClockReading) i32 {
+            right.Khz - left.Khz
+        }
+    )
+    var found = collections.NewQueue<ClockReading>()
+    while true {
+        match ordered.PopFront() {
+            Some(clock): found.Enqueue($clock)
+            None: {
+    break
+}
+        }
+    }
+    $found
+}
+
+fn isCard(node String) bool {
+    text.StartsWith(node, "card") && !text.Contains(node, "-")
+}
+
+fn amdGpuUtilization(directory String) f64 {
+    var best = -1.0
+    const nodes = DirectoryNames(directory)
+    var index = 0
+    while index < nodes.Len() {
+        const node = nodes.At(index)
+        index += 1
+        if !isCard(node) continue
+        const path = directory + "/" + node + "/device/gpu_busy_percent"
+        const raw = lineOr(path, "")
+        if raw == "" continue
+        const parsed = parse.F64(raw) else {
+            continue
+        }
+        const value = parsed / 100.0
+        if value >= 0.0 && value > best {
+            best = reals.Clamped(value, 0.0, 1.0)
+        }
+    }
+    best
+}
+
+struct vramTotals {
+    Used i64
+    Total i64
+}
+
+fn amdVram(directory String) vramTotals {
+    var used i64 = -1
+    var total i64 = -1
+    const nodes = DirectoryNames(directory)
+    var index = 0
+    while index < nodes.Len() {
+        const node = nodes.At(index)
+        index += 1
+        if !isCard(node) continue
+        const device = directory + "/" + node + "/device/"
+        const rawUsed = lineOr(device + "mem_info_vram_used", "")
+        const rawTotal = lineOr(device + "mem_info_vram_total", "")
+        if rawUsed == "" || rawTotal == "" continue
+        used = atLeastZero(used) + leadingLong(rawUsed)
+        total = atLeastZero(total) + leadingLong(rawTotal)
+    }
+    vramTotals { Used = used Total = total }
+}
+
+fn isDigitCode(code u64) bool {
+    code >= 48 && code <= 57
+}
+
+// Parses an fdinfo memory value such as "1024 KiB" into bytes.
+fn ParseFdinfoBytes(value String) i64 {
+    const parts = texts.Fields(value)
+    if parts.Len() == 0 return 0
+    const amount = leadingLong(parts.At(0))
+    var unit = ""
+    if parts.Len() > 1 {
+        unit = parts.At(parts.Len() - 1)
+    }
+    if unit == "KiB" return amount * 1024
+    if unit == "MiB" return amount * 1048576
+    if unit == "GiB" return amount * 1073741824
+    amount
+}
+
+struct drmClient {
+    Driver String
+    Device String
+    Client String
+    Resident i64
+    Legacy i64
+    Engines TextMap
+    Capacities TextMap
+}
+
+fn parseFdinfo(contents String) drmClient {
+    var client = drmClient {
+        Driver = ""
+        Device = ""
+        Client = ""
+        Resident = -1
+        Legacy = 0
+        Engines = NewTextMap()
+        Capacities = NewTextMap()
+    }
+    const lines = texts.Lines(contents)
+    var index = 0
+    while index < lines.Len() {
+        const parts = texts.Cut(lines.At(index), ":")
+        index += 1
+        if !parts.Found continue
+        const key = texts.Trim(parts.Before)
+        const value = texts.Trim(parts.After)
+        applyFdinfoLine(&client, key, value)
+    }
+    client
+}
+
+fn applyFdinfoLine(&client drmClient, key String, value String) void {
+    if key == "drm-driver" {
+        client.Driver = text.Copy(value)
+        return
+    }
+    if key == "drm-pdev" {
+        client.Device = text.Copy(value)
+        return
+    }
+    if key == "drm-client-id" {
+        client.Client = text.Copy(value)
+        return
+    }
+    const size = text.ByteLen(key)
+    if key == "drm-memory-vram" || key == "drm-memory-gtt" {
+        client.Legacy += ParseFdinfoBytes(value)
+        return
+    }
+    if text.StartsWith(key, "drm-resident-") {
+        client.Resident = atLeastZero(client.Resident) +
+            ParseFdinfoBytes(value)
+        return
+    }
+    if text.StartsWith(key, "drm-engine-capacity-") {
+        const engine = texts.Slice(key, 20, size)
+        client.Capacities.Set(engine, texts.Cut(value, " ").Before)
+        return
+    }
+    if text.StartsWith(key, "drm-engine-") {
+        const engine = texts.Slice(key, 11, size)
+        client.Engines.Set(engine, texts.Cut(value, " ").Before)
+    }
+}
+
+fn addEngines(
+    key String,
+    client drmClient,
+    &counters TextMap,
+    &capacities TextMap
+) void {
+    var index = 0
+    while index < client.Engines.Len() {
+        const engine = client.Engines.KeyAt(index)
+        counters.Set(key + "|" + engine, client.Engines.ValueAt(index))
+        index += 1
+        const engineKey = client.Device + "|" + engine
+        var capacity i64 = 1
+        if client.Capacities.Has(engine) {
+            capacity = leadingLong(client.Capacities.Get(engine))
+        }
+        const known = capacities.Has(engineKey)
+        if !known || capacity > leadingLong(capacities.Get(engineKey)) {
+            capacities.Set(engineKey, format.I64(capacity))
+        }
+    }
+}
+
+fn lastBar(value String) i64 {
+    var position = text.ByteLen(value)
+    while position > 0 {
+        position -= 1
+        if texts.ByteAt(value, position) == 124 return signedOf(position)
+    }
+    -1
+}
+
+// Sums the busy time of each device engine since the previous sample.
+//
+// Counter keys are driver|device|client|engine; the result maps
+// device|engine to the nanoseconds the engine was busy.
+fn engineDeltas(counters TextMap, previous TextMap) TextMap {
+    var deltas = NewTextMap()
+    var index = 0
+    while index < counters.Len() {
+        const key = counters.KeyAt(index)
+        const value = unsignedOf(leadingLong(counters.ValueAt(index)))
+        index += 1
+        if !previous.Has(key) continue
+        const before = unsignedOf(leadingLong(previous.Get(key)))
+        if value < before continue
+        const parts = texts.Split(key, 124)
+        if parts.Len() < 4 continue
+        const engine = parts.At(1) + "|" + parts.At(parts.Len() - 1)
+        var total = value - before
+        if deltas.Has(engine) {
+            total += unsignedOf(leadingLong(deltas.Get(engine)))
+        }
+        deltas.Set(engine, format.U64(total))
+    }
+    deltas
+}
+
+extern c fn nvidiaQuery(list **void) i32 as sinty_gpu_nvidia
+
+extern c fn nvidiaCount(list *void) usize as sinty_gpu_nvidia_list_count
+
+extern c fn nvidiaAt(
+    list *void,
+    index usize
+) *const u8 as sinty_gpu_nvidia_list_at
+
+extern c fn nvidiaFree(list *void) void as sinty_gpu_nvidia_list_free
+
+fn nvidiaSampleAt(record *const u8) NvidiaSample {
+    const power = atI32(record, 8)
+    const load = atI32(record, 12)
+    var watts = 0.0
+    if power > 0 {
+        watts = realInt(power) / 1000.0
+    }
+    var utilization = -1.0
+    if load >= 0 {
+        utilization = realInt(load) / 100.0
+    }
+    NvidiaSample {
+        Name = texts.Trim(atText(record, 32))
+        Celsius = atI32(record, 0)
+        Watts = watts
+        Utilization = utilization
+        VramUsed = atI64(record, 16)
+        VramTotal = atI64(record, 24)
+    }
+}
+
+// Samples the NVIDIA boards through NVML, or nothing when it cannot.
+fn QueryNvidia() Option<own collections.Queue<NvidiaSample>> {
+    // SAFETY: the slot receives a list the core allocates and frees here.
+    unsafe {
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = nvidiaQuery(slot)
+        const list = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        if code != 0 || isNull(list) return .None
+        var samples = collections.NewQueue<NvidiaSample>()
+        const count = nvidiaCount(list)
+        var index usize = 0
+        while index < count {
+            samples.Enqueue(nvidiaSampleAt(nvidiaAt(list, index)))
+            index += 1
+        }
+        nvidiaFree(list)
+        return .Some($samples)
+    }
+}
+
+// Parses nvidia-smi CSV lines of name, temperature, fan, power, load,
+// used and total memory in MiB.
+fn ParseNvidiaCsv(csv String) own collections.Queue<NvidiaSample> {
+    var samples = collections.NewQueue<NvidiaSample>()
+    const lines = texts.Lines(csv)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        if texts.Trim(line) == "" continue
+        const fields = texts.Split(line, 44)
+        const count = fields.Len()
+        if count < 2 continue
+        var watts = 0.0
+        if count >= 4 {
+            watts = realOf(fields.At(3))
+        }
+        var utilization = -1.0
+        if count >= 5 {
+            utilization = realOf(fields.At(4)) / 100.0
+        }
+        var used i64 = -1
+        var total i64 = -1
+        if count >= 7 {
+            used = leadingLong(fields.At(5)) * 1048576
+            total = leadingLong(fields.At(6)) * 1048576
+        }
+        samples.Enqueue(
+            NvidiaSample {
+                Name = texts.Trim(fields.At(0))
+                Celsius = leadingInt(fields.At(1))
+                Watts = watts
+                Utilization = utilization
+                VramUsed = used
+                VramTotal = total
+            }
+        )
+    }
+    $samples
+}
+
+fn realOf(raw String) f64 {
+    const parsed = parse.F64(texts.Trim(raw)) else {
+        return 0.0
+    }
+    parsed
+}

@@ -1,0 +1,313 @@
+package singularity.system
+
+import std.bytes
+import std.collections
+import std.fs
+import std.text
+import sit.glib
+import keyfile
+import texts
+import xdg
+
+// Describes a display color profile on disk.
+struct ColorProfile {
+    // Holds the path of the ICC file.
+    Path String
+    // Holds the description the profile carries, or its file name.
+    Title String
+    // Tells whether the profile belongs to the user.
+    User bool
+
+    // Returns an owned copy.
+    fn Copy(self) ColorProfile {
+        ColorProfile {
+            Path = text.Copy(self.Path)
+            Title = text.Copy(self.Title)
+            User = self.User
+        }
+    }
+}
+
+// Reads singularity/color.conf from the user, system and /etc config
+// directories; the first readable one wins.
+fn ColorConfigValue(group String, key String, fallback String) String {
+    var directories = texts.NewList()
+    directories.Append(xdg.ConfigHome())
+    const system = xdg.ConfigDirectories()
+    var index = 0
+    while index < system.Len() {
+        directories.Append(text.Copy(system.At(index)))
+        index += 1
+    }
+    directories.Append("/etc")
+    index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/singularity/color.conf"
+        index += 1
+        const file = keyfile.Open(path, keyfile.NoFlags()) else {
+            continue
+        }
+        const value = file.String(group, key) else {
+            return text.Copy(fallback)
+        }
+        return texts.Trim(value)
+    }
+    text.Copy(fallback)
+}
+
+// Returns the key a display is remembered by: vendor, model and serial,
+// else the connector.
+fn DisplayKey(
+    vendor String,
+    model String,
+    serial String,
+    connector String
+) String {
+    const words = texts.Fields(vendor + " " + model + " " + serial)
+    const key = texts.Join(words, " ")
+    if key == "" return text.Copy(connector)
+    key
+}
+
+fn byteOf(data bytes.Bytes, index u64) u64 {
+    const value = data.At(index) else {
+        return 0
+    }
+    value
+}
+
+fn lengthOf(data bytes.Bytes) u64 {
+    const length = data.Len() else {
+        return 0
+    }
+    length
+}
+
+fn bigEndian32(data bytes.Bytes, at u64) u64 {
+    byteOf(data, at) * 16777216 + byteOf(data, at + 1) * 65536 +
+        byteOf(data, at + 2) * 256 + byteOf(data, at + 3)
+}
+
+fn tagAt(data bytes.Bytes, at u64, tag String) bool {
+    var index u64 = 0
+    while index < 4 {
+        if byteOf(data, at + index) != texts.ByteAt(tag, index) return false
+        index += 1
+    }
+    true
+}
+
+// Tells whether ICC data is a display profile: an acsp file of class mntr.
+fn IsDisplayProfile(data bytes.Bytes) bool {
+    if lengthOf(data) < 128 return false
+    tagAt(data, 36, "acsp") && tagAt(data, 12, "mntr")
+}
+
+fn asciiDescription(data bytes.Bytes, offset u64) String {
+    const length = bigEndian32(data, offset + 8)
+    if length <= 1 || offset + 12 + length > lengthOf(data) return ""
+    const piece = data.Slice(offset + 12, offset + 12 + length - 1) else {
+        return ""
+    }
+    texts.Lossy(piece)
+}
+
+fn unicodeDescription(data bytes.Bytes, offset u64) String {
+    const records = bigEndian32(data, offset + 8)
+    if records == 0 || offset + 28 > lengthOf(data) return ""
+    const length = bigEndian32(data, offset + 20)
+    const start = bigEndian32(data, offset + 24)
+    if offset + start + length > lengthOf(data) return ""
+    var title = ""
+    var index u64 = 0
+    while index + 1 < length {
+        const at = offset + start + index
+        const code = byteOf(data, at) * 256 + byteOf(data, at + 1)
+        if code != 0 {
+            title += texts.FromCode(code)
+        }
+        index += 2
+    }
+    title
+}
+
+fn descriptionAt(data bytes.Bytes, offset u64) String {
+    if tagAt(data, offset, "desc") return asciiDescription(data, offset)
+    if tagAt(data, offset, "mluc") return unicodeDescription(data, offset)
+    ""
+}
+
+fn entryOffset(index u64) u64 {
+    const base u64 = 132
+    const width u64 = 12
+    base + index * width
+}
+
+// Returns the description of an ICC profile, or the fallback.
+fn ProfileTitle(data bytes.Bytes, fallback String) String {
+    const length = lengthOf(data)
+    if length < 132 return text.Copy(fallback)
+    const count = bigEndian32(data, 128)
+    var index u64 = 0
+    while index < count && entryOffset(index + 1) <= length {
+        const entry = entryOffset(index)
+        index += 1
+        if !tagAt(data, entry, "desc") continue
+        const offset = bigEndian32(data, entry + 4)
+        const size = bigEndian32(data, entry + 8)
+        if offset + size > length || size < 12 return text.Copy(fallback)
+        const title = texts.Trim(descriptionAt(data, offset))
+        if title == "" return text.Copy(fallback)
+        return title
+    }
+    text.Copy(fallback)
+}
+
+// Returns where the user keeps color profiles.
+fn UserProfileDirectory() String {
+    xdg.DataHome() + "/icc"
+}
+
+// Lists the places color profiles are searched, the user one first.
+fn ProfileDirectories() texts.List {
+    var directories = texts.NewList()
+    directories.Append(UserProfileDirectory())
+    const system = xdg.DataDirectories()
+    var index = 0
+    while index < system.Len() {
+        directories.Append(system.At(index) + "/color/icc")
+        index += 1
+    }
+    directories.Append("/var/lib/colord/icc")
+    directories
+}
+
+fn isProfileName(name String) bool {
+    const lower = texts.Lower(name)
+    text.EndsWith(lower, ".icc") || text.EndsWith(lower, ".icm")
+}
+
+fn profileLimit() u64 {
+    67108864
+}
+
+// Reads a display profile file; nothing when it is not one.
+fn ReadColorProfile(path String, user bool) Option<ColorProfile> {
+    const data = fs.ReadBytesSync(path, profileLimit()) else {
+        return .None
+    }
+    if !IsDisplayProfile(data) return .None
+    .Some(
+        ColorProfile {
+            Path = text.Copy(path)
+            Title = ProfileTitle(data, BaseName(path))
+            User = user
+        }
+    )
+}
+
+fn scanProfiles(
+    directory String,
+    user bool,
+    depth i32,
+    &found collections.Queue<ColorProfile>,
+    &seen texts.List
+) void {
+    if depth > 2 return
+    const names = DirectoryNames(directory)
+    var index = 0
+    while index < names.Len() {
+        const path = directory + "/" + names.At(index)
+        index += 1
+        if isReadableDirectory(path) {
+            scanProfiles(path, user, depth + 1, &found, &seen)
+            continue
+        }
+        if !isProfileName(BaseName(path)) || seen.Contains(path) continue
+        match ReadColorProfile(path, user) {
+            Some(profile): {
+                seen.Append(text.Copy(path))
+                found.Enqueue($profile)
+            }
+            None: {}
+        }
+    }
+}
+
+// Lists the display profiles in some directories, the first one being the
+// user's, sorted by title.
+fn ScanColorProfiles(
+    directories texts.List
+) own collections.Queue<ColorProfile> {
+    var found = collections.NewQueue<ColorProfile>()
+    var seen = texts.NewList()
+    var index = 0
+    while index < directories.Len() {
+        scanProfiles(directories.At(index), index == 0, 0, &found, &seen)
+        index += 1
+    }
+    SortColorProfiles(&found)
+}
+
+// Sorts profiles by title as people read them.
+fn SortColorProfiles(
+    &profiles collections.Queue<ColorProfile>
+) own collections.Queue<ColorProfile> {
+    var list = collections.NewList<ColorProfile>()
+    while true {
+        match profiles.Dequeue() {
+            Some(profile): list.PushFront($profile)
+            None: {
+                break
+            }
+        }
+    }
+    var sorted = collections.Sort<ColorProfile>(
+        $list,
+        fn(first ColorProfile, second ColorProfile) i32 {
+            glib.Utf8Collate(first.Title, second.Title)
+        }
+    )
+    var result = collections.NewQueue<ColorProfile>()
+    while true {
+        match sorted.PopFront() {
+            Some(profile): result.Enqueue($profile)
+            None: {
+                break
+            }
+        }
+    }
+    $result
+}
+
+// Copies ICC data into the user profile directory under a file name
+// ending in .icc or .icm; returns the new path, or nothing when the data is
+// not a display profile or cannot be written.
+fn ImportColorProfile(source String) Option<ColorProfile> {
+    const data = fs.ReadBytesSync(source, profileLimit()) else {
+        return .None
+    }
+    if !IsDisplayProfile(data) return .None
+    const directory = UserProfileDirectory()
+    EnsureDirectory(directory)
+    var name = BaseName(source)
+    if name == "" {
+        name = "profile.icc"
+    }
+    if !isProfileName(name) {
+        name += ".icc"
+    }
+    const target = directory + "/" + name
+    if target != source {
+        fs.CopyFile(source, target) else {
+            return .None
+        }
+    }
+    .Some(
+        ColorProfile {
+            Path = text.Copy(target)
+            Title = ProfileTitle(data, name)
+            User = true
+        }
+    )
+}

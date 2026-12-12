@@ -1,0 +1,227 @@
+package singularity.system
+
+import std.format
+import std.text
+import reals
+import texts
+
+// Returns the seconds between resource checks.
+fn ResourceCheckSeconds() u32 {
+    5
+}
+
+// Returns how long an alert stays quiet before it may show again.
+fn ResourceCooldownMicroseconds() i64 {
+    120000000
+}
+
+// Names what a resource check found.
+enum ResourceAlert {
+    // Nothing to report.
+    Quiet
+    // Memory use passed 85 percent.
+    MemoryHigh
+    // Memory use passed 95 percent.
+    MemoryCritical
+    // The processor stayed above 90 percent for a minute; compare two
+    // ProcessTimes snapshots taken two seconds apart to name the cause.
+    ProcessorBusy
+}
+
+// Reads the total and available memory of a meminfo text in kilobytes.
+fn MemoryKilobytes(meminfo String) [2]i64 {
+    var total i64 = 0
+    var available i64 = 0
+    const lines = texts.Lines(meminfo)
+    var index = 0
+    while index < lines.Len() {
+        const line = lines.At(index)
+        index += 1
+        const halves = texts.Cut(line, ":")
+        if halves.Before == "MemTotal" {
+            total = leadingLong(halves.After)
+        }
+        if halves.Before == "MemAvailable" {
+            available = leadingLong(halves.After)
+        }
+    }
+    [total, available]
+}
+
+// Reads the busy and idle ticks of the first line of /proc/stat.
+fn ProcessorTicks(stat String) [2]i64 {
+    const lines = texts.Lines(stat)
+    if lines.Len() == 0 return [0, 0]
+    const line = lines.At(0)
+    if !text.StartsWith(line, "cpu ") return [0, 0]
+    const fields = texts.Fields(line)
+    if fields.Len() < 6 return [0, 0]
+    var busy = leadingLong(fields.At(1)) + leadingLong(fields.At(2)) +
+        leadingLong(fields.At(3))
+    var index = 6
+    while index < fields.Len() && index < 9 {
+        busy += leadingLong(fields.At(index))
+        index += 1
+    }
+    [busy, leadingLong(fields.At(4))]
+}
+
+// Watches memory and processor use and tells when to warn.
+struct ResourceMonitor {
+    previousBusy i64
+    previousIdle i64
+    busyStreak i32
+    memoryQuietUntil i64
+    processorQuietUntil i64
+
+    // Checks the readings of a meminfo and a stat text at a monotonic time
+    // in microseconds; call it every ResourceCheckSeconds.
+    fn Check(&self, meminfo String, stat String, now i64) ResourceAlert {
+        const memory = self.checkMemory(meminfo, now)
+        const processor = self.checkProcessor(stat, now)
+        match memory {
+            Quiet: processor
+            _: memory
+        }
+    }
+
+    // Checks the live /proc files.
+    fn CheckNow(&self, now i64) ResourceAlert {
+        self.Check(WholeFile("/proc/meminfo"), WholeFile("/proc/stat"), now)
+    }
+
+    // Tells whether the processor is still busy, as a spike alert needs
+    // before it names the process.
+    fn StillBusy(self) bool {
+        self.busyStreak >= 12
+    }
+
+    fn checkMemory(&self, meminfo String, now i64) ResourceAlert {
+        const readings = MemoryKilobytes(meminfo)
+        if readings[0] <= 0 || now < self.memoryQuietUntil return .Quiet
+        const used = 1.0 - reals.Of(readings[1]) / reals.Of(readings[0])
+        if used < 0.85 return .Quiet
+        self.memoryQuietUntil = now + ResourceCooldownMicroseconds()
+        if used >= 0.95 return .MemoryCritical
+        .MemoryHigh
+    }
+
+    fn checkProcessor(&self, stat String, now i64) ResourceAlert {
+        const ticks = ProcessorTicks(stat)
+        if self.previousBusy == 0 {
+            self.previousBusy = ticks[0]
+            self.previousIdle = ticks[1]
+            return .Quiet
+        }
+        const busy = ticks[0] - self.previousBusy
+        const idle = ticks[1] - self.previousIdle
+        self.previousBusy = ticks[0]
+        self.previousIdle = ticks[1]
+        if busy < 0 || idle < 0 || busy + idle <= 0 {
+            self.busyStreak = 0
+            return .Quiet
+        }
+        const percent = reals.Of(busy) / reals.Of(busy + idle) * 100.0
+        if percent >= 90.0 {
+            self.busyStreak += 1
+        } else {
+            self.busyStreak = 0
+        }
+        if !self.StillBusy() || now < self.processorQuietUntil return .Quiet
+        self.processorQuietUntil = now + ResourceCooldownMicroseconds()
+        .ProcessorBusy
+    }
+}
+
+// Starts a resource monitor.
+fn NewResourceMonitor() ResourceMonitor {
+    ResourceMonitor {
+        previousBusy = 0
+        previousIdle = 0
+        busyStreak = 0
+        memoryQuietUntil = 0
+        processorQuietUntil = 0
+    }
+}
+
+fn isProcessId(name String) bool {
+    if name == "" return false
+    const code = texts.ByteAt(name, 0)
+    code >= 48 && code <= 57
+}
+
+// Reads the processor ticks of every process under a proc directory,
+// keyed by pid, a tab and the process name.
+fn ProcessTimes(proc String) TextMap {
+    var times = NewTextMap()
+    const names = DirectoryNames(proc)
+    var index = 0
+    while index < names.Len() {
+        const id = names.At(index)
+        index += 1
+        if !isProcessId(id) continue
+        const stat = WholeFile(proc + "/" + id + "/stat")
+        var opened u64 = 0
+        match text.Find(stat, "(") {
+            Some(at): {
+                opened = at
+            }
+            None: {
+                continue
+            }
+        }
+        const closed = lastIndexOf(stat, 41) else {
+            continue
+        }
+        if closed < opened continue
+        const name = texts.Slice(stat, opened + 1, closed)
+        const tail = texts.Slice(stat, closed + 2, text.ByteLen(stat))
+        const rest = texts.Fields(tail)
+        if rest.Len() < 13 continue
+        const ticks = leadingLong(rest.At(11)) + leadingLong(rest.At(12))
+        times.Set(id + "\t" + name, format.I64(ticks))
+    }
+    times
+}
+
+fn lastIndexOf(value String, code u64) Result<u64, String> {
+    var index = text.ByteLen(value)
+    while index > 0 {
+        index -= 1
+        if texts.ByteAt(value, index) == code return .Ok(index)
+    }
+    .Err("missing")
+}
+
+// Names the process that used the most processor time between two
+// snapshots and its share of one core in percent over some seconds.
+struct BusyProcess {
+    // Holds the process name, or an empty text.
+    Name String
+    // Holds the share of one core in percent.
+    Share f64
+}
+
+// Finds the busiest process between two ProcessTimes snapshots.
+fn TopProcess(before TextMap, after TextMap, seconds f64) BusyProcess {
+    var bestKey = ""
+    var best i64 = 0
+    var index = 0
+    while index < after.Len() {
+        const key = after.KeyAt(index)
+        const value = leadingLong(after.ValueAt(index))
+        index += 1
+        if !before.Has(key) continue
+        const delta = value - leadingLong(before.Get(key))
+        if delta > best {
+            best = delta
+            bestKey = text.Copy(key)
+        }
+    }
+    var name = ""
+    if bestKey != "" {
+        name = text.Copy(texts.Cut(bestKey, "\t").After)
+    }
+    const share = reals.Of(best) * 100.0 / (100.0 * seconds)
+    BusyProcess { Name = name Share = share }
+}

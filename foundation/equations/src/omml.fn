@@ -1,0 +1,142 @@
+package singularity.equations
+
+import singularity.numeric as num
+import std.text
+import texts
+
+// Converts MathML into Office Math markup: a paragraph with its
+// justification when displayed, an inline oMath otherwise, and the
+// name space Word uses inside HTML when asked. Function names the user
+// added to autocorrect count as functions.
+fn OmmlFromMathml(
+    mathml String,
+    display bool,
+    jc Justification,
+    html bool
+) String {
+    const tree = Parse(mathml)
+    var math = -1
+    if tree.Root >= 0 {
+        math = tree.Find(tree.Root, "math")
+    }
+    var space = OmmlNamespace()
+    var word = " xmlns:w=\"" + WordNamespace() + "\""
+    if html {
+        space = OmmlHtmlNamespace()
+        word = ""
+    }
+    var w = ommlWriter {
+        Tree = tree
+        Out = text.NewBuilder()
+        Html = html
+        Colors = texts.NewList()
+        Functions = DefaultAutoCorrect().functionLine()
+    }
+    const ns = " xmlns:m=\"" + space + "\"" + word
+    if display {
+        w.write("<m:oMathPara" + ns + ">")
+        w.write("<m:oMathParaPr><m:jc m:val=\"" + JustificationToOmml(jc))
+        w.write("\"/></m:oMathParaPr>")
+        w.write("<m:oMath>")
+    } else {
+        w.write("<m:oMath" + ns + ">")
+    }
+    if math >= 0 {
+        w.seq(w.flat(math))
+    }
+    w.write("</m:oMath>")
+    if display {
+        w.write("</m:oMathPara>")
+    }
+    finish(&w.Out)
+}
+
+// MathML read from Office Math, with how it was laid out.
+struct ConvertedMath {
+    // Holds the MathML document.
+    Mathml String
+    // Tells whether the equation stood in its own paragraph.
+    Display bool
+    // Holds the justification of a displayed equation.
+    Justification Justification
+}
+
+fn appendRow(&r ommlReader, parent i32, items num.Numbers) void {
+    if items.Len() == 1 {
+        r.put(parent, num.Int(items.At(0)))
+        return
+    }
+    const row = r.Dst.Add(parent, "mrow", "")
+    r.putAll(row, items)
+}
+
+fn readParagraph(&r ommlReader, math i32, para i32) Justification {
+    var jc = Justification.CenterGroup
+    const ppr = r.Src.Child(para, "oMathParaPr")
+    if ppr >= 0 {
+        const j = r.Src.Child(ppr, "jc")
+        if j >= 0 {
+            jc = ParseJustification(r.Src.Attr(j, "val"))
+        }
+    }
+    const maths = r.Src.ChildrenNamed(para, "oMath")
+    if maths.Len() == 1 {
+        const items = r.container(num.Int(maths.At(0)))
+        appendRow(&r, math, items)
+        return jc
+    }
+    if maths.Len() > 1 {
+        const t = r.Dst.Add(math, "mtable", "")
+        r.Dst.SetAttr(t, "displaystyle", "true")
+        var i = 0
+        while i < maths.Len() {
+            const tr = r.Dst.Add(t, "mtr", "")
+            const td = r.Dst.Add(tr, "mtd", "")
+            const items = r.container(num.Int(maths.At(i)))
+            r.putAll(td, items)
+            i += 1
+        }
+    }
+    jc
+}
+
+// Converts Office Math markup into MathML, telling whether it was a
+// displayed paragraph and how it was justified.
+fn MathmlFromOmml(omml String) ConvertedMath {
+    const source = Parse(omml)
+    const root = source.Root
+    var r = ommlReader {
+        Src = source
+        Dst = NewMathTree()
+        Functions = DefaultAutoCorrect().functionLine()
+    }
+    const math = r.make("math")
+    r.Dst.SetAttr(math, "xmlns", MathmlNamespace())
+    var display = false
+    var jc = Justification.CenterGroup
+    if root >= 0 {
+        const para = r.Src.Find(root, "oMathPara")
+        if para >= 0 {
+            display = true
+            jc = readParagraph(&r, math, para)
+        } else {
+            const m = r.Src.Find(root, "oMath")
+            if m >= 0 {
+                const items = r.container(m)
+                appendRow(&r, math, items)
+            }
+        }
+    }
+    if display {
+        r.Dst.SetAttr(math, "display", "block")
+        const value = JustificationToMathml(jc)
+        if value != "center-group" {
+            r.Dst.SetAttr(math, "data-justification", value)
+        }
+    }
+    ConvertedMath {
+        Mathml = r.Dst.ToXml(math, false)
+        Display = display
+        Justification = jc
+    }
+}

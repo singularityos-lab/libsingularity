@@ -1,0 +1,520 @@
+package singularity.equations
+
+import std.fs
+import std.json
+import std.text
+import sit.glib as glib
+import texts
+
+// The math autocorrect list: replacements typed as words such as \alpha
+// or operators such as ->, and the names written upright as functions.
+// Changes made by the user are kept apart from the defaults in a JSON
+// file.
+struct AutoCorrect {
+    // Holds the JSON file the list is kept in.
+    Path String
+    // Tells whether replacements happen at all.
+    Enabled bool
+    // Tells whether replacements happen outside equations too.
+    ReplaceOutsideMath bool
+    defaultKeys texts.List
+    defaultValues texts.List
+    keys texts.List
+    values texts.List
+    functionNames texts.List
+
+    // Returns every key in order.
+    fn Keys(self) texts.List {
+        self.keys.Sorted()
+    }
+
+    // Returns the replacement of a key, or nothing when there is none or
+    // the list is off.
+    fn Lookup(self, key String) Option<String> {
+        if !self.Enabled return .None
+        self.entry(key)
+    }
+
+    fn entry(self, key String) Option<String> {
+        const at = self.keys.Find(key)
+        if at < 0 return .None
+        .Some(self.values.At(at))
+    }
+
+    fn defaultEntry(self, key String) Option<String> {
+        const at = self.defaultKeys.Find(key)
+        if at < 0 return .None
+        .Some(self.defaultValues.At(at))
+    }
+
+    // Reports whether a key holds its default replacement.
+    fn IsDefault(self, key String) bool {
+        match self.defaultEntry(key) {
+            Some(fallback): {
+                match self.entry(key) {
+                    Some(value): value == fallback
+                    None: false
+                }
+            }
+            None: false
+        }
+    }
+
+    // Reports whether a key was added or changed by the user.
+    fn IsCustom(self, key String) bool {
+        self.keys.Contains(key) && !self.IsDefault(key)
+    }
+
+    // Returns the replacement of a typed word; single characters other
+    // than backslash words are left alone.
+    fn ReplaceWord(self, word String) Option<String> {
+        if !self.Enabled return .None
+        const short = text.ByteLen(word) < 2
+        if !text.StartsWith(word, "\\") && short return .None
+        self.entry(word)
+    }
+
+    // Returns the keys that are not backslash words, longest first.
+    fn OperatorKeys(self) texts.List {
+        var list = texts.NewList()
+        const sorted = self.keys.Sorted()
+        var longest u64 = 0
+        var i = 0
+        while i < sorted.Len() {
+            longest = maxU64(longest, text.ByteLen(sorted.At(i)))
+            i += 1
+        }
+        var size = longest
+        while size > 0 {
+            var k = 0
+            while k < sorted.Len() {
+                const key = sorted.At(k)
+                const plain = !text.StartsWith(key, "\\")
+                if plain && text.ByteLen(key) == size {
+                    list.Append(text.Copy(key))
+                }
+                k += 1
+            }
+            size -= 1
+        }
+        list
+    }
+
+    // Sets the replacement of a key; reports whether the list changed.
+    fn SetEntry(&self, key String, replacement String) bool {
+        const k = texts.Trim(key)
+        if k == "" return false
+        const at = self.keys.Find(k)
+        if at >= 0 {
+            self.values.Set(at, text.Copy(replacement))
+            return true
+        }
+        self.keys.Append(text.Copy(k))
+        self.values.Append(text.Copy(replacement))
+        true
+    }
+
+    // Removes a key; reports whether it was there.
+    fn RemoveEntry(&self, key String) bool {
+        const at = self.keys.Find(key)
+        if at < 0 return false
+        self.keys = self.keys.WithoutAt(at)
+        self.values = self.values.WithoutAt(at)
+        true
+    }
+
+    // Returns the function names in order.
+    fn Functions(self) texts.List {
+        self.functionNames.Sorted()
+    }
+
+    // Reports whether a name is written upright as a function.
+    fn IsFunction(self, name String) bool {
+        self.functionNames.Contains(name)
+    }
+
+    // Adds a function name; reports whether the list changed.
+    fn AddFunction(&self, name String) bool {
+        const n = texts.Trim(name)
+        if n == "" || self.functionNames.Contains(n) return false
+        self.functionNames.Append(text.Copy(n))
+        true
+    }
+
+    // Removes a function name; reports whether it was there.
+    fn RemoveFunction(&self, name String) bool {
+        const at = self.functionNames.Find(name)
+        if at < 0 return false
+        self.functionNames = self.functionNames.WithoutAt(at)
+        true
+    }
+
+    // Puts back the defaults and turns the list on inside equations only.
+    fn Reset(&self) void {
+        self.restoreDefaults()
+        self.ReplaceOutsideMath = false
+        self.Enabled = true
+    }
+
+    fn restoreDefaults(&self) void {
+        self.keys = self.defaultKeys.Sorted()
+        self.values = texts.NewList()
+        var i = 0
+        while i < self.keys.Len() {
+            match self.defaultEntry(self.keys.At(i)) {
+                Some(value): {
+                    self.values.Append(text.Copy(value))
+                }
+                None: {
+                    self.values.Append("")
+                }
+            }
+            i += 1
+        }
+        self.functionNames = texts.Fields(defaultFunctionNames())
+    }
+
+    // Reads the file again over the defaults, as after it changed on
+    // disk.
+    fn Reload(&self) void {
+        self.restoreDefaults()
+        const source = fs.ReadTextSync(self.Path, 16777216) else {
+            return
+        }
+        const value = json.Parse(source) else {
+            return
+        }
+        match value {
+            Object(found): {
+                var object = found
+                self.readSettings(&object)
+            }
+            _: {}
+        }
+    }
+
+    fn readSettings(&self, &object json.Object) void {
+        match boolMember(&object, "replace-outside-math") {
+            Some(flag): {
+                self.ReplaceOutsideMath = flag
+            }
+            None: {}
+        }
+        match boolMember(&object, "enabled") {
+            Some(flag): {
+                self.Enabled = flag
+            }
+            None: {}
+        }
+        const added = object.Take("added")
+        match added {
+            Some(entry): {
+                self.readAdded($entry)
+            }
+            None: {}
+        }
+        const removed = textArray(&object, "removed")
+        var i = 0
+        while i < removed.Len() {
+            discard self.RemoveEntry(removed.At(i))
+            i += 1
+        }
+        const more = textArray(&object, "functions-added")
+        i = 0
+        while i < more.Len() {
+            discard self.AddFunction(more.At(i))
+            i += 1
+        }
+        const fewer = textArray(&object, "functions-removed")
+        i = 0
+        while i < fewer.Len() {
+            discard self.RemoveFunction(fewer.At(i))
+            i += 1
+        }
+    }
+
+    fn readAdded(&self, $value json.Value) void {
+        match value {
+            Object(found): {
+                var object = found
+                self.readAddedObject(&object)
+            }
+            _: {}
+        }
+    }
+
+    fn readAddedObject(&self, &object json.Object) void {
+        while true {
+            const next = object.PopFront()
+            match next {
+                Some(entry): {
+                    const json.ObjectEntry { Key as key Value as value } = entry
+                    match value {
+                        Text(replacement): {
+                            discard self.SetEntry(key, replacement)
+                        }
+                        _: {}
+                    }
+                }
+                None: {
+                    return
+                }
+            }
+        }
+    }
+
+    // Writes the user's changes to the file: what differs from the
+    // defaults, what was removed, and the switches.
+    fn Save(self) Result<void, String> {
+        var object = json.NewObject()
+        setMember(&object, "version", .Number("1"))
+        setMember(&object, "enabled", .Bool(self.Enabled))
+        const outside = self.ReplaceOutsideMath
+        setMember(&object, "replace-outside-math", .Bool(outside))
+        setMember(&object, "added", self.addedJson())
+        setMember(&object, "removed", self.removedJson())
+        setMember(&object, "functions-added", self.functionsAddedJson())
+        setMember(&object, "functions-removed", self.functionsRemovedJson())
+        writeJsonFile(self.Path, $object)
+    }
+
+    fn addedJson(self) json.Value {
+        var added = json.NewObject()
+        const sorted = self.keys.Sorted()
+        var i = 0
+        while i < sorted.Len() {
+            const key = sorted.At(i)
+            if !self.IsDefault(key) {
+                match self.entry(key) {
+                    Some(value): {
+                        setMember(&added, key, .Text(value))
+                    }
+                    None: {}
+                }
+            }
+            i += 1
+        }
+        .Object($added)
+    }
+
+    fn removedJson(self) json.Value {
+        var removed = json.NewArray()
+        const sorted = self.defaultKeys.Sorted()
+        var i = 0
+        while i < sorted.Len() {
+            if !self.keys.Contains(sorted.At(i)) {
+                removed.Add(.Text(sorted.At(i)))
+            }
+            i += 1
+        }
+        .Array($removed)
+    }
+
+    fn functionsAddedJson(self) json.Value {
+        var added = json.NewArray()
+        const sorted = self.functionNames.Sorted()
+        var i = 0
+        while i < sorted.Len() {
+            if !IsDefaultFunction(sorted.At(i)) {
+                added.Add(.Text(sorted.At(i)))
+            }
+            i += 1
+        }
+        .Array($added)
+    }
+
+    fn functionsRemovedJson(self) json.Value {
+        var removed = json.NewArray()
+        const defaults = texts.Fields(defaultFunctionNames())
+        var i = 0
+        while i < defaults.Len() {
+            if !self.functionNames.Contains(defaults.At(i)) {
+                removed.Add(.Text(defaults.At(i)))
+            }
+            i += 1
+        }
+        .Array($removed)
+    }
+
+    fn functionLine(self) String {
+        " " + texts.Join(self.functionNames, " ") + " "
+    }
+}
+
+fn maxU64(a u64, b u64) u64 {
+    if a > b return a
+    b
+}
+
+// Reports whether a name is one of the default function names.
+fn IsDefaultFunction(name String) bool {
+    texts.Fields(defaultFunctionNames()).Contains(name)
+}
+
+// Returns the autocorrect file: SINGULARITY_MATH_AUTOCORRECT when set,
+// otherwise math-autocorrect.json in the user's Singularity settings.
+fn DefaultAutoCorrectPath() String {
+    const over = glib.Getenv("SINGULARITY_MATH_AUTOCORRECT")
+    if over != "" return over
+    glib.GetUserConfigDir() + "/singularity/math-autocorrect.json"
+}
+
+// Turns {hhhh} code points of four to six hexadecimal digits into
+// characters, leaving everything else as written.
+fn DecodeAutoCorrect(value String) String {
+    if !text.Contains(value, "{") return text.Copy(value)
+    var out = text.NewBuilder()
+    const size = text.ByteLen(value)
+    var i u64 = 0
+    while i < size {
+        const brace = byteOf(value, i) == 123
+        const close = findFrom(value, "}", i)
+        const span = close - signed(i)
+        if brace && close >= 0 && span > 1 && span <= 7 {
+            const end = u64.From(close) else {
+                return finish(&out)
+            }
+            const code = texts.Slice(value, i + 1, end)
+            if allHex(code) && text.ByteLen(code) >= 4 {
+                write(&out, Hex(code))
+                i = end + 1
+                continue
+            }
+        }
+        write(&out, texts.Slice(value, i, i + 1))
+        i += 1
+    }
+    finish(&out)
+}
+
+// Makes the list kept in a file, read from it when it exists.
+fn NewAutoCorrect(path String) AutoCorrect {
+    var keys = texts.NewList()
+    var values = texts.NewList()
+    const lines = texts.Split(autoCorrectDefaults(), 10)
+    var i = 0
+    while i < lines.Len() {
+        const line = lines.At(i)
+        const halves = texts.Cut(line, "\t")
+        if text.Contains(line, "\t") {
+            const at = keys.Find(halves.Before)
+            const decoded = DecodeAutoCorrect(halves.After)
+            if at >= 0 {
+                values.Set(at, $decoded)
+            } else {
+                keys.Append(text.Copy(halves.Before))
+                values.Append($decoded)
+            }
+        }
+        i += 1
+    }
+    var list = AutoCorrect {
+        Path = text.Copy(path)
+        Enabled = true
+        ReplaceOutsideMath = false
+        defaultKeys = keys
+        defaultValues = values
+        keys = texts.NewList()
+        values = texts.NewList()
+        functionNames = texts.NewList()
+    }
+    list.Reload()
+    list
+}
+
+// Returns the user's autocorrect list from its usual file.
+fn DefaultAutoCorrect() AutoCorrect {
+    NewAutoCorrect(DefaultAutoCorrectPath())
+}
+
+fn boolMember(&object json.Object, key String) Option<bool> {
+    const taken = object.Take(key)
+    match taken {
+        Some(value): {
+            match value {
+                Bool(flag): .Some(flag)
+                _: .None
+            }
+        }
+        None: .None
+    }
+}
+
+fn textArray(&object json.Object, key String) texts.List {
+    var list = texts.NewList()
+    const taken = object.Take(key)
+    match taken {
+        Some(value): {
+            match value {
+                Array(found): {
+                    var items = found
+                    collectTexts(&items, &list)
+                }
+                _: {}
+            }
+        }
+        None: {}
+    }
+    list
+}
+
+fn collectTexts(&items json.Array, &list texts.List) void {
+    while true {
+        const next = items.PopFront()
+        match next {
+            Some(item): {
+                match item {
+                    Text(value): {
+                        list.Append(text.Copy(value))
+                    }
+                    _: {}
+                }
+            }
+            None: {
+                return
+            }
+        }
+    }
+}
+
+fn setMember(&object json.Object, key String, $value json.Value) void {
+    // Keys written here are distinct, so a duplicate key cannot occur.
+    discard object.Set(text.Copy(key), $value)
+}
+
+fn parentOf(path String) String {
+    var cut i64 = -1
+    const size = text.ByteLen(path)
+    var i u64 = 0
+    while i < size {
+        if byteOf(path, i) == 47 {
+            cut = signed(i)
+        }
+        i += 1
+    }
+    if cut <= 0 return "/"
+    const end = u64.From(cut) else {
+        return "/"
+    }
+    texts.Slice(path, 0, end)
+}
+
+fn writeJsonFile(path String, $object own json.Object) Result<void, String> {
+    const written = json.Stringify(.Object($object)) else {
+        return .Err("could not write JSON")
+    }
+    match fs.CreateDirectory(parentOf(path)) {
+        Ok: {}
+        Err(error): {
+            discard error
+            return .Err("could not create the folder of " + path)
+        }
+    }
+    match fs.WriteTextAtomic(path, written, 16777216) {
+        Ok: .Ok
+        Err(error): {
+            discard error
+            .Err("could not write " + path)
+        }
+    }
+}

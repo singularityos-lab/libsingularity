@@ -1,0 +1,13 @@
+format foundation.package/v1
+name singularity.imaging
+version 0.1.0
+language 1
+fcs strict
+source src
+test_source tests
+dependency singularity.numeric 0.1.0 path ../numeric
+dependency sit.glib 0.1.0 path ../../../sit/foundation/glib
+dependency sit.gdk 0.1.0 path ../../../sit/foundation/gdk
+native_source native/icc.c target linux
+native_link lcms2 target linux
+foreign c singularity-imaging 0.1.0 path native abi c/v1

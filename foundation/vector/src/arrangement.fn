@@ -1,0 +1,838 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+import std.text
+import texts
+
+// What a pathfinder does with overlapping shapes.
+enum PathfinderOp {
+    // Joins the shapes.
+    Union
+    // Takes the front shapes out of the back one.
+    Subtract
+    // Keeps where every shape overlaps.
+    Intersect
+    // Keeps where an odd number of shapes overlap.
+    Exclude
+    // Splits the shapes into every face they make.
+    Divide
+    // Takes hidden parts out of every shape.
+    Trim
+    // Trims and joins touching shapes of the same fill.
+    Merge
+    // Keeps the parts of the shapes inside the front one.
+    Crop
+    // Splits the shapes into their outline pieces.
+    Outline
+    // Takes the back shapes out of the front one.
+    MinusBack
+}
+
+// Reports whether a set written as zeros and ones marks a shape as
+// inside.
+fn InSet(set String, index i32) bool {
+    const at = u64.From(index) else {
+        return false
+    }
+    texts.ByteAt(set, at) == 49
+}
+
+// Counts the shapes a set marks as inside.
+fn SetCount(set String) i32 {
+    var count = 0
+    var i u64 = 0
+    while i < text.ByteLen(set) {
+        if texts.ByteAt(set, i) == 49 {
+            count += 1
+        }
+        i += 1
+    }
+    count
+}
+
+// One face of an arrangement: its outline, the shapes it lies inside and
+// a point well inside it.
+struct ArrangementFace implements col.Cloner<ArrangementFace> {
+    // Holds the outline.
+    Path Path
+    // Holds a zero or one for each shape, one when the face is inside it.
+    Inside String
+    // Holds a point inside the face.
+    Sample Point
+
+    // Returns a separate copy.
+    fn Clone(self) ArrangementFace {
+        ArrangementFace {
+            Path = self.Path.Copy()
+            Inside = self.Inside + ""
+            Sample = self.Sample
+        }
+    }
+
+    // Returns the last shape the face lies inside, or -1.
+    fn Topmost(self) i32 {
+        const size = i32.From(text.ByteLen(self.Inside)) else {
+            return -1
+        }
+        var i = size - 1
+        while i >= 0 {
+            if InSet(self.Inside, i) return i
+            i -= 1
+        }
+        - 1
+    }
+
+    // Returns the zeros and ones of the shapes the face lies inside.
+    fn Signature(self) String {
+        self.Inside + ""
+    }
+}
+
+// The planar arrangement of a list of paths: every edge cut where it
+// meets another, each piece knowing which shapes lie on its two sides.
+struct Arrangement {
+    edges col.Vec<CurveEdge>
+    inputs i32
+    evenOdd num.Numbers
+    pieces col.Vec<CurveEdge>
+    leftSets col.Vec<String>
+    rightSets col.Vec<String>
+    // Holds the distance under which two points are the same.
+    Epsilon f64
+    nudge f64
+
+    // Counts the pieces.
+    fn PieceCount(self) i32 {
+        self.pieces.Len()
+    }
+
+    // Returns a copy of a piece.
+    fn PieceAt(self, index i32) CurveEdge {
+        col.At(self.pieces, index)
+    }
+
+    // Returns, as zeros and ones, the shapes a point is inside.
+    fn Membership(self, p Point) String {
+        var windings = num.NewNumbers()
+        var i = 0
+        while i < self.inputs {
+            windings.Push(0.0)
+            i += 1
+        }
+        self.edges.Each(
+            fn(index i32, edge CurveEdge) void capture(&windings, p) {
+                discard index
+                const w = edge.Winding(p)
+                if w != 0 {
+                    windings.Set(
+                        edge.Source,
+                        windings.At(edge.Source) + num.Real(w)
+                    )
+                }
+            }
+        )
+        var set = ""
+        i = 0
+        while i < self.inputs {
+            const w = num.Int(windings.At(i))
+            var inside = w != 0
+            if self.evenOdd.At(i) != 0.0 {
+                inside = w % 2 != 0
+            }
+            set += "1" if inside else "0"
+            i += 1
+        }
+        set
+    }
+
+    fn intersectAll(&self) void {
+        const count = self.edges.Len()
+        var i = 0
+        while i < count {
+            var a = self.edges.Take(i)
+            var j = i + 1
+            while j < count {
+                var b = self.edges.Take(j)
+                if !adjacent(a, b, self.Epsilon) {
+                    pairEdges(&a, &b, self.Epsilon)
+                }
+                self.edges.Put(j, $b)
+                j += 1
+            }
+            self.edges.Put(i, $a)
+            i += 1
+        }
+    }
+
+    fn splitAndClassify(&self) void {
+        var i = 0
+        while i < self.edges.Len() {
+            var edge = col.At(self.edges, i)
+            edge.Cuts.Sort()
+            var k = 0
+            while k + 1 < edge.Cuts.Len() {
+                self.addPiece(edge, edge.Cuts.At(k), edge.Cuts.At(k + 1))
+                k += 1
+            }
+            i += 1
+        }
+    }
+
+    fn addPiece(&self, edge CurveEdge, s f64, e f64) void {
+        if e - s < 0.0000000001 return
+        const piece = edge.Part(s, e)
+        const middle = piece.At(0.5)
+        const dir = piece.Tangent(0.5)
+        const length = num.Hypot(dir.X, dir.Y)
+        if length < 0.000000000001 return
+        if repeatsPiece(self.pieces, piece, self.Epsilon * 8.0) return
+        const nx = (0.0 - dir.Y) / length * self.nudge
+        const ny = dir.X / length * self.nudge
+        const left = self.Membership(Pt(middle.X + nx, middle.Y + ny))
+        const right = self.Membership(Pt(middle.X - nx, middle.Y - ny))
+        self.pieces.Push($piece)
+        self.leftSets.Push($left)
+        self.rightSets.Push($right)
+    }
+
+    // Returns the outline of the region where a predicate holds; the
+    // predicate reads the set of shapes, as zeros and ones, on each side of
+    // every piece.
+    fn Region(self, predicate fn(String) bool) Path {
+        var kept = col.NewVec<CurveEdge>()
+        var i = 0
+        while i < self.pieces.Len() {
+            const l = predicate(col.TextAt(self.leftSets, i))
+            const r = predicate(col.TextAt(self.rightSets, i))
+            if l != r {
+                const piece = col.At(self.pieces, i)
+                if l {
+                    kept.Push(piece.Part(0.0, 1.0))
+                } else {
+                    kept.Push(piece.Reversed())
+                }
+            }
+            i += 1
+        }
+        self.traceEdges(kept)
+    }
+
+    fn traceEdges(self, kept col.Vec<CurveEdge>) Path {
+        var result = NewPath()
+        const join = self.Epsilon * 64.0 + self.nudge * 0.01
+        var used = num.NewNumbers()
+        var i = 0
+        while i < kept.Len() {
+            used.Push(0.0)
+            i += 1
+        }
+        i = 0
+        while i < kept.Len() {
+            if used.At(i) == 0.0 {
+                traceLoop(&result, kept, &used, i, join)
+            }
+            i += 1
+        }
+        result
+    }
+
+    // Returns every face of the arrangement that lies inside at least one
+    // shape.
+    fn Faces(self) col.Vec<ArrangementFace> {
+        var seen = col.NewMap<bool>()
+        var i = 0
+        while i < self.pieces.Len() {
+            const left = col.TextAt(self.leftSets, i)
+            const right = col.TextAt(self.rightSets, i)
+            if text.Contains(left, "1") {
+                seen.Set(left, true)
+            }
+            if text.Contains(right, "1") {
+                seen.Set(right, true)
+            }
+            i += 1
+        }
+        var result = col.NewVec<ArrangementFace>()
+        var k = 0
+        while k < seen.Len() {
+            const key = seen.KeyAt(k)
+            const region = self.Region(
+                fn(inside String) bool capture(key) {
+                    inside == key
+                }
+            )
+            const parts = Components(region)
+            var c = 0
+            while c < parts.Len() {
+                const component = parts.At(c)
+                const sample = InteriorPoint(component)
+                result.Push(ArrangementFace {
+                    Path = component
+                    Inside = key + ""
+                    Sample = sample
+                })
+                c += 1
+            }
+            k += 1
+        }
+        result
+    }
+
+    // Returns the pieces that came from one input, each as an open path.
+    fn OpenPieces(self, source i32) Paths {
+        var result = NewPaths()
+        self.pieces.Each(
+            fn(index i32, piece CurveEdge) void capture(&result, source) {
+                discard index
+                if piece.Source != source return
+                var p = NewPath()
+                p.MoveTo(piece.Start.X, piece.Start.Y)
+                p.Push(piece.Segment)
+                result.Push(p)
+            }
+        )
+        result
+    }
+}
+
+// Builds the arrangement of a list of paths. A path whose rule is not
+// zero fills by the even-odd rule; open contours are closed when asked.
+fn NewArrangement(paths Paths, rules num.Numbers, closeOpen bool) Arrangement {
+    var edges = col.NewVec<CurveEdge>()
+    var evenOdd = num.NewNumbers()
+    var box = EmptyRect()
+    var i = 0
+    while i < paths.Len() {
+        const path = paths.At(i)
+        var list = Edges(path, closeOpen)
+        while !list.IsEmpty() {
+            var edge = list.RemoveAt(0)
+            edge.Source = i
+            edges.Push($edge)
+        }
+        var rule = 0.0
+        if i < rules.Len() {
+            rule = rules.At(i)
+        }
+        evenOdd.Push(rule)
+        const b = path.ControlBounds()
+        if b.W > 0.0 || b.H > 0.0 {
+            box = box.Union(b)
+        }
+        i += 1
+    }
+    const diagonal = num.Hypot(box.W, box.H)
+    var result = Arrangement {
+        edges = edges
+        inputs = paths.Len()
+        evenOdd = evenOdd
+        pieces = col.NewVec<CurveEdge>()
+        leftSets = col.NewVec<String>()
+        rightSets = col.NewVec<String>()
+        Epsilon = num.Clamp(diagonal * 0.000000001, 0.00000001, 0.00001)
+        nudge = num.Clamp(diagonal * 0.000001, 0.00005, 0.05)
+    }
+    result.intersectAll()
+    result.splitAndClassify()
+    result
+}
+
+fn adjacent(a CurveEdge, b CurveEdge, epsilon f64) bool {
+    a.Source == b.Source &&
+        (a.End().Distance(b.Start) < epsilon ||
+        b.End().Distance(a.Start) < epsilon)
+}
+
+fn sameEdge(a CurveEdge, b CurveEdge, epsilon f64) bool {
+    var i = 0
+    while i <= 4 {
+        const t = num.Real(i) / 4.0
+        if a.At(t).Distance(b.At(t)) > epsilon return false
+        i += 1
+    }
+    true
+}
+
+fn repeatsPiece(pieces col.Vec<CurveEdge>, piece CurveEdge, epsilon f64) bool {
+    const back = piece.Reversed()
+    var i = 0
+    while i < pieces.Len() {
+        const other = col.At(pieces, i)
+        if sameEdge(other, piece, epsilon) || sameEdge(other, back, epsilon) {
+            return true
+        }
+        i += 1
+    }
+    false
+}
+
+struct lineCrossing {
+    Ta f64
+    Tb f64
+    Inside bool
+}
+
+fn segmentsCross(a Point, b Point, c Point, d Point) lineCrossing {
+    const rx = b.X - a.X
+    const ry = b.Y - a.Y
+    const sx = d.X - c.X
+    const sy = d.Y - c.Y
+    const den = rx * sy - ry * sx
+    if num.Abs(den) < 0.00000000000001 {
+        return lineCrossing { Ta = 0.0 Tb = 0.0 Inside = false }
+    }
+    const qx = c.X - a.X
+    const qy = c.Y - a.Y
+    const ta = (qx * sy - qy * sx) / den
+    const tb = (qx * ry - qy * rx) / den
+    const low = -0.000000001
+    const high = 1.000000001
+    const inside = ta >= low && ta <= high && tb >= low && tb <= high
+    lineCrossing { Ta = ta Tb = tb Inside = inside }
+}
+
+fn pairEdges(&left CurveEdge, &right CurveEdge, epsilon f64) void {
+    if !left.Hull().Inflate(epsilon).Intersects(right.Hull().Inflate(epsilon)) {
+        return
+    }
+    if sameEdge(
+        left,
+        right,
+        epsilon
+    ) || sameEdge(left, right.Reversed(), epsilon) {
+        return
+    }
+    if !left.IsCurve() && !right.IsCurve() {
+        const crossing = segmentsCross(
+            left.Start,
+            left.End(),
+            right.Start,
+            right.End()
+        )
+        if crossing.Inside {
+            left.Cut(crossing.Ta)
+            right.Cut(crossing.Tb)
+            return
+        }
+        lineCuts(&left, &right, epsilon)
+        lineCuts(&right, &left, epsilon)
+        return
+    }
+    if !right.IsCurve() {
+        lineCuts(&left, &right, epsilon)
+        return
+    }
+    if !left.IsCurve() {
+        lineCuts(&right, &left, epsilon)
+        return
+    }
+    var visited = hitBudget { Count = 0 }
+    const a = left.Part(0.0, 1.0)
+    const b = right.Part(0.0, 1.0)
+    descendHits(
+        &left,
+        &right,
+        a,
+        b,
+        NewRect(0.0, 0.0, 1.0, 1.0),
+        0,
+        &visited,
+        epsilon
+    )
+}
+
+fn lineCuts(&curve CurveEdge, &line CurveEdge, epsilon f64) void {
+    var path = NewPath()
+    path.MoveTo(curve.Start.X, curve.Start.Y)
+    path.Push(curve.Segment)
+    const dx = line.Segment.X - line.Start.X
+    const dy = line.Segment.Y - line.Start.Y
+    const length = dx * dx + dy * dy
+    if length < 0.00000000000000000001 return
+    const hits = LineHits(path, line.Start, line.End())
+    var i = 0
+    while i < hits.Len() {
+        const hit = hits.At(i)
+        curve.Cut(hit.T)
+        line.Cut(
+            ((hit.Point.X - line.Start.X) * dx +
+                (hit.Point.Y - line.Start.Y) * dy) / length
+        )
+        i += 1
+    }
+    cutAtEnd(&line, curve.At(0.0), dx, dy, length, epsilon)
+    cutAtEnd(&line, curve.At(1.0), dx, dy, length, epsilon)
+}
+
+fn cutAtEnd(
+    &line CurveEdge,
+    p Point,
+    dx f64,
+    dy f64,
+    length f64,
+    epsilon f64
+) void {
+    const u = ((p.X - line.Start.X) * dx + (p.Y - line.Start.Y) * dy) / length
+    if u >= 0.0 && u <= 1.0 && line.At(u).Distance(p) <= epsilon * 4.0 {
+        line.Cut(u)
+    }
+}
+
+fn descendHits(
+    &first CurveEdge,
+    &second CurveEdge,
+    a CurveEdge,
+    b CurveEdge,
+    span Rect,
+    depth i32,
+    &visited hitBudget,
+    epsilon f64
+) void {
+    visited.Count += 1
+    if visited.Count > 40000 return
+    const ab = a.Hull()
+    const bb = b.Hull()
+    if !ab.Inflate(epsilon).Intersects(bb.Inflate(epsilon)) return
+    const sizeA = num.Hypot(ab.W, ab.H)
+    const sizeB = num.Hypot(bb.W, bb.H)
+    if depth >= 60 || (sizeA < epsilon && sizeB < epsilon) {
+        refineHit(&first, &second, span, epsilon)
+        return
+    }
+    if sizeA >= sizeB {
+        const middle = span.X + span.W / 2.0
+        const low = NewRect(span.X, span.Y, middle - span.X, span.H)
+        const high = NewRect(middle, span.Y, span.X2() - middle, span.H)
+        descendHits(
+            &first,
+            &second,
+            a.Part(0.0, 0.5),
+            b,
+            low,
+            depth + 1,
+            &visited,
+            epsilon
+        )
+        descendHits(
+            &first,
+            &second,
+            a.Part(0.5, 1.0),
+            b,
+            high,
+            depth + 1,
+            &visited,
+            epsilon
+        )
+        return
+    }
+    const middle = span.Y + span.H / 2.0
+    const low = NewRect(span.X, span.Y, span.W, middle - span.Y)
+    const high = NewRect(span.X, middle, span.W, span.Y2() - middle)
+    descendHits(
+        &first,
+        &second,
+        a,
+        b.Part(0.0, 0.5),
+        low,
+        depth + 1,
+        &visited,
+        epsilon
+    )
+    descendHits(
+        &first,
+        &second,
+        a,
+        b.Part(0.5, 1.0),
+        high,
+        depth + 1,
+        &visited,
+        epsilon
+    )
+}
+
+struct hitBudget {
+    Count i32
+}
+
+fn refineHit(&first CurveEdge, &second CurveEdge, span Rect, epsilon f64) void {
+    var ta = span.Cx()
+    var tb = span.Cy()
+    var i = 0
+    while i < 12 {
+        const pa = first.At(ta)
+        const pb = second.At(tb)
+        const da = first.Tangent(ta)
+        const db = second.Tangent(tb)
+        const det = da.X * db.Y - da.Y * db.X
+        if num.Abs(det) < 0.0000000000000001 {
+            i = 12
+        } else {
+            const rx = pa.X - pb.X
+            const ry = pa.Y - pb.Y
+            const na = ta - (rx * db.Y - ry * db.X) / det
+            const nb = tb - (rx * da.Y - ry * da.X) / det
+            if na < span.X - 0.00000001 || na > span.X2() + 0.00000001 ||
+                nb < span.Y - 0.00000001 || nb > span.Y2() + 0.00000001 {
+                i = 12
+            } else {
+                ta = num.Clamp(na, 0.0, 1.0)
+                tb = num.Clamp(nb, 0.0, 1.0)
+                i += 1
+            }
+        }
+    }
+    if first.At(ta).Distance(second.At(tb)) <= epsilon * 4.0 {
+        first.Cut(ta)
+        second.Cut(tb)
+    }
+}
+
+fn traceLoop(
+    &result Path,
+    kept col.Vec<CurveEdge>,
+    &used num.Numbers,
+    from i32,
+    join f64
+) void {
+    const firstEdge = col.At(kept, from)
+    const first = firstEdge.Start
+    result.MoveTo(first.X, first.Y)
+    var current = from
+    var guard = 0
+    while true {
+        used.Set(current, 1.0)
+        const edge = col.At(kept, current)
+        result.Push(edge.Segment)
+        const end = edge.End()
+        if end.Distance(first) <= join {
+            result.Close()
+            return
+        }
+        const next = nearestUnused(kept, used, end, join)
+        guard += 1
+        if next < 0 || guard > kept.Len() {
+            result.Close()
+            return
+        }
+        current = next
+    }
+}
+
+fn nearestUnused(
+    kept col.Vec<CurveEdge>,
+    used num.Numbers,
+    end Point,
+    join f64
+) i32 {
+    var best = join
+    var next = -1
+    const flags = used.Copy()
+    kept.Each(
+        fn(
+            index i32,
+            candidate CurveEdge
+        ) void capture(&best, &next, flags, end) {
+            if flags.At(index) != 0.0 return
+            const d = end.Distance(candidate.Start)
+            if d < best {
+                best = d
+                next = index
+            }
+        }
+    )
+    next
+}
+
+// Splits a filled path into its separate pieces, each outer contour with
+// the holes that fall inside it.
+fn Components(path Path) Paths {
+    var outers = NewPaths()
+    var holes = NewPaths()
+    const list = Contours(path)
+    var i = 0
+    while i < list.Len() {
+        const c = list.At(i)
+        const a = PathSignedArea(c)
+        if a >= 0.000001 {
+            outers.Push(c)
+        }
+        if a <= -0.000001 {
+            holes.Push(c)
+        }
+        i += 1
+    }
+    if outers.IsEmpty() && !holes.IsEmpty() {
+        return attachHoles(holes, NewPaths())
+    }
+    attachHoles(outers, holes)
+}
+
+fn attachHoles(outers Paths, holes Paths) Paths {
+    var result = col.NewVec<Path>()
+    var i = 0
+    while i < outers.Len() {
+        result.Push(outers.At(i))
+        i += 1
+    }
+    i = 0
+    while i < holes.Len() {
+        const hole = holes.At(i)
+        var best = holeOwner(outers, hole)
+        if best < 0 && !result.IsEmpty() {
+            best = 0
+        }
+        if best >= 0 {
+            var owner = result.Take(best)
+            owner.Append(hole)
+            result.Put(best, $owner)
+        }
+        i += 1
+    }
+    var out = NewPaths()
+    result.Each(
+        fn(index i32, part Path) void capture(&out) {
+            discard index
+            out.Push(part)
+        }
+    )
+    out
+}
+
+fn holeOwner(outers Paths, hole Path) i32 {
+    const probe = hole.At(0).End()
+    var best = -1
+    var bestArea = num.Infinity()
+    var i = 0
+    while i < outers.Len() {
+        const outer = outers.At(i)
+        if holeInside(outer, hole, probe) {
+            const a = num.Abs(PathSignedArea(outer))
+            if a < bestArea {
+                bestArea = a
+                best = i
+            }
+        }
+        i += 1
+    }
+    best
+}
+
+fn holeInside(outer Path, hole Path, probe Point) bool {
+    if PathContains(outer, probe, false) return true
+    const edges = Edges(hole, false)
+    if edges.IsEmpty() return false
+    PathContains(outer, col.At(edges, 0).At(0.5), false)
+}
+
+// Returns a point well inside a filled path: the middle of the widest
+// filled run on one of a few rows across it, or the centre of its box.
+fn InteriorPoint(path Path) Point {
+    const box = path.Bounds()
+    const edges = Edges(path, true)
+    const polys = path.Flatten(0.2)
+    var row = 1
+    while row < 16 {
+        const y = box.Y + box.H * num.Real(row) / 16.0
+        const hits = rowHits(polys, y)
+        var bestWidth = 0.0
+        var bestX = 0.0
+        var i = 0
+        while i + 1 < hits.Len() {
+            const middle = (hits.At(i) + hits.At(i + 1)) / 2.0
+            const width = hits.At(i + 1) - hits.At(i)
+            if width > bestWidth && Winding(edges, Pt(middle, y)) != 0 {
+                bestWidth = width
+                bestX = middle
+            }
+            i += 1
+        }
+        if bestWidth > 0.0 return Pt(bestX, y)
+        row += 1
+    }
+    Pt(box.Cx(), box.Cy())
+}
+
+fn rowHits(polys Polygons, y f64) num.Numbers {
+    var hits = num.NewNumbers()
+    var index = 0
+    while index < polys.Len() {
+        const n = polys.CountOf(index)
+        var i = 0
+        while i < n {
+            const a = polys.PointOf(index, i)
+            const b = polys.PointOf(index, (i + 1) % n)
+            if (a.Y <= y && b.Y > y) || (b.Y <= y && a.Y > y) {
+                hits.Push(a.X + (y - a.Y) * (b.X - a.X) / (b.Y - a.Y))
+            }
+            i += 1
+        }
+        index += 1
+    }
+    hits.Sort()
+    hits
+}
+
+fn pairList(first Path, second Path) Paths {
+    var paths = NewPaths()
+    paths.Push(first)
+    paths.Push(second)
+    paths
+}
+
+// Combines two filled paths along their exact curves.
+fn CurveBoolean(
+    first Path,
+    second Path,
+    op BoolOp,
+    firstEvenOdd bool,
+    secondEvenOdd bool
+) Path {
+    const rules = num.NumbersOf([
+            1.0 if firstEvenOdd else 0.0,
+            1.0 if secondEvenOdd else 0.0
+        ])
+    const arrangement = NewArrangement(pairList(first, second), rules, true)
+    arrangement.Region(
+        fn(s String) bool capture(op) {
+            const a = InSet(s, 0)
+            const b = InSet(s, 1)
+            match op {
+                Intersect: a && b
+                Subtract: a && !b
+                Exclude: a != b
+                Union: a || b
+            }
+        }
+    )
+}
+
+// Joins every path of a list.
+fn UniteAll(paths Paths) Path {
+    if paths.IsEmpty() return NewPath()
+    const arrangement = NewArrangement(paths, num.NewNumbers(), true)
+    arrangement.Region(
+        fn(s String) bool {
+            text.Contains(s, "1")
+        }
+    )
+}
+
+// Combines a list of paths: union, intersection of all, the first minus
+// the rest, or where an odd number overlap.
+fn Combine(paths Paths, op BoolOp) Path {
+    if paths.IsEmpty() return NewPath()
+    const arrangement = NewArrangement(paths, num.NewNumbers(), true)
+    const n = paths.Len()
+    arrangement.Region(
+        fn(s String) bool capture(op, n) {
+            const count = SetCount(s)
+            match op {
+                Intersect: count == n
+                Subtract: InSet(s, 0) && count == 1
+                Exclude: count % 2 == 1
+                Union: count > 0
+            }
+        }
+    )
+}

@@ -1,0 +1,112 @@
+package singularity.equations
+
+fn autoCorrectDefaults() String {
+    "\\above\t┴\n\\acute\t{0301}\n\\aleph\tℵ\n\\alpha\tα\n" +
+        "\\Alpha\tΑ\n\\amalg\t∐\n\\angle\t∠\n\\aoint\t∳\n" +
+        "\\approx\t≈\n\\asmash\t⬆\n\\ast\t∗\n\\asymp\t≍\n" +
+        "\\atop\t¦\n\\bar\t{0305}\n\\Bar\t{033f}\n\\because\t∵\n" +
+        "\\begin\t〖\n\\below\t┬\n\\bet\tℶ\n\\beta\tβ\n\\Beta\tΒ\n" +
+        "\\beth\tℶ\n\\bigcap\t⋂\n\\bigcup\t⋃\n\\bigodot\t⨀\n" +
+        "\\bigoplus\t⨁\n\\bigotimes\t⨂\n\\bigsqcup\t⨆\n" +
+        "\\biguplus\t⨄\n\\bigvee\t⋁\n\\bigwedge\t⋀\n\\bot\t⊥\n" +
+        "\\bowtie\t⋈\n\\box\t□\n\\bra\t⟨\n\\breve\t{0306}\n" +
+        "\\bullet\t∙\n\\cap\t∩\n\\cbrt\t∛\n\\cases\tⒸ\n" +
+        "\\cdot\t⋅\n\\cdots\t⋯\n\\check\t{030c}\n\\chi\tχ\n" +
+        "\\Chi\tΧ\n\\circ\t∘\n\\close\t┤\n\\clubsuit\t♣\n" +
+        "\\coint\t∲\n\\cong\t≅\n\\coprod\t∐\n\\cup\t∪\n" +
+        "\\dalet\tℸ\n\\daleth\tℸ\n\\dashv\t⊣\n\\dd\tⅆ\n\\Dd\tⅅ\n" +
+        "\\ddddot\t{20dc}\n\\dddot\t{20db}\n\\ddot\t{0308}\n" +
+        "\\ddots\t⋱\n\\defeq\t≝\n\\degc\t℃\n\\degf\t℉\n" +
+        "\\degree\t°\n\\delta\tδ\n\\Delta\tΔ\n\\Deltaeq\t≜\n" +
+        "\\diamond\t⋄\n\\diamondsuit\t♢\n\\div\t÷\n" +
+        "\\dot\t{0307}\n\\doteq\t≐\n\\dots\t…\n\\doublea\t𝕒\n" +
+        "\\doubleA\t𝔸\n\\doubleb\t𝕓\n\\doubleB\t𝔹\n\\doublec\t𝕔\n" +
+        "\\doubleC\tℂ\n\\doubleN\tℕ\n\\doubleQ\tℚ\n\\doubleR\tℝ\n" +
+        "\\doubleZ\tℤ\n\\downarrow\t{2193}\n\\Downarrow\t{21d3}\n" +
+        "\\dsmash\t⬇\n\\ee\tⅇ\n\\ell\tℓ\n\\emptyset\t∅\n" +
+        "\\emsp\t{2003}\n\\end\t〗\n\\ensp\t{2002}\n\\epsilon\tϵ\n" +
+        "\\Epsilon\tΕ\n\\eqarray\t█\n\\equiv\t≡\n\\eta\tη\n" +
+        "\\Eta\tΗ\n\\exists\t∃\n\\forall\t∀\n\\fraktura\t𝔞\n" +
+        "\\frakturA\t𝔄\n\\frakturC\tℭ\n\\frakturH\tℌ\n" +
+        "\\frakturR\tℜ\n\\frown\t⌑\n\\funcapply\t{2061}\n\\G\tΓ\n" +
+        "\\gamma\tγ\n\\Gamma\tΓ\n\\ge\t≥\n\\geq\t≥\n" +
+        "\\gets\t{2190}\n\\gg\t≫\n\\gimel\tℷ\n\\grave\t{0300}\n" +
+        "\\hairsp\t{200a}\n\\hat\t{0302}\n\\hbar\tℏ\n" +
+        "\\heartsuit\t♡\n\\hookleftarrow\t{21a9}\n" +
+        "\\hookrightarrow\t{21aa}\n\\hphantom\t⬄\n\\hsmash\t⬌\n" +
+        "\\hvec\t{20d1}\n" +
+        "\\identitymatrix\t(■(1&0&0@0&1&0@0&0&1))\n\\ii\tⅈ\n" +
+        "\\iiiint\t⨌\n\\iiint\t∭\n\\iint\t∬\n\\Im\tℑ\n" +
+        "\\imath\tı\n\\in\t∈\n\\inc\t∆\n\\infty\t∞\n\\int\t∫\n" +
+        "\\integral\t1/2π ∫_0^2π▒ⅆθ/(a+b sin θ)=1/√(a^2-b^2)\n" +
+        "\\iota\tι\n\\Iota\tΙ\n\\itimes\t{2062}\n\\j\tJay\n" +
+        "\\jj\tⅉ\n\\jmath\tȷ\n\\kappa\tκ\n\\Kappa\tΚ\n\\ket\t⟩\n" +
+        "\\lambda\tλ\n\\Lambda\tΛ\n\\langle\t⟨\n\\lbbrack\t⟦\n" +
+        "\\lbrace\t{\n\\lbrack\t[\n\\lceil\t⌈\n\\ldiv\t∕\n" +
+        "\\ldivide\t∕\n\\ldots\t…\n\\le\t≤\n\\left\t├\n" +
+        "\\leftarrow\t{2190}\n\\Leftarrow\t{21d0}\n" +
+        "\\leftharpoondown\t{21bd}\n\\leftharpoonup\t{21bc}\n" +
+        "\\leftrightarrow\t{2194}\n\\Leftrightarrow\t{21d4}\n" +
+        "\\leq\t≤\n\\lfloor\t⌊\n\\lhvec\t{20d0}\n" +
+        "\\limit\tlim┬(n{2192}∞)⁡〖(1+1/n)^n〗=e\n\\ll\t≪\n" +
+        "\\lmoust\t⎰\n\\Longleftarrow\t{27f8}\n" +
+        "\\Longleftrightarrow\t{27fa}\n\\Longrightarrow\t{27f9}\n" +
+        "\\lrhar\t{21cb}\n\\lvec\t{20d6}\n\\mapsto\t{21a6}\n" +
+        "\\matrix\t■\n\\medsp\t{205f}\n\\mid\t∣\n\\middle\tⓜ\n" +
+        "\\models\t⊨\n\\mp\t∓\n\\mu\tμ\n\\Mu\tΜ\n\\nabla\t∇\n" +
+        "\\naryand\t▒\n\\nbsp\t{00a0}\n\\ne\t≠\n" +
+        "\\nearrow\t{2197}\n\\neg\t¬\n\\neq\t≠\n\\ni\t∋\n" +
+        "\\norm\t‖\n\\notcontain\t∌\n\\notelement\t∉\n" +
+        "\\notin\t∉\n\\nu\tν\n\\Nu\tΝ\n\\nwarrow\t{2196}\n" +
+        "\\o\tο\n\\O\tΟ\n\\odot\t⊙\n\\of\t▒\n\\oiiint\t∰\n" +
+        "\\oiint\t∯\n\\oint\t∮\n\\omega\tω\n\\Omega\tΩ\n" +
+        "\\ominus\t⊖\n\\open\t├\n\\oplus\t⊕\n\\otimes\t⊗\n" +
+        "\\over\t/\n\\overbar\t¯\n\\overbrace\t⏞\n" +
+        "\\overbracket\t⎴\n\\overline\t¯\n\\overparen\t⏜\n" +
+        "\\overshell\t⏠\n\\parallel\t∥\n\\partial\t∂\n" +
+        "\\pmatrix\t⒨\n\\perp\t⊥\n\\phantom\t⟡\n\\phi\tϕ\n" +
+        "\\Phi\tΦ\n\\pi\tπ\n\\Pi\tΠ\n\\pm\t±\n\\pppprime\t⁗\n" +
+        "\\ppprime\t‴\n\\pprime\t″\n\\prec\t≺\n\\preceq\t≼\n" +
+        "\\prime\t′\n\\prod\t∏\n\\propto\t∝\n\\psi\tψ\n\\Psi\tΨ\n" +
+        "\\qdrt\t∜\n\\quadratic\tx=(-b±√(b^2-4ac))/2a\n" +
+        "\\rangle\t⟩\n\\Rangle\t⟫\n\\ratio\t∶\n\\rbrace\t}\n" +
+        "\\rbrack\t]\n\\Rbrack\t⟧\n\\rceil\t⌉\n\\rddots\t⋰\n" +
+        "\\Re\tℜ\n\\rect\t▭\n\\rfloor\t⌋\n\\rho\tρ\n\\Rho\tΡ\n" +
+        "\\rhvec\t{20d1}\n\\right\t┤\n\\rightarrow\t{2192}\n" +
+        "\\Rightarrow\t{21d2}\n\\rightharpoondown\t{21c1}\n" +
+        "\\rightharpoonup\t{21c0}\n\\rmoust\t⎱\n\\root\t⒭\n" +
+        "\\scripta\t𝒶\n\\scriptA\t𝒜\n\\scriptB\tℬ\n\\scriptE\tℰ\n" +
+        "\\scriptF\tℱ\n\\scriptH\tℋ\n\\scriptI\tℐ\n\\scriptL\tℒ\n" +
+        "\\scriptM\tℳ\n\\scriptR\tℛ\n\\sdiv\t⁄\n\\sdivide\t⁄\n" +
+        "\\searrow\t{2198}\n\\setminus\t∖\n\\sigma\tσ\n" +
+        "\\Sigma\tΣ\n\\sim\t∼\n\\simeq\t≃\n\\smash\t⬍\n" +
+        "\\smile\t⌣\n\\spadesuit\t♠\n\\sqcap\t⊓\n\\sqcup\t⊔\n" +
+        "\\sqrt\t√\n\\sqsubseteq\t⊑\n\\sqsuperseteq\t⊒\n" +
+        "\\star\t⋆\n\\subset\t⊂\n\\subseteq\t⊆\n\\succ\t≻\n" +
+        "\\succeq\t≽\n\\sum\t∑\n\\superset\t⊃\n\\superseteq\t⊇\n" +
+        "\\swarrow\t{2199}\n\\tau\tτ\n\\Tau\tΤ\n\\therefore\t∴\n" +
+        "\\theta\tθ\n\\Theta\tΘ\n\\thicksp\t{2005}\n" +
+        "\\thinsp\t{2006}\n\\tilde\t{0303}\n\\times\t×\n" +
+        "\\to\t{2192}\n\\top\t⊤\n\\tvec\t{20e1}\n\\ubar\t{0332}\n" +
+        "\\Ubar\t{0333}\n\\underbar\t▁\n\\underbrace\t⏟\n" +
+        "\\underbracket\t⎵\n\\underline\t▁\n\\underparen\t⏝\n" +
+        "\\uparrow\t{2191}\n\\Uparrow\t{21d1}\n" +
+        "\\updownarrow\t{2195}\n\\Updownarrow\t{21d5}\n" +
+        "\\uplus\t⊎\n\\upsilon\tυ\n\\Upsilon\tΥ\n" +
+        "\\varepsilon\tε\n\\varphi\tφ\n\\varpi\tϖ\n\\varrho\tϱ\n" +
+        "\\varsigma\tς\n\\vartheta\tϑ\n\\vbar\t│\n\\vdash\t⊢\n" +
+        "\\vdots\t⋮\n\\vec\t{20d7}\n\\vee\t∨\n\\vert\t|\n" +
+        "\\Vert\t‖\n\\vphantom\t⇳\n\\vthicksp\t{2004}\n" +
+        "\\wedge\t∧\n\\wp\t℘\n\\wr\t≀\n\\xi\tξ\n\\Xi\tΞ\n" +
+        "\\zeta\tζ\n\\Zeta\tΖ\n\\zwnj\t{200c}\n\\zwsp\t{200b}\n" +
+        "~=\t≅\n-+\t∓\n+-\t±\n<<\t≪\n<=\t≤\n->\t{2192}\n>=\t≥\n" +
+        ">>\t≫\n!=\t≠\n=>\t{21d2}\n<-\t{2190}\n<->\t{2194}\n" +
+        "==\t≡\n:=\t≔\n...\t…\n"
+}
+
+fn defaultFunctionNames() String {
+    "arccos arccosh arccot arccoth arccsc arccsch arcsec arcsech " +
+        "arcsin arcsinh arctan arctanh arg cos cosh cot coth csc csch " +
+        "def deg det dim exp gcd hom inf ker lg lim liminf limsup ln " +
+        "log max min mod Pr sec sech sin sinh sup tan tanh "
+}

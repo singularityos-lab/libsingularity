@@ -1,0 +1,301 @@
+package singularity
+
+import std.text
+import sit.glib
+import texts
+
+extern c fn fileContents(
+    path *const u8,
+    contents **u8,
+    length *usize,
+    error *void
+) i32 as g_file_get_contents
+
+extern c fn setFileContents(
+    path *const u8,
+    contents *const u8,
+    length isize,
+    error *void
+) i32 as g_file_set_contents
+
+extern c fn makeDirectories(
+    path *const u8,
+    mode i32
+) i32 as g_mkdir_with_parents
+
+extern c fn changeMode(path *const u8, mode i32) i32 as g_chmod
+
+extern c fn renameFile(from *const u8, to *const u8) i32 as g_rename
+
+extern c fn removeFile(path *const u8) i32 as g_remove
+
+extern c fn testFile(path *const u8, test i32) i32 as g_file_test
+
+extern c fn openDirectory(
+    path *const u8,
+    flags u32,
+    error *void
+) *void as g_dir_open
+
+extern c fn readDirectory(directory *void) *const u8 as g_dir_read_name
+
+extern c fn closeDirectory(directory *void) void as g_dir_close
+
+extern c fn userId() u32 as getuid
+
+extern c fn passwordEntry(user u32) *void as getpwuid
+
+extern c fn releaseMemory(memory *void) void as g_free
+
+extern c fn filenameFromUri(
+    uri *const u8,
+    hostname *void,
+    error *void
+) *u8 as g_filename_from_uri
+
+extern c fn currentEnviron() **u8 as g_get_environ
+
+extern c fn releaseVector(vector **u8) void as g_strfreev
+
+extern c fn systemDataDirs() **u8 as g_get_system_data_dirs
+
+extern c fn shellParse(
+    command *const u8,
+    count *i32,
+    vector ***u8,
+    error *void
+) i32 as g_shell_parse_argv
+
+extern c fn patternMatch(
+    pattern *const u8,
+    value *const u8
+) i32 as g_pattern_match_simple
+
+fn testsFor(path String, test i32) bool {
+    const named = glib.NewCText(path)
+    // SAFETY: the path is a valid C string for the call.
+    unsafe {
+        return testFile(named.Pointer(), test) != 0
+    }
+}
+
+// Tells whether a path exists.
+fn FileExists(path String) bool {
+    testsFor(path, 16)
+}
+
+// Tells whether a path is a folder.
+fn IsFolder(path String) bool {
+    testsFor(path, 4)
+}
+
+// Tells whether a path is a program that can run.
+fn IsExecutable(path String) bool {
+    testsFor(path, 8)
+}
+
+// Reads a whole text file; nothing when it cannot be read.
+fn ReadTextFile(path String) String {
+    const named = glib.NewCText(path)
+    var length usize = 0
+    // SAFETY: GLib allocates the contents, copied and freed here.
+    unsafe {
+        var contents = pointerCast<*u8>(nullPointer())
+        const read = fileContents(
+            named.Pointer(),
+            addressOf(contents),
+            addressOf(length),
+            nullPointer()
+        )
+        if read == 0 return ""
+        return glib.TextFromFull(contents)
+    }
+}
+
+// Writes a file only its owner can read, replacing it in one step.
+fn WritePrivateFile(path String, contents String) bool {
+    const temporary = path + ".tmp"
+    const named = glib.NewCText(temporary)
+    const target = glib.NewCText(path)
+    const body = glib.NewCText(contents)
+    // SAFETY: every text outlives the calls that read it.
+    unsafe {
+        const written = setFileContents(
+            named.Pointer(),
+            body.Pointer(),
+            -1,
+            nullPointer()
+        )
+        if written == 0 return false
+        discard changeMode(named.Pointer(), 384)
+        return renameFile(named.Pointer(), target.Pointer()) == 0
+    }
+}
+
+// Removes a file; tells whether it went away.
+fn RemoveFile(path String) bool {
+    const named = glib.NewCText(path)
+    // SAFETY: the path is a valid C string for the call.
+    unsafe {
+        return removeFile(named.Pointer()) == 0
+    }
+}
+
+// Makes a folder and its parents, readable only by its owner.
+fn MakePrivateFolder(path String) bool {
+    const named = glib.NewCText(path)
+    // SAFETY: the path is a valid C string for the calls.
+    unsafe {
+        const made = makeDirectories(named.Pointer(), 448)
+        discard changeMode(named.Pointer(), 448)
+        return made == 0
+    }
+}
+
+// Lists the names in a folder, in no particular order.
+fn FolderNames(path String) texts.List {
+    var found = texts.NewList()
+    const named = glib.NewCText(path)
+    // SAFETY: the folder handle is closed once; names are copied.
+    unsafe {
+        const folder = openDirectory(named.Pointer(), 0, nullPointer())
+        if isNull(folder) return found
+        while true {
+            const name = readDirectory(folder)
+            if isNull(pointerCast<*void>(name)) break
+            found.Append(glib.TextFromPointer(name))
+        }
+        closeDirectory(folder)
+    }
+    found
+}
+
+// Returns the login shell of the user: the account entry, then $SHELL,
+// then /bin/sh.
+fn UserShell() String {
+    var shell = ""
+    // SAFETY: the C library owns the entry; its shell field is copied now.
+    unsafe {
+        const entry = passwordEntry(userId())
+        if !isNull(entry) {
+            const slot = pointerFromAddress<**u8>(pointerAddress(entry) + 40)
+            if !isNull(pointerCast<*void>(*slot)) {
+                shell = glib.TextFromPointer(*slot)
+            }
+        }
+    }
+    if shell != "" && IsExecutable(shell) return shell
+    const variable = glib.Getenv("SHELL")
+    if variable != "" return variable
+    "/bin/sh"
+}
+
+// Lists the environment of this process as NAME=value entries.
+fn CurrentEnvironment() texts.List {
+    // SAFETY: g_get_environ returns a new vector that takeVector frees.
+    unsafe {
+        return takeVector(currentEnviron())
+    }
+}
+
+fn takeVector(vector **u8) texts.List {
+    var found = texts.NewList()
+    // SAFETY: the vector is copied entry by entry, then freed once.
+    unsafe {
+        if isNull(pointerCast<*void>(vector)) return found
+        var index usize = 0
+        while !isNull(pointerCast<*void>(*(vector + index))) {
+            found.Append(glib.TextFromPointer(*(vector + index)))
+            index += 1
+        }
+        releaseVector(vector)
+    }
+    found
+}
+
+// Sets one NAME=value entry in an environment list, replacing an old one.
+fn SetEnvironment(entries texts.List, name String, value String) texts.List {
+    var result = texts.NewList()
+    const prefix = name + "="
+    var index = 0
+    while index < entries.Len() {
+        const entry = entries.At(index)
+        if !text.StartsWith(entry, prefix) {
+            result.Append(text.Copy(entry))
+        }
+        index += 1
+    }
+    result.Append(prefix + value)
+    result
+}
+
+// Joins entries into one String, each ended by a NUL byte, as programs
+// take their arguments and environment.
+fn NulSeparated(entries texts.List) String {
+    var joined = ""
+    var index = 0
+    while index < entries.Len() {
+        joined = joined + entries.At(index) + "\0"
+        index += 1
+    }
+    joined
+}
+
+// Converts a file URI to a local path; nothing when it is not one.
+fn PathFromUri(uri String) String {
+    const named = glib.NewCText(uri)
+    // SAFETY: GLib returns a new string or null; it is copied and freed.
+    unsafe {
+        const path = filenameFromUri(
+            named.Pointer(),
+            nullPointer(),
+            nullPointer()
+        )
+        if isNull(pointerCast<*void>(path)) return ""
+        return glib.TextFromFull(path)
+    }
+}
+
+// Returns the system data folders, such as /usr/share.
+fn SystemDataDirs() texts.List {
+    var found = texts.NewList()
+    // SAFETY: GLib owns the vector; its entries are only copied.
+    unsafe {
+        const vector = systemDataDirs()
+        if isNull(pointerCast<*void>(vector)) return found
+        var index usize = 0
+        while !isNull(pointerCast<*void>(*(vector + index))) {
+            found.Append(glib.TextFromPointer(*(vector + index)))
+            index += 1
+        }
+    }
+    found
+}
+
+// Tells whether a name matches a shell pattern with * and ?.
+fn GlobMatch(pattern String, name String) bool {
+    const shape = glib.NewCText(pattern)
+    const named = glib.NewCText(name)
+    // SAFETY: both texts outlive the call.
+    unsafe {
+        return patternMatch(shape.Pointer(), named.Pointer()) != 0
+    }
+}
+
+// Splits a command line the way a shell would; empty when it cannot.
+fn ShellSplit(command String) texts.List {
+    const named = glib.NewCText(command)
+    var count i32 = 0
+    // SAFETY: GLib fills a new vector that takeVector frees.
+    unsafe {
+        var vector = pointerCast<**u8>(nullPointer())
+        const parsed = shellParse(
+            named.Pointer(),
+            addressOf(count),
+            addressOf(vector),
+            nullPointer()
+        )
+        if parsed == 0 return texts.NewList()
+        return takeVector(vector)
+    }
+}

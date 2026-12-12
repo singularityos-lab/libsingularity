@@ -1,0 +1,284 @@
+package singularity.keychain
+
+import std.text
+import sit.glib
+import texts
+
+extern c fn stringHash(key *const void) u32 as g_str_hash
+
+extern c fn stringEqual(
+    left *const void,
+    right *const void
+) i32 as g_str_equal
+
+extern c fn freeText(value *void) void as g_free
+
+extern c fn newTable(
+    hash extern c fn(*const void) u32,
+    equal extern c fn(*const void, *const void) i32,
+    freeKey extern c fn(*void) void,
+    freeValue extern c fn(*void) void
+) *void as g_hash_table_new_full
+
+extern c fn releaseTable(table *void) void as g_hash_table_unref
+
+extern c fn tableInsert(
+    table *void,
+    key *void,
+    value *void
+) i32 as g_hash_table_insert
+
+extern c fn copyText(value *const u8) *void as g_strdup
+
+extern c fn newSchema(
+    name *const u8,
+    flags i32,
+    attributes *void
+) *void as secret_schema_newv
+
+extern c fn releaseSchema(schema *void) void as secret_schema_unref
+
+extern c fn lookupPassword(
+    schema *void,
+    attributes *void,
+    cancellable *void,
+    callback extern c fn(*void, *void, *void) void,
+    data *void
+) void as secret_password_lookupv
+
+extern c fn lookupFinish(
+    result *void,
+    failure **void
+) *u8 as secret_password_lookup_finish
+
+extern c fn storePassword(
+    schema *void,
+    attributes *void,
+    collection *const u8,
+    label *const u8,
+    password *const u8,
+    cancellable *void,
+    callback extern c fn(*void, *void, *void) void,
+    data *void
+) void as secret_password_storev
+
+extern c fn storeFinish(
+    result *void,
+    failure **void
+) i32 as secret_password_store_finish
+
+extern c fn clearPassword(
+    schema *void,
+    attributes *void,
+    cancellable *void,
+    callback extern c fn(*void, *void, *void) void,
+    data *void
+) void as secret_password_clearv
+
+extern c fn clearFinish(
+    result *void,
+    failure **void
+) i32 as secret_password_clear_finish
+
+extern c fn freePassword(password *u8) void as secret_password_free
+
+extern c fn freeError(failure *void) void as g_error_free
+
+// Names a secret in the system keychain: the schema of the application,
+// such as "dev.sinty.leafs.Ssh", and the attributes that tell its
+// secrets apart, as name and value pairs.
+struct SecretKey {
+    // Holds the schema name.
+    Schema String
+    // Holds the attributes as name, value, name, value.
+    Attributes texts.List
+}
+
+// Creates a key for a schema with one attribute.
+fn NewSecretKey(schema String, name String, value String) SecretKey {
+    var attributes = texts.NewList()
+    attributes.Append(text.Copy(name))
+    attributes.Append(text.Copy(value))
+    SecretKey { Schema = text.Copy(schema) Attributes = attributes }
+}
+
+fn nullPointer() *void {
+    // SAFETY: null is only passed where libsecret and GLib allow it.
+    unsafe {
+        return null<*void>()
+    }
+}
+
+fn textTable() *void {
+    // SAFETY: the functions match the GLib hash table callback types.
+    unsafe {
+        return newTable(stringHash, stringEqual, freeText, freeText)
+    }
+}
+
+fn schemaOf(key SecretKey) *void {
+    const types = textTable()
+    var index = 0
+    while index + 1 < key.Attributes.Len() {
+        const name = glib.NewCText(key.Attributes.At(index))
+        // SAFETY: the table owns the name; null is the string type.
+        unsafe {
+            discard tableInsert(types, copyText(name.Pointer()), null<*void>())
+        }
+        index += 2
+    }
+    const named = glib.NewCText(key.Schema)
+    // SAFETY: libsecret copies the names; the table is released here.
+    unsafe {
+        const schema = newSchema(named.Pointer(), 0, types)
+        releaseTable(types)
+        return schema
+    }
+}
+
+fn attributesOf(key SecretKey) *void {
+    const table = textTable()
+    var index = 0
+    while index + 1 < key.Attributes.Len() {
+        const name = glib.NewCText(key.Attributes.At(index))
+        const value = glib.NewCText(key.Attributes.At(index + 1))
+        // SAFETY: the table owns both copied strings.
+        unsafe {
+            discard tableInsert(
+                table,
+                copyText(name.Pointer()),
+                copyText(value.Pointer())
+            )
+        }
+        index += 2
+    }
+    table
+}
+
+fn dropError(failure *void) void {
+    if isNull(failure) return
+    // SAFETY: the error was set by libsecret and is freed once.
+    unsafe {
+        freeError(failure)
+    }
+}
+
+fn finishLookup(result *void) Option<String> {
+    var failure = nullPointer()
+    var secret = ""
+    // SAFETY: the result is this lookup's; the password is freed once.
+    unsafe {
+        const found = lookupFinish(result, addressOf(failure))
+        dropError(failure)
+        if isNull(found) return .None
+        secret = glib.TextFromPointer(found)
+        freePassword(found)
+    }
+    .Some(secret)
+}
+
+// Reads a secret from the keychain. done gets the secret, or nothing when
+// the keychain holds none or cannot be reached.
+fn LookupSecret(key SecretKey, $done fn(Option<String>) void) void {
+    const callback = cCallback<extern c fn(*void, *void, *void) void>(
+        fn(source *void, result *void) void capture($done) {
+            discard source
+            done(finishLookup(result))
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNativeOnce()
+    const schema = schemaOf(key)
+    const attributes = attributesOf(key)
+    // SAFETY: libsecret refs the schema and copies the attributes.
+    unsafe {
+        lookupPassword(
+            schema,
+            attributes,
+            null<*void>(),
+            native.Function,
+            native.Data
+        )
+        releaseSchema(schema)
+        releaseTable(attributes)
+    }
+}
+
+// Saves a secret in the default keychain collection, replacing the one
+// stored under the same key. label is what keychain managers show. done
+// tells whether it was saved.
+fn StoreSecret(
+    key SecretKey,
+    label String,
+    secret String,
+    $done fn(bool) void
+) void {
+    const callback = cCallback<extern c fn(*void, *void, *void) void>(
+        fn(source *void, result *void) void capture($done) {
+            discard source
+            var failure = nullPointer()
+            var stored = 0
+            // SAFETY: the result is this store's; the error slot is local.
+            unsafe {
+                stored = storeFinish(result, addressOf(failure))
+            }
+            dropError(failure)
+            done(stored != 0)
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNativeOnce()
+    const schema = schemaOf(key)
+    const attributes = attributesOf(key)
+    const shown = glib.NewCText(label)
+    const value = glib.NewCText(secret)
+    // SAFETY: libsecret copies every input and refs the schema.
+    unsafe {
+        storePassword(
+            schema,
+            attributes,
+            null<*const u8>(),
+            shown.Pointer(),
+            value.Pointer(),
+            null<*void>(),
+            native.Function,
+            native.Data
+        )
+        releaseSchema(schema)
+        releaseTable(attributes)
+    }
+}
+
+// Removes the secrets stored under a key. done tells whether any was
+// removed.
+fn ClearSecret(key SecretKey, $done fn(bool) void) void {
+    const callback = cCallback<extern c fn(*void, *void, *void) void>(
+        fn(source *void, result *void) void capture($done) {
+            discard source
+            var failure = nullPointer()
+            var cleared = 0
+            // SAFETY: the result is this clear's; the error slot is local.
+            unsafe {
+                cleared = clearFinish(result, addressOf(failure))
+            }
+            dropError(failure)
+            done(cleared != 0)
+        },
+        userData = 3
+    )
+    const native = $callback.IntoNativeOnce()
+    const schema = schemaOf(key)
+    const attributes = attributesOf(key)
+    // SAFETY: libsecret refs the schema and copies the attributes.
+    unsafe {
+        clearPassword(
+            schema,
+            attributes,
+            null<*void>(),
+            native.Function,
+            native.Data
+        )
+        releaseSchema(schema)
+        releaseTable(attributes)
+    }
+}

@@ -1,0 +1,585 @@
+package singularity.equations
+
+import singularity.numeric as num
+import std.text
+import texts
+
+struct ommlReader {
+    Src MathTree
+    Dst MathTree
+    Functions String
+
+    fn make(&self, name String) i32 {
+        self.Dst.NewNode(name)
+    }
+
+    fn made(&self, name String, content String) i32 {
+        const n = self.Dst.NewNode(name)
+        self.Dst.SetText(n, content)
+        n
+    }
+
+    fn put(&self, parent i32, child i32) void {
+        discard self.Dst.Append(parent, child)
+    }
+
+    fn putAll(&self, parent i32, items num.Numbers) void {
+        var i = 0
+        while i < items.Len() {
+            self.put(parent, num.Int(items.At(i)))
+            i += 1
+        }
+    }
+
+    fn child(self, n i32, local String) i32 {
+        if n < 0 return -1
+        self.Src.Child(n, local)
+    }
+
+    fn rowOf(&self, items num.Numbers) i32 {
+        if items.Len() == 1 return num.Int(items.At(0))
+        const r = self.make("mrow")
+        self.putAll(r, items)
+        r
+    }
+
+    fn slot(&self, n i32) i32 {
+        if n < 0 return self.make("mrow")
+        const items = self.container(n)
+        self.rowOf(items)
+    }
+
+    fn container(&self, n i32) num.Numbers {
+        var list = num.NewNumbers()
+        var c = self.Src.First(n)
+        while c >= 0 {
+            readElement(&self, c, &list, false)
+            c = self.Src.Next(c)
+        }
+        list
+    }
+
+    fn fname(&self, n i32) num.Numbers {
+        var list = num.NewNumbers()
+        var c = self.Src.First(n)
+        while c >= 0 {
+            readElement(&self, c, &list, true)
+            c = self.Src.Next(c)
+        }
+        list
+    }
+
+    fn containerOrEmpty(&self, n i32) num.Numbers {
+        if n < 0 return num.NewNumbers()
+        self.container(n)
+    }
+
+    fn val(self, pr i32, name String, fallback String) String {
+        if pr < 0 return text.Copy(fallback)
+        const c = self.Src.Child(pr, name)
+        if c < 0 return text.Copy(fallback)
+        match self.Src.GetAttr(c, "val") {
+            Some(value): value
+            None: "1"
+        }
+    }
+
+    fn flag(self, pr i32, name String) bool {
+        if pr < 0 return false
+        const c = self.Src.Child(pr, name)
+        if c < 0 return false
+        const v = self.val(pr, name, "1")
+        v == "1" || v == "on" || v == "true"
+    }
+
+    fn knownFunction(self, name String) bool {
+        const padded = " " + name + " "
+        text.Contains(knownFunctions(), padded) ||
+            text.Contains(self.Functions, padded)
+    }
+}
+
+fn readElement(&r ommlReader, c i32, &list num.Numbers, inName bool) void {
+    const l = r.Src.Local(c)
+    if l == "r" {
+        readRun(&r, c, &list, inName, false)
+        return
+    }
+    if l == "f" {
+        readFraction(&r, c, &list)
+        return
+    }
+    if l == "rad" {
+        readRadical(&r, c, &list)
+        return
+    }
+    if l == "sSub" || l == "sSup" || l == "sSubSup" {
+        readScripts(&r, c, &list, l)
+        return
+    }
+    if l == "sPre" {
+        readPre(&r, c, &list)
+        return
+    }
+    if l == "nary" {
+        readNary(&r, c, &list)
+        return
+    }
+    readMore(&r, c, &list, inName, l)
+}
+
+fn readMore(
+    &r ommlReader,
+    c i32,
+    &list num.Numbers,
+    inName bool,
+    l String
+) void {
+    if l == "d" {
+        readDelimiter(&r, c, &list)
+        return
+    }
+    if l == "func" {
+        readFunc(&r, c, &list)
+        return
+    }
+    if l == "limLow" || l == "limUpp" {
+        readLimit(&r, c, &list, inName, l)
+        return
+    }
+    if l == "acc" {
+        readAccent(&r, c, &list)
+        return
+    }
+    if l == "bar" {
+        readBar(&r, c, &list)
+        return
+    }
+    if l == "groupChr" {
+        readGroup(&r, c, &list)
+        return
+    }
+    readRest(&r, c, &list, l)
+}
+
+fn readRest(&r ommlReader, c i32, &list num.Numbers, l String) void {
+    if l == "borderBox" {
+        readBorder(&r, c, &list)
+        return
+    }
+    if l == "box" || l == "e" || l == "oMath" {
+        list.Append(r.container(c))
+        return
+    }
+    if l == "phant" {
+        readPhantom(&r, c, &list)
+        return
+    }
+    if l == "eqArr" {
+        list.Push(num.Real(readEqArray(&r, c, false)))
+        return
+    }
+    if l == "m" {
+        list.Push(num.Real(readMatrix(&r, c)))
+    }
+}
+
+fn readFraction(&r ommlReader, c i32, &list num.Numbers) void {
+    const kind = r.val(r.child(c, "fPr"), "type", "bar")
+    if kind == "lin" {
+        list.Push(num.Real(r.slot(r.child(c, "num"))))
+        list.Push(num.Real(r.made("mo", "/")))
+        list.Push(num.Real(r.slot(r.child(c, "den"))))
+        return
+    }
+    const f = r.make("mfrac")
+    if kind == "noBar" {
+        r.Dst.SetAttr(f, "linethickness", "0")
+    }
+    if kind == "skw" {
+        r.Dst.SetAttr(f, "bevelled", "true")
+    }
+    const top = r.slot(r.child(c, "num"))
+    r.put(f, top)
+    const bottom = r.slot(r.child(c, "den"))
+    r.put(f, bottom)
+    list.Push(num.Real(f))
+}
+
+fn readRadical(&r ommlReader, c i32, &list num.Numbers) void {
+    const deg = r.child(c, "deg")
+    const hide = r.flag(r.child(c, "radPr"), "degHide") || deg < 0 ||
+        r.Src.First(deg) < 0
+    if hide {
+        const sq = r.make("msqrt")
+        const inner = r.containerOrEmpty(r.child(c, "e"))
+        r.putAll(sq, inner)
+        list.Push(num.Real(sq))
+        return
+    }
+    const rt = r.make("mroot")
+    const body = r.slot(r.child(c, "e"))
+    r.put(rt, body)
+    const index = r.slot(deg)
+    r.put(rt, index)
+    list.Push(num.Real(rt))
+}
+
+fn readScripts(&r ommlReader, c i32, &list num.Numbers, l String) void {
+    var name = "msubsup"
+    if l == "sSub" {
+        name = "msub"
+    }
+    if l == "sSup" {
+        name = "msup"
+    }
+    const s = r.make(name)
+    const base = r.slot(r.child(c, "e"))
+    r.put(s, base)
+    if l != "sSup" {
+        const sub = r.slot(r.child(c, "sub"))
+        r.put(s, sub)
+    }
+    if l != "sSub" {
+        const sup = r.slot(r.child(c, "sup"))
+        r.put(s, sup)
+    }
+    list.Push(num.Real(s))
+}
+
+fn readPreSlot(&r ommlReader, ms i32, n i32) void {
+    if n < 0 || r.Src.First(n) < 0 {
+        r.put(ms, r.make("none"))
+        return
+    }
+    const s = r.slot(n)
+    r.put(ms, s)
+}
+
+fn readPre(&r ommlReader, c i32, &list num.Numbers) void {
+    const ms = r.make("mmultiscripts")
+    const base = r.slot(r.child(c, "e"))
+    r.put(ms, base)
+    r.put(ms, r.make("mprescripts"))
+    const sub = r.child(c, "sub")
+    readPreSlot(&r, ms, sub)
+    const sup = r.child(c, "sup")
+    readPreSlot(&r, ms, sup)
+    list.Push(num.Real(ms))
+}
+
+fn readFunc(&r ommlReader, c i32, &list num.Numbers) void {
+    const name = r.child(c, "fName")
+    if name >= 0 {
+        list.Append(r.fname(name))
+    }
+    list.Push(num.Real(r.made("mo", Uc(8289))))
+    const arg = r.containerOrEmpty(r.child(c, "e"))
+    if arg.Len() == 1 {
+        list.Push(arg.At(0))
+        return
+    }
+    if arg.Len() > 1 {
+        list.Push(num.Real(r.rowOf(arg)))
+    }
+}
+
+fn readLimit(
+    &r ommlReader,
+    c i32,
+    &list num.Numbers,
+    inName bool,
+    l String
+) void {
+    const lu = r.make(pick(l == "limLow", "munder", "mover"))
+    const le = r.child(c, "e")
+    var base = -1
+    if le < 0 {
+        base = r.make("mrow")
+    } else {
+        if inName {
+            base = r.rowOf(r.fname(le))
+        } else {
+            base = r.rowOf(r.container(le))
+        }
+    }
+    r.put(lu, base)
+    const lim = r.slot(r.child(c, "lim"))
+    r.put(lu, lim)
+    list.Push(num.Real(lu))
+}
+
+fn isVectorArrow(chr String) bool {
+    chr == Uc(8407) || chr == Uc(8406) || chr == Uc(8417)
+}
+
+fn readAccent(&r ommlReader, c i32, &list num.Numbers) void {
+    const chr = r.val(r.child(c, "accPr"), "chr", Uc(770))
+    const acc = r.make("mover")
+    r.Dst.SetAttr(acc, "accent", "true")
+    var body = r.containerOrEmpty(r.child(c, "e"))
+    const count = body.Len()
+    var wide = count > 1
+    if count == 1 {
+        const only = r.Dst.Local(num.Int(body.At(0)))
+        wide = only != "mi" && only != "mn"
+    }
+    if count == 0 {
+        body.Push(num.Real(r.make("mrow")))
+    }
+    const base = r.rowOf(body)
+    r.put(acc, base)
+    const mark = r.made("mo", SpacingAccent(chr))
+    const stretchy = isVectorArrow(chr) && wide
+    r.Dst.SetAttr(mark, "stretchy", pick(stretchy, "true", "false"))
+    r.put(acc, mark)
+    list.Push(num.Real(acc))
+}
+
+fn readBar(&r ommlReader, c i32, &list num.Numbers) void {
+    const top = r.val(r.child(c, "barPr"), "pos", "bot") == "top"
+    const b = r.make(pick(top, "mover", "munder"))
+    r.Dst.SetAttr(b, pick(top, "accent", "accentunder"), "true")
+    const body = r.slot(r.child(c, "e"))
+    r.put(b, body)
+    const line = r.made("mo", pick(top, Uc(8254), "_"))
+    r.Dst.SetAttr(line, "stretchy", "true")
+    r.put(b, line)
+    list.Push(num.Real(b))
+}
+
+fn readGroup(&r ommlReader, c i32, &list num.Numbers) void {
+    const pr = r.child(c, "groupChrPr")
+    const chr = r.val(pr, "chr", Uc(9183))
+    const top = r.val(pr, "pos", "bot") == "top"
+    const g = r.make(pick(top, "mover", "munder"))
+    const body = r.slot(r.child(c, "e"))
+    r.put(g, body)
+    const mark = r.made("mo", chr)
+    r.Dst.SetAttr(mark, "stretchy", "true")
+    r.put(g, mark)
+    list.Push(num.Real(g))
+}
+
+fn borderNotes(r ommlReader, pr i32) texts.List {
+    var notes = texts.NewList()
+    const top = !r.flag(pr, "hideTop")
+    const bot = !r.flag(pr, "hideBot")
+    const left = !r.flag(pr, "hideLeft")
+    const right = !r.flag(pr, "hideRight")
+    if top && bot && left && right {
+        notes.Append("box")
+    } else {
+        addIf(&notes, top, "top")
+        addIf(&notes, bot, "bottom")
+        addIf(&notes, left, "left")
+        addIf(&notes, right, "right")
+    }
+    addIf(&notes, r.flag(pr, "strikeH"), "horizontalstrike")
+    addIf(&notes, r.flag(pr, "strikeV"), "verticalstrike")
+    addIf(&notes, r.flag(pr, "strikeBLTR"), "updiagonalstrike")
+    addIf(&notes, r.flag(pr, "strikeTLBR"), "downdiagonalstrike")
+    notes
+}
+
+fn addIf(&notes texts.List, flag bool, name String) void {
+    if flag {
+        notes.Append(text.Copy(name))
+    }
+}
+
+fn readBorder(&r ommlReader, c i32, &list num.Numbers) void {
+    const notes = borderNotes(r, r.child(c, "borderBoxPr"))
+    const inner = r.containerOrEmpty(r.child(c, "e"))
+    if notes.Len() == 0 {
+        list.Append(inner)
+        return
+    }
+    const en = r.make("menclose")
+    r.Dst.SetAttr(en, "notation", texts.Join(notes, " "))
+    r.putAll(en, inner)
+    list.Push(num.Real(en))
+}
+
+fn readPhantom(&r ommlReader, c i32, &list num.Numbers) void {
+    const ph = r.child(c, "phantPr")
+    const show = ph < 0 || r.Src.Child(ph, "show") < 0 || r.flag(ph, "show")
+    const inner = r.containerOrEmpty(r.child(c, "e"))
+    if show {
+        list.Append(inner)
+        return
+    }
+    const p = r.make("mphantom")
+    r.putAll(p, inner)
+    list.Push(num.Real(p))
+}
+
+fn naryHeadName(hasSub bool, hasSup bool, underOver bool) String {
+    if hasSub && hasSup return pick(underOver, "munderover", "msubsup")
+    if hasSub return pick(underOver, "munder", "msub")
+    pick(underOver, "mover", "msup")
+}
+
+fn readNary(&r ommlReader, c i32, &list num.Numbers) void {
+    const pr = r.child(c, "naryPr")
+    var chr = r.val(pr, "chr", Uc(8747))
+    if chr == "" {
+        chr = Uc(8747)
+    }
+    const loc = r.val(pr, "limLoc", pick(IsIntegral(chr), "subSup", "undOvr"))
+    const sub = r.child(c, "sub")
+    const sup = r.child(c, "sup")
+    const hasSub = !r.flag(pr, "subHide") && sub >= 0 && r.Src.First(sub) >= 0
+    const hasSup = !r.flag(pr, "supHide") && sup >= 0 && r.Src.First(sup) >= 0
+    const op = r.made("mo", chr)
+    var head = op
+    const underOver = loc == "undOvr"
+    if hasSub || hasSup {
+        head = r.make(naryHeadName(hasSub, hasSup, underOver))
+        r.put(head, op)
+        if hasSub {
+            const lower = r.slot(sub)
+            r.put(head, lower)
+        }
+        if hasSup {
+            const upper = r.slot(sup)
+            r.put(head, upper)
+        }
+        if underOver && IsIntegral(chr) {
+            r.Dst.SetAttr(op, "movablelimits", "false")
+        }
+    }
+    list.Push(num.Real(head))
+    const body = r.containerOrEmpty(r.child(c, "e"))
+    if body.Len() > 0 {
+        list.Push(num.Real(r.rowOf(body)))
+    }
+}
+
+fn fenceMark(&r ommlReader, row i32, chr String, form String) i32 {
+    const o = r.made("mo", chr)
+    r.Dst.SetAttr(o, "fence", "true")
+    r.Dst.SetAttr(o, "form", form)
+    r.put(row, o)
+    o
+}
+
+fn readDelimiter(&r ommlReader, c i32, &list num.Numbers) void {
+    const pr = r.child(c, "dPr")
+    const beg = r.val(pr, "begChr", "(")
+    const end = r.val(pr, "endChr", ")")
+    const sep = r.val(pr, "sepChr", "|")
+    const es = r.Src.ChildrenNamed(c, "e")
+    if beg == "{" && end == "" && es.Len() == 1 {
+        const only = num.Int(es.At(0))
+        const inner = r.Src.First(only)
+        const lone = r.Src.ChildCount(only) == 1 &&
+            r.Src.Local(inner) == "eqArr"
+        if lone {
+            const row = r.make("mrow")
+            discard fenceMark(&r, row, "{", "prefix")
+            const t = readEqArray(&r, inner, true)
+            r.Dst.SetAttr(t, "columnalign", "left left")
+            r.Dst.SetAttr(t, "displaystyle", "false")
+            r.put(row, t)
+            list.Push(num.Real(row))
+            return
+        }
+    }
+    const row = r.make("mrow")
+    if beg != "" {
+        discard fenceMark(&r, row, beg, "prefix")
+    }
+    var i = 0
+    while i < es.Len() {
+        if i > 0 {
+            const s = fenceMark(&r, row, sep, "infix")
+            r.Dst.SetAttr(s, "separator", "true")
+        }
+        const items = r.container(num.Int(es.At(i)))
+        r.putAll(row, items)
+        i += 1
+    }
+    if end != "" {
+        discard fenceMark(&r, row, end, "postfix")
+    }
+    list.Push(num.Real(row))
+}
+
+fn looseInt(value String) i32 {
+    num.Int(num.Trunc(leadingNumber(value)))
+}
+
+fn emText(value f64) String {
+    num.Fixed(value, 4) + "em"
+}
+
+fn matrixAligns(r ommlReader, mpr i32) texts.List {
+    var aligns = texts.NewList()
+    const mcs = r.child(mpr, "mcs")
+    if mcs < 0 return aligns
+    var mc = r.Src.First(mcs)
+    while mc >= 0 {
+        if r.Src.Local(mc) == "mc" {
+            const mcpr = r.Src.Child(mc, "mcPr")
+            const count = looseInt(r.val(mcpr, "count", "1"))
+            const jc = r.val(mcpr, "mcJc", "center")
+            var k = 0
+            while k < num.MaxInt(1, count) {
+                aligns.Append(text.Copy(jc))
+                k += 1
+            }
+        }
+        mc = r.Src.Next(mc)
+    }
+    aligns
+}
+
+fn readMatrix(&r ommlReader, c i32) i32 {
+    const t = r.make("mtable")
+    const mpr = r.child(c, "mPr")
+    const aligns = matrixAligns(r, mpr)
+    if mpr >= 0 {
+        if r.val(mpr, "cGpRule", "") == "3" {
+            const gap = num.Real(looseInt(r.val(mpr, "cGp", "0"))) / 220.0
+            r.Dst.SetAttr(t, "columnspacing", emText(gap))
+        }
+        if r.val(mpr, "rSpRule", "") == "3" {
+            const gap = num.Real(looseInt(r.val(mpr, "rSp", "0"))) / 220.0
+            r.Dst.SetAttr(t, "rowspacing", emText(gap))
+        }
+    }
+    if !allCentered(aligns) {
+        r.Dst.SetAttr(t, "columnalign", texts.Join(aligns, " "))
+    }
+    var mr = r.Src.First(c)
+    while mr >= 0 {
+        if r.Src.Local(mr) == "mr" {
+            readMatrixRow(&r, t, mr)
+        }
+        mr = r.Src.Next(mr)
+    }
+    t
+}
+
+fn allCentered(aligns texts.List) bool {
+    var i = 0
+    while i < aligns.Len() {
+        if aligns.At(i) != "center" return false
+        i += 1
+    }
+    true
+}
+
+fn readMatrixRow(&r ommlReader, t i32, mr i32) void {
+    const tr = r.Dst.Add(t, "mtr", "")
+    var e = r.Src.First(mr)
+    while e >= 0 {
+        if r.Src.Local(e) == "e" {
+            const td = r.Dst.Add(tr, "mtd", "")
+            const items = r.container(e)
+            r.putAll(td, items)
+        }
+        e = r.Src.Next(e)
+    }
+}

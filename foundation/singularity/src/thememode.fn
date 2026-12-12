@@ -1,0 +1,309 @@
+package singularity
+
+import sit.glib
+import sit.gobject
+import sit.gtk
+import std.text
+
+// Names how the desktop picks light and dark.
+enum ColorMode {
+    // Light apps on a dark shell.
+    Dual
+    // Light everywhere.
+    Light
+    // Dark everywhere.
+    Dark
+}
+
+export c var themeEmitter usize as singularity_theme_emitter = 0
+
+export c var themeTimer u32 as singularity_theme_timer = 0
+
+export c var themeOverride u32 as singularity_theme_override = 0
+
+fn themeKey(key String) bool {
+    key == "theme-mode" || key == "theme-adaptive" ||
+        key == "theme-adaptive-from" || key == "theme-adaptive-to" ||
+        text.StartsWith(key, "night-light-")
+}
+
+fn emitThemeChanged() void {
+    rescheduleTheme()
+    // SAFETY: main thread only; the emitter lives for the process.
+    unsafe {
+        if themeEmitter == 0 return
+        EmitObjectEvent(pointerFromAddress<*void>(themeEmitter), "changed")
+    }
+}
+
+extern c fn themeSettingChanged(
+    settings *void,
+    key *const u8,
+    data *void
+) void as singularity_theme_setting_changed {
+    discard settings
+    discard data
+    if themeKey(glib.TextFromPointer(key)) {
+        emitThemeChanged()
+    }
+}
+
+extern c fn themeSchemeChanged(
+    source *void,
+    detail *void,
+    data *void
+) void as singularity_theme_scheme_changed {
+    discard source
+    discard detail
+    discard data
+    emitThemeChanged()
+}
+
+extern c fn themeEdge(data *void) i32 as singularity_theme_edge {
+    discard data
+    // SAFETY: main thread only.
+    unsafe {
+        themeTimer = 0
+    }
+    emitThemeChanged()
+    0
+}
+
+extern c fn themeEdgeRemoved(
+    data *void
+) void as singularity_theme_edge_removed {
+    discard data
+}
+
+fn themeSettingChangedPointer() extern c fn(*void, *const u8, *void) void {
+    themeSettingChanged
+}
+
+fn themeSchemeChangedPointer() extern c fn(*void, *void, *void) void {
+    themeSchemeChanged
+}
+
+fn themeEdgePointer() extern c fn(*void) i32 {
+    themeEdge
+}
+
+fn themeEdgeRemovedPointer() extern c fn(*void) void {
+    themeEdgeRemoved
+}
+
+fn rescheduleTheme() void {
+    // SAFETY: main thread only.
+    unsafe {
+        if themeTimer != 0 {
+            discard glib.SourceRemove(themeTimer)
+            themeTimer = 0
+        }
+        if themeEmitter == 0 return
+        const seconds = nextEdgeSeconds()
+        if seconds == 0 return
+        themeTimer = glib.AddTimeoutCallback(
+            0,
+            seconds * 1000,
+            themeEdgePointer(),
+            null<*void>(),
+            themeEdgeRemovedPointer()
+        )
+    }
+}
+
+fn connectRaw(instance *void, signal String, function usize) void {
+    discard gobject.Connect(instance, signal, function, nullPointer(), 0)
+}
+
+fn ensureThemeMode() *void {
+    // SAFETY: main thread only; emitter and settings live for good.
+    unsafe {
+        if themeEmitter != 0 return pointerFromAddress<*void>(themeEmitter)
+        const emitter = newObject(
+            typeFromName(cString("GObject")),
+            nullPointer()
+        )
+        themeEmitter = pointerAddress(emitter)
+        const desktop = SafeSettings(desktopSchema())
+        match desktop {
+            Some(settings): {
+                connectRaw(
+                    gobject.Ref(settings.Pointer()),
+                    "changed",
+                    pointerAddress(themeSettingChangedPointer())
+                )
+            }
+            None: {
+                watchStandaloneScheme()
+            }
+        }
+        rescheduleTheme()
+        return emitter
+    }
+}
+
+fn watchStandaloneScheme() void {
+    const face = SafeSettings(interfaceSchema())
+    match face {
+        Some(settings): {
+            connectRaw(
+                gobject.Ref(settings.Pointer()),
+                "changed::color-scheme",
+                pointerAddress(themeSchemeChangedPointer())
+            )
+        }
+        None: {}
+    }
+    const toolkit = gtk.DefaultSettings()
+    if isNull(toolkit) return
+    connectRaw(
+        toolkit,
+        "notify::gtk-application-prefer-dark-theme",
+        pointerAddress(themeSchemeChangedPointer())
+    )
+}
+
+fn modeFromToken(token String) ColorMode {
+    if token == "light" return .Light
+    if token == "dark" return .Dark
+    .Dual
+}
+
+fn systemPrefersDark() bool {
+    if readString(interfaceSchema(), "color-scheme", "") == "prefer-dark" {
+        return true
+    }
+    const toolkit = gtk.DefaultSettings()
+    if isNull(toolkit) return false
+    gobject.GetBoolProperty(toolkit, "gtk-application-prefer-dark-theme")
+}
+
+fn standaloneMode() ColorMode {
+    // SAFETY: main thread only.
+    unsafe {
+        if themeOverride == 1 return .Dual
+        if themeOverride == 2 return .Light
+        if themeOverride == 3 return .Dark
+    }
+    if systemPrefersDark() return .Dark
+    .Light
+}
+
+// Returns the colour mode the user picked, before any schedule.
+fn ThemeBaseMode() ColorMode {
+    if !hasKey(desktopSchema(), "") return standaloneMode()
+    modeFromToken(desktopMode())
+}
+
+// Returns the colour mode in effect now, after the adaptive and night
+// light schedules.
+fn ThemeEffectiveMode() ColorMode {
+    const base = ThemeBaseMode()
+    if !hasKey(desktopSchema(), "") return base
+    match base {
+        Dark: {
+            return .Dark
+        }
+        Dual: {}
+        Light: {}
+    }
+    const now = glib.LocalClock().Minutes
+    const adaptive = readBool(desktopSchema(), "theme-adaptive") &&
+        inWindow("theme-adaptive-from", "theme-adaptive-to", now)
+    if adaptive return .Dark
+    if followsNightLight() && inWindow(nightFromKey(), nightToKey(), now) {
+        return .Dark
+    }
+    base
+}
+
+// Tells whether the shell is dark now.
+fn ThemeShellDark() bool {
+    match ThemeEffectiveMode() {
+        Light: {
+            return false
+        }
+        Dual: {
+            return true
+        }
+        Dark: {
+            return true
+        }
+    }
+}
+
+// Tells whether applications are dark now.
+fn ThemeAppDark() bool {
+    match ThemeEffectiveMode() {
+        Dark: {
+            return true
+        }
+        Dual: {
+            return false
+        }
+        Light: {
+            return false
+        }
+    }
+}
+
+fn overrideCode(mode ColorMode) u32 {
+    match mode {
+        Dual: {
+            return 1
+        }
+        Light: {
+            return 2
+        }
+        Dark: {
+            return 3
+        }
+    }
+}
+
+// Forces a colour mode when the desktop schema is missing, as when an
+// app runs outside Singularity.
+fn SetThemeOverride(mode ColorMode) void {
+    discard ensureThemeMode()
+    // SAFETY: main thread only.
+    unsafe {
+        themeOverride = overrideCode(mode)
+    }
+    emitThemeChanged()
+}
+
+// Drops the forced colour mode.
+fn ClearThemeOverride() void {
+    discard ensureThemeMode()
+    // SAFETY: main thread only.
+    unsafe {
+        themeOverride = 0
+    }
+    emitThemeChanged()
+}
+
+// Holds a theme mode handler; dropping it removes the handler.
+struct ThemeModeWatch {
+    index i32
+
+    fn drop(&self) void {
+        // SAFETY: main thread only; the emitter lives for the process.
+        unsafe {
+            if themeEmitter == 0 return
+            RemoveObjectHandler(
+                pointerFromAddress<*void>(themeEmitter),
+                "changed",
+                self.index
+            )
+        }
+    }
+}
+
+// Runs a handler whenever the colour mode may have changed, while the
+// returned watch lives.
+fn OnThemeModeChanged($handler fn() void) ThemeModeWatch {
+    const emitter = ensureThemeMode()
+    const index = ObjectHandlerCount(emitter, "changed")
+    OnObjectEvent(emitter, "changed", $handler)
+    ThemeModeWatch { index = index }
+}

@@ -1,0 +1,461 @@
+package singularity.equations
+
+import singularity.collections as col
+import singularity.numeric as num
+import std.text
+import texts
+
+// A tree of XML elements kept in flat lists; a node is its position.
+// Each node has a qualified name, text and attributes in written order.
+struct MathTree {
+    // Holds the root element of a parsed document, or -1.
+    Root i32
+    names col.Vec<String>
+    texts col.Vec<String>
+    parents num.Numbers
+    firsts num.Numbers
+    lasts num.Numbers
+    nexts num.Numbers
+    attrFirsts num.Numbers
+    attrLasts num.Numbers
+    attrNexts num.Numbers
+    attrNames col.Vec<String>
+    attrValues col.Vec<String>
+
+    // Counts the nodes ever made in the tree.
+    fn Count(self) i32 {
+        self.names.Len()
+    }
+
+    // Makes a node with no parent and returns it.
+    fn NewNode(&self, name String) i32 {
+        self.names.Push(text.Copy(name))
+        self.texts.Push("")
+        self.parents.Push(-1.0)
+        self.firsts.Push(-1.0)
+        self.lasts.Push(-1.0)
+        self.nexts.Push(-1.0)
+        self.attrFirsts.Push(-1.0)
+        self.attrLasts.Push(-1.0)
+        self.names.Len() - 1
+    }
+
+    // Returns the qualified name of a node, such as m:oMath.
+    fn Name(self, node i32) String {
+        col.TextAt(self.names, node)
+    }
+
+    // Renames a node.
+    fn SetName(&self, node i32, name String) void {
+        self.names.Put(node, text.Copy(name))
+    }
+
+    // Returns the name of a node without its prefix.
+    fn Local(self, node i32) String {
+        AfterColon(self.Name(node))
+    }
+
+    // Returns the prefix of a node name, or an empty text.
+    fn Prefix(self, node i32) String {
+        BeforeColon(self.Name(node))
+    }
+
+    // Returns the text directly inside a node.
+    fn Text(self, node i32) String {
+        col.TextAt(self.texts, node)
+    }
+
+    // Replaces the text directly inside a node.
+    fn SetText(&self, node i32, value String) void {
+        self.texts.Put(node, text.Copy(value))
+    }
+
+    // Returns the parent of a node, or -1 for a root.
+    fn Parent(self, node i32) i32 {
+        num.Int(self.parents.At(node))
+    }
+
+    // Returns the first child of a node, or -1.
+    fn First(self, node i32) i32 {
+        num.Int(self.firsts.At(node))
+    }
+
+    // Returns the next sibling of a node, or -1.
+    fn Next(self, node i32) i32 {
+        num.Int(self.nexts.At(node))
+    }
+
+    // Makes a node the last child of a parent and returns the child.
+    fn Append(&self, parent i32, child i32) i32 {
+        self.parents.Set(child, num.Real(parent))
+        self.nexts.Set(child, -1.0)
+        const last = num.Int(self.lasts.At(parent))
+        if last < 0 {
+            self.firsts.Set(parent, num.Real(child))
+        } else {
+            self.nexts.Set(last, num.Real(child))
+        }
+        self.lasts.Set(parent, num.Real(child))
+        child
+    }
+
+    // Makes a child with a name, and text when it is not empty.
+    fn Add(&self, parent i32, name String, content String) i32 {
+        const child = self.NewNode(name)
+        if content != "" {
+            self.SetText(child, content)
+        }
+        self.Append(parent, child)
+    }
+
+    // Returns the children of a node in order.
+    fn Children(self, node i32) num.Numbers {
+        var list = num.NewNumbers()
+        var c = self.First(node)
+        while c >= 0 {
+            list.Push(num.Real(c))
+            c = self.Next(c)
+        }
+        list
+    }
+
+    // Counts the children of a node.
+    fn ChildCount(self, node i32) i32 {
+        var n = 0
+        var c = self.First(node)
+        while c >= 0 {
+            n += 1
+            c = self.Next(c)
+        }
+        n
+    }
+
+    // Returns the child at a position, or -1.
+    fn ChildAt(self, node i32, position i32) i32 {
+        var i = 0
+        var c = self.First(node)
+        while c >= 0 {
+            if i == position return c
+            i += 1
+            c = self.Next(c)
+        }
+        - 1
+    }
+
+    // Sets an attribute, replacing one with the same name.
+    fn SetAttr(&self, node i32, name String, value String) void {
+        var a = num.Int(self.attrFirsts.At(node))
+        while a >= 0 {
+            if col.TextAt(self.attrNames, a) == name {
+                self.attrValues.Put(a, text.Copy(value))
+                return
+            }
+            a = num.Int(self.attrNexts.At(a))
+        }
+        self.attrNames.Push(text.Copy(name))
+        self.attrValues.Push(text.Copy(value))
+        self.attrNexts.Push(-1.0)
+        const made = self.attrNames.Len() - 1
+        const last = num.Int(self.attrLasts.At(node))
+        if last < 0 {
+            self.attrFirsts.Set(node, num.Real(made))
+        } else {
+            self.attrNexts.Set(last, num.Real(made))
+        }
+        self.attrLasts.Set(node, num.Real(made))
+    }
+
+    // Returns an attribute by its name or by its local name when the
+    // prefix is not xmlns, or nothing.
+    fn GetAttr(self, node i32, name String) Option<String> {
+        var a = num.Int(self.attrFirsts.At(node))
+        while a >= 0 {
+            const n = col.TextAt(self.attrNames, a)
+            if n == name return .Some(col.TextAt(self.attrValues, a))
+            const prefixed = text.Contains(n, ":") &&
+                !text.StartsWith(n, "xmlns")
+            if prefixed && AfterColon(n) == name {
+                return .Some(col.TextAt(self.attrValues, a))
+            }
+            a = num.Int(self.attrNexts.At(a))
+        }
+        .None
+    }
+
+    // Returns an attribute, or an empty text when it is missing.
+    fn Attr(self, node i32, name String) String {
+        match self.GetAttr(node, name) {
+            Some(value): value
+            None: ""
+        }
+    }
+
+    // Reports whether a node has an attribute.
+    fn HasAttr(self, node i32, name String) bool {
+        match self.GetAttr(node, name) {
+            Some(value): {
+                discard value
+                true
+            }
+            None: false
+        }
+    }
+
+    // Returns the attribute names of a node in written order.
+    fn AttributeNames(self, node i32) texts.List {
+        var list = texts.NewList()
+        var a = num.Int(self.attrFirsts.At(node))
+        while a >= 0 {
+            list.Append(col.TextAt(self.attrNames, a))
+            a = num.Int(self.attrNexts.At(a))
+        }
+        list
+    }
+
+    fn attrValueAt(self, a i32) String {
+        col.TextAt(self.attrValues, a)
+    }
+
+    // Returns the first child with a local name, or -1.
+    fn Child(self, node i32, local String) i32 {
+        var c = self.First(node)
+        while c >= 0 {
+            if self.Local(c) == local return c
+            c = self.Next(c)
+        }
+        - 1
+    }
+
+    // Returns the children with a local name in order.
+    fn ChildrenNamed(self, node i32, local String) num.Numbers {
+        var list = num.NewNumbers()
+        var c = self.First(node)
+        while c >= 0 {
+            if self.Local(c) == local {
+                list.Push(num.Real(c))
+            }
+            c = self.Next(c)
+        }
+        list
+    }
+
+    // Returns the node itself or its first descendant with a local name,
+    // depth first, or -1.
+    fn Find(self, node i32, local String) i32 {
+        if self.Local(node) == local return node
+        var c = self.First(node)
+        while c >= 0 {
+            const found = self.Find(c, local)
+            if found >= 0 return found
+            c = self.Next(c)
+        }
+        - 1
+    }
+
+    // Returns the text of a node and all its descendants in order.
+    fn AllText(self, node i32) String {
+        var out = text.NewBuilder()
+        self.collectText(node, &out)
+        finish(&out)
+    }
+
+    fn collectText(self, node i32, &out text.Builder) void {
+        write(&out, self.Text(node))
+        var c = self.First(node)
+        while c >= 0 {
+            self.collectText(c, &out)
+            c = self.Next(c)
+        }
+    }
+
+    // Copies a node of another tree, with its descendants, into this one
+    // as a new root and returns it.
+    fn CopyFrom(&self, source MathTree, node i32) i32 {
+        const made = self.NewNode(source.Name(node))
+        self.SetText(made, source.Text(node))
+        var a = num.Int(source.attrFirsts.At(node))
+        while a >= 0 {
+            const name = col.TextAt(source.attrNames, a)
+            self.SetAttr(made, name, source.attrValueAt(a))
+            a = num.Int(source.attrNexts.At(a))
+        }
+        var c = source.First(node)
+        while c >= 0 {
+            const copied = self.CopyFrom(source, c)
+            discard self.Append(made, copied)
+            c = source.Next(c)
+        }
+        made
+    }
+
+    // Copies a node of this tree with its descendants as a new root.
+    fn Copy(&self, node i32) i32 {
+        const snapshot = self.Clone()
+        self.CopyFrom(snapshot, node)
+    }
+
+    // Returns a separate copy of the whole tree.
+    fn Clone(self) MathTree {
+        MathTree {
+            Root = self.Root
+            names = cloneTexts(self.names)
+            texts = cloneTexts(self.texts)
+            parents = self.parents.Copy()
+            firsts = self.firsts.Copy()
+            lasts = self.lasts.Copy()
+            nexts = self.nexts.Copy()
+            attrFirsts = self.attrFirsts.Copy()
+            attrLasts = self.attrLasts.Copy()
+            attrNexts = self.attrNexts.Copy()
+            attrNames = cloneTexts(self.attrNames)
+            attrValues = cloneTexts(self.attrValues)
+        }
+    }
+
+    // Writes a node and its descendants as XML, indented when pretty.
+    fn ToXml(self, node i32, pretty bool) String {
+        var out = text.NewBuilder()
+        self.writeInto(node, &out, pretty, 0)
+        finish(&out)
+    }
+
+    fn writeInto(
+        self,
+        node i32,
+        &out text.Builder,
+        pretty bool,
+        level i32
+    ) void {
+        indent(&out, pretty, level)
+        write(&out, "<" + self.Name(node))
+        var a = num.Int(self.attrFirsts.At(node))
+        while a >= 0 {
+            const n = col.TextAt(self.attrNames, a)
+            write(&out, " " + n + "=\"" + Escape(self.attrValueAt(a)) + "\"")
+            a = num.Int(self.attrNexts.At(a))
+        }
+        const body = self.Text(node)
+        const empty = self.First(node) < 0
+        if empty && body == "" {
+            write(&out, "/>")
+            newline(&out, pretty)
+            return
+        }
+        write(&out, ">")
+        if empty {
+            write(&out, Escape(body))
+        } else {
+            self.writeChildren(node, &out, pretty, level, body)
+        }
+        write(&out, "</" + self.Name(node) + ">")
+        newline(&out, pretty)
+    }
+
+    fn writeChildren(
+        self,
+        node i32,
+        &out text.Builder,
+        pretty bool,
+        level i32,
+        body String
+    ) void {
+        if texts.Trim(body) != "" {
+            write(&out, Escape(body))
+        }
+        newline(&out, pretty)
+        var c = self.First(node)
+        while c >= 0 {
+            self.writeInto(c, &out, pretty, level + 1)
+            c = self.Next(c)
+        }
+        indent(&out, pretty, level)
+    }
+}
+
+fn cloneTexts(list col.Vec<String>) col.Vec<String> {
+    var out = col.NewVec<String>()
+    var i = 0
+    while i < list.Len() {
+        out.Push(col.TextAt(list, i))
+        i += 1
+    }
+    out
+}
+
+// Makes an empty tree.
+fn NewMathTree() MathTree {
+    MathTree {
+        Root = -1
+        names = col.NewVec<String>()
+        texts = col.NewVec<String>()
+        parents = num.NewNumbers()
+        firsts = num.NewNumbers()
+        lasts = num.NewNumbers()
+        nexts = num.NewNumbers()
+        attrFirsts = num.NewNumbers()
+        attrLasts = num.NewNumbers()
+        attrNexts = num.NewNumbers()
+        attrNames = col.NewVec<String>()
+        attrValues = col.NewVec<String>()
+    }
+}
+
+fn write(&out text.Builder, value String) void {
+    match out.Write(value) {
+        Ok(done): {
+            discard done
+        }
+        Err(error): {
+            discard error
+        }
+    }
+}
+
+fn writeCode(&out text.Builder, code u64) void {
+    match out.WriteCodePoint(code) {
+        Ok(done): {
+            discard done
+        }
+        Err(error): {
+            discard error
+        }
+    }
+}
+
+fn finish(&out text.Builder) String {
+    const done = out.Finish() else {
+        return ""
+    }
+    done
+}
+
+fn indent(&out text.Builder, pretty bool, level i32) void {
+    if !pretty return
+    var i = 0
+    while i < level {
+        write(&out, "  ")
+        i += 1
+    }
+}
+
+fn newline(&out text.Builder, pretty bool) void {
+    if pretty {
+        write(&out, "\n")
+    }
+}
+
+// Returns the part of a name after its first colon, or the whole name.
+fn AfterColon(name String) String {
+    match text.Find(name, ":") {
+        Some(at): texts.Slice(name, at + 1, text.ByteLen(name))
+        None: text.Copy(name)
+    }
+}
+
+// Returns the part of a name before its first colon, or an empty text.
+fn BeforeColon(name String) String {
+    match text.Find(name, ":") {
+        Some(at): texts.Slice(name, 0, at)
+        None: ""
+    }
+}

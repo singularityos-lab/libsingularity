@@ -1,0 +1,109 @@
+package singularity.services
+
+import std.text
+import singularity
+import texts
+
+// Names why a modem call failed, so the interface can explain it.
+enum ModemProblem {
+    // The user did not give permission.
+    Unauthorized
+    // No mobile network is registered.
+    NotRegistered
+    // A code was wrong.
+    IncorrectPassword
+    // The eSIM chip did not answer.
+    NoEsimChip
+    // The eSIM profile is gone.
+    NoEsimProfile
+    // The eSIM profile is active and cannot be deleted.
+    EsimActive
+    // The text is not an activation code.
+    InvalidActivationCode
+    // The carrier asks for a confirmation code.
+    ConfirmationNeeded
+    // The profile name is too long.
+    InvalidName
+    // The access point name is not valid.
+    InvalidAccessPoint
+    // The modem service does not run.
+    ServiceMissing
+    // The modem took too long.
+    TimedOut
+    // Another error; its text is in the message.
+    Other
+}
+
+fn endsWithAny(name String, endings String) bool {
+    const list = texts.Split(endings, 59)
+    var index = 0
+    while index < list.Len() {
+        if text.EndsWith(name, list.At(index)) return true
+        index += 1
+    }
+    false
+}
+
+fn serviceMissing(name String) bool {
+    endsWithAny(name, ".ServiceUnknown;.NameHasNoOwner;.UnknownObject")
+}
+
+// Sorts a modem D-Bus error message by what the user can do about it.
+fn ModemProblemOf(message String) ModemProblem {
+    const name = RemoteErrorName(message)
+    if text.EndsWith(name, ".Unauthorized") return .Unauthorized
+    if text.EndsWith(name, ".NotRegistered") return .NotRegistered
+    if text.EndsWith(name, ".IncorrectPassword") return .IncorrectPassword
+    esimProblemOf(message, name)
+}
+
+fn esimProblemOf(message String, name String) ModemProblem {
+    if text.EndsWith(name, ".ESIM.Error.NoChip") return .NoEsimChip
+    if text.EndsWith(name, ".ESIM.Error.NoProfile") return .NoEsimProfile
+    if text.EndsWith(name, ".ESIM.Error.Active") return .EsimActive
+    if text.EndsWith(name, ".ESIM.Error.InvalidCode") {
+        return .InvalidActivationCode
+    }
+    if text.EndsWith(name, ".ESIM.Error.ConfirmationNeeded") {
+        return .ConfirmationNeeded
+    }
+    if text.EndsWith(name, ".ESIM.Error.InvalidName") return .InvalidName
+    otherModemProblem(message, name)
+}
+
+fn otherModemProblem(message String, name String) ModemProblem {
+    const accessPoint = text.Contains(message, "access point")
+    if text.EndsWith(name, ".InvalidArgs") && accessPoint {
+        return .InvalidAccessPoint
+    }
+    if serviceMissing(name) return .ServiceMissing
+    if text.Contains(message, "Timeout was reached") return .TimedOut
+    if name == "org.freedesktop.DBus.Error.NoReply" return .TimedOut
+    .Other
+}
+
+// Returns the Settings page that fixes a modem error, or an empty text.
+fn ModemSettingsPage(message String) String {
+    const name = RemoteErrorName(message)
+    if text.EndsWith(name, ".NotRegistered") return "network-mobile"
+    if serviceMissing(name) || text.EndsWith(name, ".ESIM.Error.NoChip") {
+        return "dev-modem"
+    }
+    ""
+}
+
+// Asks the desktop shell to open a Settings page.
+fn OpenSettingsPage(bus singularity.Bus, page String) void {
+    bus.Call(
+        "dev.sinty.desktop",
+        "/dev/sinty/Shell",
+        "dev.sinty.Shell",
+        "OpenSettings",
+        singularity.VariantTuple1(singularity.VariantText(page)),
+        5000,
+        fn(reply Option<singularity.Variant>, failure String) void {
+            discard reply
+            discard failure
+        }
+    )
+}

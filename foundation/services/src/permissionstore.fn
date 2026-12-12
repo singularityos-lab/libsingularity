@@ -1,0 +1,255 @@
+package singularity.services
+
+import std.collections
+import std.text
+import singularity
+import texts
+
+// Returns the address of the portal permission store.
+fn PermissionStoreRemote() Remote {
+    NewRemote(
+        "org.freedesktop.impl.portal.PermissionStore",
+        "/org/freedesktop/impl/portal/PermissionStore",
+        "org.freedesktop.impl.portal.PermissionStore"
+    )
+}
+
+// Names the permission store tables the desktop uses.
+enum PermissionTable {
+    // Holds camera, microphone and speaker grants.
+    Devices
+    // Holds location grants.
+    Location
+    // Holds background running grants.
+    Background
+    // Holds notification grants.
+    Notifications
+    // Holds screen cast grants.
+    Screencast
+    // Holds remote desktop grants.
+    RemoteDesktop
+    // Holds global shortcut grants.
+    GlobalShortcuts
+    // Holds screenshot grants.
+    Screenshot
+}
+
+methods PermissionTable {
+    // Returns the table name the store knows.
+    fn Name(self) String {
+        match self {
+            Devices: "devices"
+            Location: "location"
+            Background: "background"
+            Notifications: "notifications"
+            Screencast: "screencast"
+            RemoteDesktop: "remote-desktop"
+            GlobalShortcuts: "global-shortcuts"
+            Screenshot: "screenshot"
+        }
+    }
+}
+
+// Holds the values one app has for a permission entry.
+struct PermissionEntry {
+    // Holds the app id.
+    AppId String
+    // Holds the values, such as yes or no.
+    Values texts.List
+
+    // Returns the first value, or an empty text.
+    fn First(self) String {
+        if self.Values.Len() == 0 return ""
+        self.Values.At(0)
+    }
+
+    // Tells whether the entry grants the permission.
+    fn Allowed(self) bool {
+        const first = self.First()
+        if first == "yes" return true
+        const denied = first == "no" || first == "ask"
+        !denied && first != "" && first != "NONE"
+    }
+}
+
+// Reads the entries of an a{sas} permissions value.
+fn ParsePermissions(
+    permissions singularity.Variant
+) own collections.Queue<PermissionEntry> {
+    var entries = collections.NewQueue<PermissionEntry>()
+    if !permissions.Is("a{sas}") return $entries
+    var index = 0
+    while index < permissions.Len() {
+        const pair = permissions.At(index)
+        index += 1
+        entries.Enqueue(
+            PermissionEntry {
+                AppId = pair.At(0).Text()
+                Values = pair.At(1).Strings()
+            }
+        )
+    }
+    $entries
+}
+
+fn storeCall(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant,
+    $done fn(Option<singularity.Variant>, String) void
+) void {
+    CallMethod(bus, PermissionStoreRemote(), method, parameters, $done)
+}
+
+// Lists the ids of a table; done gets nothing when the store is absent.
+fn ListPermissionIds(
+    bus singularity.Bus,
+    table String,
+    $done fn(Option<texts.List>) void
+) void {
+    storeCall(
+        bus,
+        "List",
+        singularity.VariantTuple1(singularity.VariantText(table)),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): done(.Some(value.At(0).Strings()))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Tells whether the permission store answers.
+fn ProbePermissionStore(bus singularity.Bus, $done fn(bool) void) void {
+    ListPermissionIds(
+        bus,
+        "devices",
+        fn(ids Option<texts.List>) void capture($done) {
+            match ids {
+                Some(found): {
+                    discard found
+                    done(true)
+                }
+                None: done(false)
+            }
+        }
+    )
+}
+
+// Reads the app entries of an id of a table.
+fn LookupPermissions(
+    bus singularity.Bus,
+    table String,
+    id String,
+    $done fn($Option<own collections.Queue<PermissionEntry>>) void
+) void {
+    storeCall(
+        bus,
+        "Lookup",
+        singularity.VariantTuple2(
+            singularity.VariantText(table),
+            singularity.VariantText(id)
+        ),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            match reply {
+                Some(value): done(.Some(ParsePermissions(value.At(0))))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+fn succeeded(
+    $done fn(bool) void
+) fn(Option<singularity.Variant>, String) void {
+    fn(reply Option<singularity.Variant>, failure String) void capture(
+        $done
+    ) {
+        discard failure
+        match reply {
+            Some(value): {
+                discard value
+                done(true)
+            }
+            None: done(false)
+        }
+    }
+}
+
+// Stores the values of an app for an id of a table.
+fn SetPermission(
+    bus singularity.Bus,
+    table String,
+    id String,
+    appId String,
+    values texts.List,
+    $done fn(bool) void
+) void {
+    var parameters = singularity.NewVariantBuilder("(sbssas)")
+    parameters.Add(singularity.VariantText(table))
+    parameters.Add(singularity.VariantBool(true))
+    parameters.Add(singularity.VariantText(id))
+    parameters.Add(singularity.VariantText(appId))
+    parameters.Add(singularity.VariantStrings(values))
+    storeCall(bus, "SetPermission", parameters.End(), succeeded($done))
+}
+
+// Removes the values of an app for an id of a table.
+fn DeletePermission(
+    bus singularity.Bus,
+    table String,
+    id String,
+    appId String,
+    $done fn(bool) void
+) void {
+    storeCall(
+        bus,
+        "DeletePermission",
+        singularity.VariantTuple3(
+            singularity.VariantText(table),
+            singularity.VariantText(id),
+            singularity.VariantText(appId)
+        ),
+        succeeded($done)
+    )
+}
+
+// Removes an id and all its app entries from a table.
+fn DeletePermissionEntry(
+    bus singularity.Bus,
+    table String,
+    id String,
+    $done fn(bool) void
+) void {
+    storeCall(
+        bus,
+        "Delete",
+        singularity.VariantTuple2(
+            singularity.VariantText(table),
+            singularity.VariantText(id)
+        ),
+        succeeded($done)
+    )
+}
+
+// Reports changed entries; the handler gets the table and the id.
+fn WatchPermissions(
+    bus singularity.Bus,
+    $changed fn(String, String) void
+) u32 {
+    WatchSignal(
+        bus,
+        PermissionStoreRemote(),
+        "Changed",
+        fn(parameters singularity.Variant) void capture($changed) {
+            changed(parameters.At(0).Text(), parameters.At(1).Text())
+        }
+    )
+}

@@ -1,0 +1,175 @@
+package singularity.system
+
+import reals
+
+test "temperatures are banded by the margin left before the limit" {
+    match ClassifyTemperature(60000, 100000) {
+        Normal: expect(true)
+        _: expect(false)
+    }
+    match ClassifyTemperature(80000, 100000) {
+        Warm: expect(true)
+        _: expect(false)
+    }
+    match ClassifyTemperature(90000, 100000) {
+        Hot: expect(true)
+        _: expect(false)
+    }
+    match ClassifyTemperature(100000, 100000) {
+        Critical: expect(true)
+        _: expect(false)
+    }
+    expect(FallbackLimit(.Cpu) == 100000 && FallbackLimit(.Storage) == 85000)
+    const drive = NewSensorReading("nvme", 63000, .Storage, 84000, true)
+    expect(drive.LimitIsReported && drive.MarginMillidegrees() == 21000)
+    const cold = NewSensorReading("cpu", 10000, .Cpu, 0, true)
+    expect(!cold.LimitIsReported && cold.LimitMillidegrees == 100000)
+    expect(cold.HeatFraction() == 0.0)
+}
+
+test "sensor names are sorted into kinds" {
+    match ClassifySensor("k10temp", "Tctl", "", "") {
+        Cpu: expect(true)
+        _: expect(false)
+    }
+    match ClassifySensor("amdgpu", "edge", "", "") {
+        Gpu: expect(true)
+        _: expect(false)
+    }
+    match ClassifySensor("nvme", "Composite", "", "") {
+        Storage: expect(true)
+        _: expect(false)
+    }
+    match ClassifySensor("scmi", "npu0", "", "") {
+        Npu: expect(true)
+        _: expect(false)
+    }
+    match ClassifySensor("acpitz", "", "", "") {
+        Board: expect(true)
+        _: expect(false)
+    }
+    match ClassifySensor("thing", "", "thi", "") {
+        Cpu: expect(true)
+        _: expect(false)
+    }
+    expect(SameSensor("CPU-Thermal", "cpu thermal"))
+}
+
+test "fdinfo sizes and nvidia samples are parsed" {
+    expect(ParseFdinfoBytes("12 KiB") == 12288)
+    expect(ParseFdinfoBytes("3 MiB") == 3145728)
+    expect(ParseFdinfoBytes("77") == 77)
+    var samples = ParseNvidiaCsv("RTX 4070, 52, 30, 41.5, 12, 1024, 8192\n")
+    expect(samples.Len() == 1)
+    match samples.Dequeue() {
+        Some(sample): {
+            expect(sample.Name == "RTX 4070" && sample.Celsius == 52)
+            expect(reals.Abs(sample.Watts - 41.5) < 0.001)
+            expect(reals.Abs(sample.Utilization - 0.12) < 0.001)
+            expect(sample.VramTotal == 8589934592)
+        }
+        None: expect(false)
+    }
+}
+
+test "a sensor monitor reads temperatures, fans, rails and clocks" {
+    var monitor = NewSensorMonitor()
+    monitor.SysfsRoot = "testdata/machine"
+    monitor.Refresh()
+    expect(monitor.Available)
+    expect(monitor.CpuMillidegrees == 61000)
+    expect(monitor.SystemMillidegrees == 45000)
+    expect(monitor.GpuMillidegrees == -1)
+    expect(monitor.CpuKhz == 2400000)
+    expect(reals.Abs(monitor.GpuUtilization - 0.37) < 0.001)
+    expect(monitor.VramTotalBytes == 4294967296)
+    var readings = monitor.Readings()
+    expect(readings.Len() == 3)
+    var limited = false
+    while true {
+        match readings.Dequeue() {
+            Some(reading): {
+                if reading.Label == "k10temp Tctl" {
+                    limited = reading.LimitMillidegrees == 95000
+                }
+            }
+            None: {
+                break
+            }
+        }
+    }
+    expect(limited)
+    var fans = monitor.Fans()
+    expect(fans.Len() == 1)
+    match fans.Dequeue() {
+        Some(fan): {
+            expect(fan.Rpm == 1200 && fan.PwmChannel == 1 && fan.Pwm == 128)
+            match fan.Mode() {
+                Automatic: expect(true)
+                _: expect(false)
+            }
+        }
+        None: expect(false)
+    }
+    expect(monitor.FanChannels().Len() == 1)
+    var rails = monitor.PowerRails()
+    expect(rails.Len() == 2)
+    var clocks = monitor.Clocks()
+    match clocks.Dequeue() {
+        Some(clock): expect(clock.Label == "policy4" && clock.Fraction() < 0.0)
+        None: expect(false)
+    }
+    match clocks.Dequeue() {
+        Some(clock): expect(reals.Abs(clock.Fraction() - 0.5) < 0.001)
+        None: expect(false)
+    }
+}
+
+test "system batteries are read from power_supply" {
+    var batteries = ScanBatteries("testdata/machine/sys/class/power_supply")
+    expect(batteries.Len() == 1)
+    match batteries.Dequeue() {
+        Some(battery): {
+            expect(battery.Name == "BAT0" && battery.Model == "Model X")
+            expect(battery.Level == 76 && battery.Cycles == 312)
+            expect(battery.Health() == 90)
+            expect(battery.LimitSupported() && ChargeLimitActive(battery))
+        }
+        None: expect(false)
+    }
+    expect(BatteryLevelIcon(15.0) == "battery-level-10-symbolic")
+    expect(BatteryLevelIcon(95.0) == "battery-level-100-symbolic")
+}
+
+test "the keyboard backlight is found and stepped" {
+    match FindKeyboardBacklight("testdata/machine/sys/class/leds") {
+        Some(light): {
+            expect(light.Name == "tpacpi::kbd_backlight")
+            expect(light.Levels() == 3 && light.RawLevel == 1)
+            expect(light.Percent() == 50.0)
+            expect(light.NextLevel() == 100.0)
+            expect(light.RawFor(100.0) == 2 && light.RawFor(-5.0) == 0)
+            expect(light.Step(true) == 100.0 && light.Step(false) == 0.0)
+        }
+        None: expect(false)
+    }
+    match FindKeyboardBacklight("testdata/zoneinfo") {
+        Some(light): expect(false)
+        None: expect(true)
+    }
+}
+
+test "night light schedules wrap past midnight" {
+    expect(ParseClockMinutes("19:30", 0) == 1170)
+    expect(ParseClockMinutes("25:00", 7) == 7)
+    expect(ParseClockMinutes("bad", 9) == 9)
+    expect(IsNightAt(1140, 420, 1200) && IsNightAt(1140, 420, 60))
+    expect(!IsNightAt(1140, 420, 600))
+    expect(IsNightAt(60, 120, 90) && !IsNightAt(60, 60, 60))
+    expect(SecondsUntilNightBoundary(1140, 420, 1130, 0) == 602)
+    expect(SecondsUntilNightBoundary(1140, 420, 1430, 30) == 572)
+    expect(ClampNightLightTemperature(500) == 1000)
+    expect(ClampNightLightTemperature(9000) == 6500)
+    expect(NightLightStep(6500, 4000, 0.5) == 5250)
+    expect(NightLightStep(6500, 4000, 2.0) == 4000)
+}

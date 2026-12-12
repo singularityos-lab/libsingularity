@@ -1,0 +1,313 @@
+package singularity.services
+
+import std.collections
+import std.text
+import singularity
+import singularity.system
+import texts
+
+// Names where an update stands.
+enum UpdateState {
+    // Not known yet.
+    Unknown
+    // Nothing happening.
+    Idle
+    // Looking for updates.
+    Checking
+    // Nothing new.
+    UpToDate
+    // An update can be fetched.
+    Available
+    // Fetching an update.
+    Downloading
+    // Fetched and ready to apply.
+    Ready
+    // Set to apply at the next restart.
+    Scheduled
+    // The last step failed.
+    Failed
+    // Held back by policy.
+    Held
+}
+
+methods UpdateState {
+    // Tells whether the provider is working.
+    fn Busy(self) bool {
+        match self {
+            Checking: true
+            Downloading: true
+            _: false
+        }
+    }
+}
+
+// Reads a state name such as up-to-date; unknown names are Unknown.
+fn UpdateStateOf(value String) UpdateState {
+    const name = texts.Lower(texts.Trim(value))
+    if name == "idle" return .Idle
+    if name == "checking" return .Checking
+    if name == "up-to-date" return .UpToDate
+    if name == "available" return .Available
+    if name == "downloading" return .Downloading
+    updateStateOfRest(value)
+}
+
+fn updateStateOfRest(value String) UpdateState {
+    const name = texts.Lower(texts.Trim(value))
+    if name == "ready" return .Ready
+    if name == "scheduled" return .Scheduled
+    if name == "error" return .Failed
+    if name == "held" return .Held
+    .Unknown
+}
+
+// Holds what an update provider reports.
+struct UpdateStatus {
+    // Holds the provider name; empty means the system image.
+    Name String
+    // Holds the running version.
+    CurrentVersion String
+    // Holds the state.
+    State UpdateState
+    // Holds the version on offer.
+    AvailableVersion String
+    // Holds the release notes.
+    ReleaseNotes String
+    // Holds the download size in bytes.
+    DownloadSize u64
+    // Holds the progress from 0 to 1, or -1.
+    Progress f64
+    // Holds the last error.
+    LastError String
+    // Holds the last check in seconds since 1970.
+    LastCheck i64
+    // Tells whether downloading is a step of its own.
+    CanDownload bool
+    // Tells whether a scheduled update can be cancelled.
+    CanUnschedule bool
+    // Tells whether the provider keeps a history.
+    HasHistory bool
+}
+
+// Returns the status before the provider answered.
+fn NewUpdateStatus() UpdateStatus {
+    UpdateStatus {
+        Name = ""
+        CurrentVersion = ""
+        State = .Unknown
+        AvailableVersion = ""
+        ReleaseNotes = ""
+        DownloadSize = 0
+        Progress = -1.0
+        LastError = ""
+        LastCheck = 0
+        CanDownload = false
+        CanUnschedule = false
+        HasHistory = false
+    }
+}
+
+fn hasKey(properties singularity.Variant, key String, kind String) bool {
+    match properties.Lookup(key) {
+        Some(value): value.Is(kind)
+        None: false
+    }
+}
+
+// Applies atomic provider properties to a status; the first time, a
+// provider without Capabilities offers download, unschedule and history.
+fn ApplyAtomicUpdate(
+    &status UpdateStatus,
+    properties singularity.Variant,
+    configuredName String,
+    initial bool
+) void {
+    status.Name = TextOf(properties, "Name", status.Name)
+    if configuredName != "" {
+        status.Name = text.Copy(configuredName)
+    }
+    status.CurrentVersion = TextOf(
+        properties,
+        "CurrentVersion",
+        status.CurrentVersion
+    )
+    if status.CurrentVersion == "" {
+        status.CurrentVersion = system.OsName()
+    }
+    if hasKey(properties, "State", "s") {
+        status.State = UpdateStateOf(TextOf(properties, "State", ""))
+    }
+    status.AvailableVersion = TextOf(
+        properties,
+        "AvailableVersion",
+        status.AvailableVersion
+    )
+    status.ReleaseNotes = TextOf(
+        properties,
+        "ReleaseNotes",
+        status.ReleaseNotes
+    )
+    status.LastError = TextOf(properties, "LastError", status.LastError)
+    status.DownloadSize = Uint64Of(
+        properties,
+        "DownloadSize",
+        status.DownloadSize
+    )
+    status.Progress = DoubleOf(properties, "Progress", status.Progress)
+    status.LastCheck = Int64Of(properties, "LastCheck", status.LastCheck)
+    const listed = hasKey(properties, "Capabilities", "as")
+    if !listed && !initial return
+    var capabilities = texts.NewList()
+    if listed {
+        capabilities = StringsOf(properties, "Capabilities")
+    } else {
+        capabilities.Append("download")
+        capabilities.Append("unschedule")
+        capabilities.Append("history")
+    }
+    status.CanDownload = capabilities.Contains("download")
+    status.CanUnschedule = capabilities.Contains("unschedule")
+    status.HasHistory = capabilities.Contains("history")
+}
+
+fn atomicRemote(config system.UpdateConfig) Remote {
+    NewRemote(
+        config.AtomicBusName,
+        config.AtomicObjectPath,
+        "dev.sinty.UpdateProvider1"
+    )
+}
+
+// Tells whether a bus name has an owner or can be started.
+fn ServicePresent(bus singularity.Bus, name String) bool {
+    present(bus, name)
+}
+
+// Reads the atomic provider on the bus the config names; none when it is
+// missing or does not answer.
+fn ReadAtomicUpdate(
+    bus singularity.Bus,
+    config system.UpdateConfig
+) Option<UpdateStatus> {
+    if !present(bus, config.AtomicBusName) return .None
+    const reply = bus.CallSync(
+        config.AtomicBusName,
+        config.AtomicObjectPath,
+        "org.freedesktop.DBus.Properties",
+        "GetAll",
+        textTuple("dev.sinty.UpdateProvider1"),
+        10000
+    ) else {
+        return .None
+    }
+    var status = NewUpdateStatus()
+    ApplyAtomicUpdate(&status, reply.At(0), config.AtomicName, true)
+    .Some(status)
+}
+
+// Reports property changes of the atomic provider.
+fn WatchAtomicUpdate(
+    bus singularity.Bus,
+    config system.UpdateConfig,
+    $changed fn(singularity.Variant) void
+) u32 {
+    WatchProperties(
+        bus,
+        atomicRemote(config),
+        fn(values singularity.Variant, gone texts.List) void capture($changed) {
+            discard gone
+            changed(values)
+        }
+    )
+}
+
+// Runs Check, Download, Schedule or Unschedule on the atomic provider;
+// done gets an empty text or the error.
+fn RunAtomicUpdate(
+    bus singularity.Bus,
+    config system.UpdateConfig,
+    method String,
+    $done fn(String) void
+) void {
+    bus.Call(
+        config.AtomicBusName,
+        config.AtomicObjectPath,
+        "dev.sinty.UpdateProvider1",
+        method,
+        singularity.VariantTuple0(),
+        2147483647,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            match reply {
+                Some(value): {
+                    discard value
+                    done("")
+                }
+                None: done(StripRemoteError(failure))
+            }
+        }
+    )
+}
+
+// Describes one past update.
+struct UpdateRecord {
+    // Holds the version.
+    Version String
+    // Holds what happened.
+    Summary String
+    // Holds the time in seconds since 1970.
+    Time i64
+    // Tells whether the update went in.
+    Success bool
+}
+
+// Reads the update history of the atomic provider, newest first.
+fn AtomicUpdateHistory(
+    bus singularity.Bus,
+    config system.UpdateConfig
+) own collections.Queue<UpdateRecord> {
+    var records = collections.NewQueue<UpdateRecord>()
+    var list = collections.NewList<UpdateRecord>()
+    const reply = bus.CallSync(
+        config.AtomicBusName,
+        config.AtomicObjectPath,
+        "dev.sinty.UpdateProvider1",
+        "GetHistory",
+        singularity.VariantTuple0(),
+        30000
+    ) else {
+        return $records
+    }
+    const items = reply.At(0)
+    var index = 0
+    while index < items.Len() {
+        const item = items.At(index)
+        index += 1
+        list.PushFront(
+            UpdateRecord {
+                Version = item.At(0).Text()
+                Time = item.At(1).Int64()
+                Success = item.At(2).Bool()
+                Summary = item.At(3).Text()
+            }
+        )
+    }
+    var sorted = collections.Sort<UpdateRecord>(
+        $list,
+        fn(first UpdateRecord, second UpdateRecord) i32 {
+            if first.Time > second.Time return -1
+            if first.Time < second.Time return 1
+            0
+        }
+    )
+    while true {
+        match sorted.PopFront() {
+            Some(record): records.Enqueue($record)
+            None: {
+                break
+            }
+        }
+    }
+    $records
+}

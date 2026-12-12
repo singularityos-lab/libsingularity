@@ -1,0 +1,131 @@
+package singularity.services
+
+import std.format
+import std.text
+import reals
+import sit.glib
+import singularity
+import texts
+
+// Returns the address of the Sinty navigation status service.
+fn NavigationRemote() Remote {
+    NewRemote(
+        "dev.sinty.Navigation1",
+        "/dev/sinty/Navigation1",
+        "dev.sinty.Navigation1"
+    )
+}
+
+// Holds the turn-by-turn state an app shares.
+struct NavigationState {
+    // Tells whether a route is running.
+    Active bool
+    // Names the next maneuver, such as turn-left.
+    Maneuver String
+    // Holds the distance to the maneuver in metres.
+    ManeuverDistance f64
+    // Holds the spoken instruction.
+    Instruction String
+    // Holds the current street.
+    Street String
+    // Holds the destination.
+    Destination String
+    // Holds the distance left in metres.
+    RemainingDistance f64
+    // Holds the arrival time in seconds since 1970, 0 when unknown.
+    Arrival i64
+    // Holds the id of the navigating app.
+    AppId String
+
+    // Applies changed properties of the service.
+    fn Apply(&self, values singularity.Variant) void {
+        self.Active = BoolOf(values, "Active", self.Active)
+        self.Maneuver = TextOf(values, "Maneuver", self.Maneuver)
+        self.ManeuverDistance = DoubleOf(
+            values,
+            "ManeuverDistance",
+            self.ManeuverDistance
+        )
+        self.Instruction = TextOf(values, "Instruction", self.Instruction)
+        self.Street = TextOf(values, "Street", self.Street)
+        self.Destination = TextOf(values, "Destination", self.Destination)
+        self.RemainingDistance = DoubleOf(
+            values,
+            "RemainingDistance",
+            self.RemainingDistance
+        )
+        self.Arrival = Int64Of(values, "Arrival", self.Arrival)
+        self.AppId = TextOf(values, "AppId", self.AppId)
+    }
+
+    // Returns the local arrival time as HH:MM, or an empty text.
+    fn ArrivalLabel(self) String {
+        if self.Arrival <= 0 return ""
+        const seconds = reals.Of(self.Arrival)
+        glib.FormatUtcAsLocal(1970, 1, 1, seconds, "%H:%M")
+    }
+
+    // Returns the symbolic icon of the next maneuver.
+    fn ManeuverIcon(self) String {
+        if self.Maneuver == "turn-left" return "go-previous-symbolic"
+        if self.Maneuver == "turn-right" return "go-next-symbolic"
+        if self.Maneuver == "arrive" return "mark-location-symbolic"
+        if self.Maneuver == "roundabout" return "view-refresh-symbolic"
+        if self.Maneuver == "u-turn" return "edit-undo-symbolic"
+        "go-up-symbolic"
+    }
+}
+
+// Returns an idle navigation state.
+fn NoNavigation() NavigationState {
+    NavigationState {
+        Active = false
+        Maneuver = ""
+        ManeuverDistance = 0.0
+        Instruction = ""
+        Street = ""
+        Destination = ""
+        RemainingDistance = 0.0
+        Arrival = 0
+        AppId = ""
+    }
+}
+
+// Formats a distance in metres as "120 m" or "1.4 km".
+fn FormatDistance(meters f64) String {
+    if meters < 1000.0 {
+        const rounded = reals.Whole(reals.Rounded(meters / 10.0) * 10.0)
+        return format.I64(rounded) + " m"
+    }
+    reals.Fixed(meters / 1000.0, 1) + " km"
+}
+
+// Reads the navigation state; done gets nothing without a service.
+fn ReadNavigation(
+    bus singularity.Bus,
+    $done fn(Option<singularity.Variant>) void
+) void {
+    GetAllProperties(bus, NavigationRemote(), $done)
+}
+
+// Reports changed navigation properties, to Apply on a state.
+fn WatchNavigation(
+    bus singularity.Bus,
+    $changed fn(singularity.Variant) void
+) u32 {
+    WatchProperties(
+        bus,
+        NavigationRemote(),
+        fn(values singularity.Variant, names texts.List) void capture(
+            $changed
+        ) {
+            discard names
+            changed(values)
+        }
+    )
+}
+
+// Reports when the navigation service appears or goes away.
+fn WatchNavigationService(bus singularity.Bus, $changed fn(bool) void) u32 {
+    bus.WatchName("dev.sinty.Navigation1", $changed)
+}

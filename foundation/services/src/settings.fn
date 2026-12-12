@@ -1,0 +1,39 @@
+package singularity.services
+
+import std.text
+import sit.gio
+import singularity.system
+
+// Reads a boolean setting, or a fallback when the key is not installed.
+fn SettingBool(schema String, key String, fallback bool) bool {
+    if !gio.SchemaHasKey(schema, key) return fallback
+    gio.NewSettings(schema).GetBoolean(key)
+}
+
+// Reads a text setting, or a fallback when the key is not installed.
+fn SettingText(schema String, key String, fallback String) String {
+    if !gio.SchemaHasKey(schema, key) return text.Copy(fallback)
+    gio.NewSettings(schema).GetString(key)
+}
+
+// Reads an integer setting, or a fallback when the key is not installed.
+fn SettingInt(schema String, key String, fallback i32) i32 {
+    if !gio.SchemaHasKey(schema, key) return fallback
+    gio.NewSettings(schema).GetInt(key)
+}
+
+// Reads a real setting, or a fallback when the key is not installed.
+fn SettingDouble(schema String, key String, fallback f64) f64 {
+    if !gio.SchemaHasKey(schema, key) return fallback
+    gio.NewSettings(schema).GetDouble(key)
+}
+
+// Tells whether keys give haptic feedback, as the desktop settings say.
+fn KeyHapticsEnabled() bool {
+    SettingBool("dev.sinty.desktop", "keyboard-haptic-feedback", true)
+}
+
+// Plays the haptic tick of a key press when the user wants one.
+fn HapticKeyPress() void {
+    system.HapticKey(KeyHapticsEnabled())
+}

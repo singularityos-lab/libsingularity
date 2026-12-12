@@ -1,0 +1,204 @@
+package singularity.system
+
+import std.fs
+import std.text
+import texts
+
+extern c fn installedLocales(list **void) i32 as sinty_i18n_installed_locales
+
+// Returns the keyboard layouts that suit a locale such as it_IT.UTF-8.
+//
+// The list ends with us, the layout every keyboard can fall back to.
+fn KeyboardLayoutsFor(locale String) texts.List {
+    const base = texts.Cut(texts.Cut(locale, ".").Before, "@")
+    const parts = texts.Cut(base.Before, "_")
+    const language = texts.Lower(parts.Before)
+    const territory = texts.Lower(parts.After)
+    var result = texts.NewList()
+    if language == "en" {
+        if territory == "gb" || territory == "ie" {
+            result.Append(text.Copy(territory))
+        }
+    } else {
+        if territory != "" {
+            result.Append(text.Copy(territory))
+        }
+        if language != "" && language != territory {
+            result.Append(text.Copy(language))
+        }
+    }
+    if !result.Contains("us") {
+        result.Append("us")
+    }
+    result
+}
+
+fn unquoted(value String) String {
+    texts.Replace(value, "\"", "")
+}
+
+fn vconsoleLayout(contents String) texts.Halves {
+    var layout = ""
+    var variant = ""
+    const lines = texts.Lines(contents)
+    var index = 0
+    while index < lines.Len() {
+        const clean = texts.Trim(lines.At(index))
+        index += 1
+        const size = text.ByteLen(clean)
+        if text.StartsWith(clean, "XKBLAYOUT=") {
+            layout = unquoted(texts.Slice(clean, 10, size))
+        }
+        if text.StartsWith(clean, "XKBVARIANT=") {
+            variant = unquoted(texts.Slice(clean, 11, size))
+        }
+    }
+    const first = texts.Cut(layout, ",")
+    texts.Halves {
+        Before = text.Copy(first.Before)
+        After = variant
+        Found = layout != ""
+    }
+}
+
+// Returns the keyboard layout in use and its variant, as Before and After.
+//
+// Takes the layout the user chose in settings when not empty, then
+// XKB_DEFAULT_LAYOUT, then the vconsole configuration, then the first
+// layout that suits LANG.
+fn EffectiveKeyboardLayout(
+    chosenLayout String,
+    chosenVariant String
+) texts.Halves {
+    if chosenLayout != "" {
+        return texts.Halves {
+            Before = text.Copy(chosenLayout)
+            After = text.Copy(chosenVariant)
+            Found = true
+        }
+    }
+    const layout = environment("XKB_DEFAULT_LAYOUT")
+    if layout != "" {
+        return texts.Halves {
+            Before = layout
+            After = environment("XKB_DEFAULT_VARIANT")
+            Found = true
+        }
+    }
+    const paths = ["/var/lib/singularity/vconsole.conf", "/etc/vconsole.conf"]
+    for path in paths {
+        const contents = fs.ReadTextSync(path, 65536) else {
+            continue
+        }
+        const found = vconsoleLayout(contents)
+        if found.Found return found
+    }
+    const fallback = KeyboardLayoutsFor(environment("LANG"))
+    texts.Halves { Before = fallback.At(0) After = "" Found = true }
+}
+
+// Merges locale settings such as LANG=it_IT.UTF-8 into the current ones.
+//
+// A new setting replaces the current one of the same variable.
+fn MergeLocale(settings texts.List, current texts.List) texts.List {
+    var merged = texts.NewList()
+    var names = texts.NewList()
+    var index = 0
+    while index < settings.Len() {
+        merged.Append(text.Copy(settings.At(index)))
+        names.Append(text.Copy(texts.Cut(settings.At(index), "=").Before))
+        index += 1
+    }
+    index = 0
+    while index < current.Len() {
+        const entry = current.At(index)
+        index += 1
+        if names.Contains(texts.Cut(entry, "=").Before) continue
+        merged.Append(text.Copy(entry))
+    }
+    merged
+}
+
+fn localeValue(settings texts.List, prefix String) String {
+    var index = 0
+    while index < settings.Len() {
+        const entry = settings.At(index)
+        index += 1
+        if text.StartsWith(entry, prefix) {
+            return texts.Slice(entry, text.ByteLen(prefix), text.ByteLen(entry))
+        }
+    }
+    ""
+}
+
+// Returns the LANG value of locale settings, or an empty text.
+fn LangValue(settings texts.List) String {
+    localeValue(settings, "LANG=")
+}
+
+// Returns the LC_TIME value of locale settings, else LANG.
+fn FormatsValue(settings texts.List) String {
+    const time = localeValue(settings, "LC_TIME=")
+    if time != "" return time
+    LangValue(settings)
+}
+
+// Reads the locales of a SUPPORTED list, one per line before a space.
+fn ParseSupportedLocales(contents String) texts.List {
+    var found = texts.NewList()
+    const lines = texts.Lines(contents)
+    var index = 0
+    while index < lines.Len() {
+        const halves = texts.Cut(texts.Trim(lines.At(index)), " ")
+        const locale = text.Copy(halves.Before)
+        index += 1
+        if locale != "" {
+            found.Append(text.Copy(locale))
+        }
+    }
+    found
+}
+
+// Names installed locales the way locale settings spell them.
+fn NormalizeInstalledLocales(names texts.List) texts.List {
+    var found = texts.NewList()
+    var index = 0
+    while index < names.Len() {
+        var name = texts.Trim(names.At(index))
+        index += 1
+        const special = name == "C" || name == "POSIX"
+        if name == "" || special || text.StartsWith(name, "C.") continue
+        const parts = texts.Cut(name, ".")
+        const codeset = texts.Replace(texts.Lower(parts.After), "-", "")
+        if parts.Found && codeset == "utf8" {
+            name = parts.Before + ".UTF-8"
+        }
+        if !found.Contains(name) {
+            found.Append($name)
+        }
+    }
+    found
+}
+
+// Lists the locales the system can use.
+//
+// Reads /usr/share/i18n/SUPPORTED, else the locales installed now.
+fn AvailableLocales() texts.List {
+    const supported = fs.ReadTextSync("/usr/share/i18n/SUPPORTED", 16777216)
+    match supported {
+        Ok(contents): {
+            return ParseSupportedLocales(contents)
+        }
+        Err(problem): {}
+    }
+    // SAFETY: the slot receives a list the core allocates.
+    unsafe {
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = installedLocales(slot)
+        const list = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        const names = takeTextList(list)
+        if code != 0 return texts.NewList()
+        return NormalizeInstalledLocales(names)
+    }
+}

@@ -1,0 +1,96 @@
+package singularity.services
+
+import sit.glib
+import singularity
+
+test "computer names are read from hostnamed and set through it" {
+    const opened = singularity.SessionBus()
+    match opened {
+        Some(bus): {
+            const xml = introspection(
+                "org.freedesktop.hostname1",
+                readProperty("StaticHostname", "s") +
+                    readProperty("PrettyHostname", "s") +
+                    method("SetPrettyHostname", "sb") +
+                    method("SetStaticHostname", "sb")
+            )
+            const calls = glib.NewCell()
+            const seen = calls.Ref()
+            const exported = bus.Export(
+                "/org/freedesktop/hostname1",
+                xml,
+                "org.freedesktop.hostname1",
+                fn(
+                    call singularity.Invocation,
+                    parameters singularity.Variant
+                ) void capture(seen) {
+                    answerHostname(call, parameters, seen)
+                }
+            )
+            expect(ownNow(bus, "org.freedesktop.hostname1"))
+            const done = glib.NewCell()
+            const flag = done.Ref()
+            ReadHostname(
+                bus,
+                "",
+                fn(state HostnameState) void capture(flag) {
+                    const named = state.Hostname == "desk" &&
+                        state.PrettyName == "My Desk"
+                    const backend = state.Backend == "hostnamed"
+                    if named && state.CanChange && backend {
+                        flag.Set(1)
+                        return
+                    }
+                    flag.Set(9)
+                }
+            )
+            expect(waitFor(flag, 1) && done.Get() == 1)
+            SetComputerName(
+                bus,
+                "Kitchen PC",
+                fn(failure String) void capture(flag) {
+                    if failure == "" {
+                        flag.Set(2)
+                    }
+                }
+            )
+            expect(waitFor(flag, 2))
+            expect(calls.Get() == 11)
+            // The export only has to live until the calls above returned.
+            discard exported
+            settle()
+        }
+        None: expect(false)
+    }
+}
+
+fn answerHostname(
+    call singularity.Invocation,
+    parameters singularity.Variant,
+    seen glib.CellRef
+) void {
+    if call.Method == "SetPrettyHostname" {
+        if parameters.At(0).Text() == "Kitchen PC" {
+            seen.Set(seen.Get() + 1)
+        }
+        call.ReturnEmpty()
+        return
+    }
+    if call.Method == "SetStaticHostname" {
+        if parameters.At(0).Text() == "kitchen-pc" {
+            seen.Set(seen.Get() + 10)
+        }
+        call.ReturnEmpty()
+        return
+    }
+    call.Return(
+        singularity.VariantTuple1(
+            dictionary2(
+                "StaticHostname",
+                singularity.VariantText("desk"),
+                "PrettyHostname",
+                singularity.VariantText("My Desk")
+            )
+        )
+    )
+}

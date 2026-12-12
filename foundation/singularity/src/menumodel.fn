@@ -1,0 +1,214 @@
+package singularity
+
+import std.text
+import sit.glib
+import sit.gio
+import sit.gtk
+import texts
+
+extern c fn menuItemCount(model *void) i32 as g_menu_model_get_n_items
+
+extern c fn menuItemLink(
+    model *void,
+    index i32,
+    link *const u8
+) *void as g_menu_model_get_item_link
+
+extern c fn menuItemValue(
+    model *void,
+    index i32,
+    named *const u8,
+    expected *void
+) *void as g_menu_model_get_item_attribute_value
+
+extern c fn detailedName(
+    command *const u8,
+    target *void
+) *u8 as g_action_print_detailed_name
+
+extern c fn parseAccelerator(
+    accel *const u8,
+    key *u32,
+    mods *u32
+) i32 as gtk_accelerator_parse
+
+extern c fn acceleratorLabel(key u32, mods u32) *u8 as gtk_accelerator_get_label
+
+extern c fn menuItemFromModel(
+    model *void,
+    index i32
+) *void as g_menu_item_new_from_model
+
+extern c fn setMenuItemValue(
+    item *void,
+    named *const u8,
+    value *void
+) void as g_menu_item_set_attribute_value
+
+extern c fn removeMenuItem(menu *void, index i32) void as g_menu_remove
+
+extern c fn insertMenuItem(
+    menu *void,
+    index i32,
+    item *void
+) void as g_menu_insert_item
+
+extern c fn menuType() usize as g_menu_get_type
+
+fn isMenu(model *void) bool {
+    // SAFETY: the type getter has no preconditions.
+    unsafe {
+        return isInstanceOf(model, menuType())
+    }
+}
+
+fn menuCount(model *void) i32 {
+    if isNull(model) return 0
+    // SAFETY: the model is a live GMenuModel.
+    unsafe {
+        return menuItemCount(model)
+    }
+}
+
+fn menuLink(model *void, index i32, link String) Option<gio.MenuModel> {
+    const named = glib.NewCText(link)
+    var found = nullPointer()
+    // SAFETY: the model is live; the link comes back with a new reference.
+    unsafe {
+        found = menuItemLink(model, index, named.Pointer())
+    }
+    if isNull(found) return .None
+    .Some(gio.MenuModelFrom(found, true))
+}
+
+fn menuChild(model *void, index i32) Option<gio.MenuModel> {
+    const section = menuLink(model, index, "section")
+    match section {
+        Some(found): {
+            return .Some(found)
+        }
+        None: {}
+    }
+    menuLink(model, index, "submenu")
+}
+
+fn menuSubmenuFirst(model *void, index i32) Option<gio.MenuModel> {
+    const submenu = menuLink(model, index, "submenu")
+    match submenu {
+        Some(found): {
+            return .Some(found)
+        }
+        None: {}
+    }
+    menuLink(model, index, "section")
+}
+
+fn menuValue(model *void, index i32, key String) *void {
+    const named = glib.NewCText(key)
+    // SAFETY: the model is live; the value comes back with a new reference.
+    unsafe {
+        return menuItemValue(model, index, named.Pointer(), nullPointer())
+    }
+}
+
+fn menuText(model *void, index i32, key String) String {
+    const value = menuValue(model, index, key)
+    if isNull(value) return ""
+    var found = ""
+    // SAFETY: the value is a live GVariant released once after the copy.
+    unsafe {
+        const length = pointerCast<*usize>(nullPointer())
+        found = glib.TextFromPointer(variantGetString(value, length))
+        variantUnref(value)
+    }
+    found
+}
+
+fn withoutMnemonic(label String) String {
+    texts.Replace(label, "_", "")
+}
+
+fn menuItemAccel(application gtk.Application, model *void, index i32) String {
+    const declared = menuText(model, index, "accel")
+    if declared != "" return declared
+    const command = menuText(model, index, "action")
+    if command == "" return ""
+    const named = glib.NewCText(command)
+    const target = menuValue(model, index, "target")
+    var detailed = ""
+    // SAFETY: the target is null or a live GVariant released after use.
+    unsafe {
+        detailed = glib.TextFromFull(detailedName(named.Pointer(), target))
+        if !isNull(target) {
+            variantUnref(target)
+        }
+    }
+    const asked = glib.NewCText(detailed)
+    var accels = texts.NewList()
+    // SAFETY: the vector is new and takeVector frees it.
+    unsafe {
+        accels = takeVector(
+            accelsForAction(application.Pointer(), asked.Pointer())
+        )
+    }
+    if accels.Len() == 0 return ""
+    text.Copy(accels.At(0))
+}
+
+// Turns an accelerator such as "<Control>q" into the label shown to
+// people, such as "Ctrl+Q". Empty when it does not parse.
+fn AcceleratorLabel(accel String) String {
+    const named = glib.NewCText(accel)
+    var key u32 = 0
+    var mods u32 = 0
+    var parsed = 0
+    // SAFETY: the outputs are locals that live across the call.
+    unsafe {
+        parsed = parseAccelerator(
+            named.Pointer(),
+            addressOf(key),
+            addressOf(mods)
+        )
+    }
+    if parsed == 0 || key == 0 return ""
+    // SAFETY: the label is a new string freed by TextFromFull.
+    unsafe {
+        return glib.TextFromFull(acceleratorLabel(key, mods))
+    }
+}
+
+fn annotateAccels(application gtk.Application, menu *void) void {
+    const count = menuCount(menu)
+    var index = 0
+    while index < count {
+        annotateItem(application, menu, index)
+        index += 1
+    }
+}
+
+fn annotateItem(application gtk.Application, menu *void, index i32) void {
+    const child = menuChild(menu, index)
+    match child {
+        Some(found): {
+            if isMenu(found.Pointer()) {
+                annotateAccels(application, found.Pointer())
+            }
+            return
+        }
+        None: {}
+    }
+    if menuText(menu, index, "accel") != "" return
+    const accel = menuItemAccel(application, menu, index)
+    if accel == "" return
+    const named = glib.NewCText("accel")
+    const value = glib.NewCText(accel)
+    // SAFETY: the new item is released after the menu takes it.
+    unsafe {
+        const item = menuItemFromModel(menu, index)
+        const accelValue = variantNewString(value.Pointer())
+        setMenuItemValue(item, named.Pointer(), accelValue)
+        removeMenuItem(menu, index)
+        insertMenuItem(menu, index, item)
+        invocationUnref(item)
+    }
+}

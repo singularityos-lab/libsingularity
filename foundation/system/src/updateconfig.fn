@@ -1,0 +1,141 @@
+package singularity.system
+
+import std.text
+import keyfile
+import texts
+import xdg
+
+// Names the update service the desktop drives.
+enum UpdateBackend {
+    // Picks the first service that answers.
+    Automatic
+    // PackageKit.
+    PackageKit
+    // An atomic image provider such as the Sinty one.
+    Atomic
+    // The updated daemon.
+    Updated
+    // No updates.
+    Disabled
+}
+
+// Reads a backend name; unknown names pick automatically.
+fn UpdateBackendOf(value String) UpdateBackend {
+    const name = texts.Lower(texts.Trim(value))
+    if name == "packagekit" return .PackageKit
+    if name == "atomic" return .Atomic
+    if name == "updated" return .Updated
+    if name == "none" return .Disabled
+    .Automatic
+}
+
+// Holds the update settings of singularity/updates.conf.
+struct UpdateConfig {
+    // Holds the chosen backend.
+    Backend UpdateBackend
+    // Holds the name shown for the atomic provider.
+    AtomicName String
+    // Tells whether the atomic provider is on the session bus.
+    AtomicOnSession bool
+    // Holds the bus name of the atomic provider.
+    AtomicBusName String
+    // Holds the object path of the atomic provider.
+    AtomicObjectPath String
+    // Holds the file read, or an empty text.
+    SourcePath String
+}
+
+// Returns the update settings with nothing read.
+fn DefaultUpdateConfig() UpdateConfig {
+    UpdateConfig {
+        Backend = .Automatic
+        AtomicName = ""
+        AtomicOnSession = false
+        AtomicBusName = "dev.sinty.UpdateProvider1"
+        AtomicObjectPath = "/dev/sinty/UpdateProvider1"
+        SourcePath = ""
+    }
+}
+
+fn configText(
+    file keyfile.KeyFile,
+    group String,
+    key String,
+    fallback String
+) String {
+    const value = file.String(group, key) else {
+        return text.Copy(fallback)
+    }
+    const trimmed = texts.Trim(value)
+    if trimmed == "" return text.Copy(fallback)
+    trimmed
+}
+
+// Tells whether a text is a valid D-Bus object path.
+fn IsObjectPath(path String) bool {
+    const length = text.ByteLen(path)
+    if length == 0 || texts.ByteAt(path, 0) != 47 return false
+    if length == 1 return true
+    if texts.ByteAt(path, length - 1) == 47 return false
+    var previous u64 = 47
+    var index u64 = 1
+    while index < length {
+        const code = texts.ByteAt(path, index)
+        index += 1
+        if code == 47 && previous == 47 return false
+        const letter = (code >= 65 && code <= 90) || (code >= 97 && code <= 122)
+        const digit = code >= 48 && code <= 57
+        if !letter && !digit && code != 95 && code != 47 return false
+        previous = code
+    }
+    true
+}
+
+// Reads update settings from a file; none when it cannot be read.
+fn ReadUpdateConfig(path String) Option<UpdateConfig> {
+    const file = keyfile.Open(path, keyfile.NoFlags()) else {
+        return .None
+    }
+    var config = DefaultUpdateConfig()
+    config.SourcePath = text.Copy(path)
+    const backend = configText(file, "Updates", "Backend", "auto")
+    config.Backend = UpdateBackendOf(backend)
+    config.AtomicName = configText(file, "Atomic", "Name", "")
+    const bus = texts.Lower(configText(file, "Atomic", "Bus", "system"))
+    config.AtomicOnSession = bus == "session"
+    config.AtomicBusName = configText(
+        file,
+        "Atomic",
+        "BusName",
+        config.AtomicBusName
+    )
+    const objectPath = configText(
+        file,
+        "Atomic",
+        "ObjectPath",
+        config.AtomicObjectPath
+    )
+    if IsObjectPath(objectPath) {
+        config.AtomicObjectPath = objectPath
+    }
+    .Some(config)
+}
+
+// Reads singularity/updates.conf from the system config directories and
+// /etc, the first one found winning.
+fn LoadUpdateConfig() UpdateConfig {
+    var directories = xdg.ConfigDirectories()
+    directories.Append("/etc")
+    var index = 0
+    while index < directories.Len() {
+        const path = directories.At(index) + "/singularity/updates.conf"
+        index += 1
+        match ReadUpdateConfig(path) {
+            Some(config): {
+                return config
+            }
+            None: {}
+        }
+    }
+    DefaultUpdateConfig()
+}

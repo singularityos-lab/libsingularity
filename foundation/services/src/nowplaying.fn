@@ -1,0 +1,342 @@
+package singularity.services
+
+import download
+import std.fs
+import std.text
+import sit.glib
+import singularity
+import singularity.system
+import texts
+import xdg
+
+fn mprisPrefix() String {
+    "org.mpris.MediaPlayer2."
+}
+
+fn mprisPath() String {
+    "/org/mpris/MediaPlayer2"
+}
+
+fn mprisPlayer() String {
+    "org.mpris.MediaPlayer2.Player"
+}
+
+// Returns the address of the player interface of a media player.
+fn MediaPlayerRemote(name String) Remote {
+    NewRemote(name, mprisPath(), mprisPlayer())
+}
+
+// Describes what a media player plays.
+struct NowPlaying {
+    // Holds the bus name of the player, or an empty text when none plays.
+    Player String
+    // Holds the desktop entry of the player.
+    AppId String
+    // Holds the title of the track.
+    Title String
+    // Holds the artists, joined by commas.
+    Artist String
+    // Tells whether the player is playing.
+    Playing bool
+    // Holds the length of the track in microseconds, or 0.
+    LengthMicroseconds i64
+    // Holds the position read from the player in microseconds.
+    PositionMicroseconds i64
+    // Holds the monotonic time the position was read at.
+    SampledMicroseconds i64
+    // Holds the address of the cover art, or an empty text.
+    ArtUrl String
+
+    // Tells whether a player is followed.
+    fn Active(self) bool {
+        self.Player != ""
+    }
+
+    // Returns the position now, moving on while the track plays.
+    fn Position(self) i64 {
+        var position = self.PositionMicroseconds
+        if self.Playing {
+            position += glib.GetMonotonicTime() - self.SampledMicroseconds
+        }
+        if position < 0 return 0
+        if self.LengthMicroseconds > 0 && position > self.LengthMicroseconds {
+            return self.LengthMicroseconds
+        }
+        position
+    }
+
+    // Tells whether another reading shows a different track or state.
+    fn Differs(self, other NowPlaying) bool {
+        self.Playing != other.Playing || self.Title != other.Title ||
+            self.Artist != other.Artist ||
+            self.LengthMicroseconds != other.LengthMicroseconds ||
+            self.AppId != other.AppId || self.ArtUrl != other.ArtUrl
+    }
+}
+
+// Returns the state when no player is followed.
+fn NothingPlaying() NowPlaying {
+    NowPlaying {
+        Player = ""
+        AppId = ""
+        Title = ""
+        Artist = ""
+        Playing = false
+        LengthMicroseconds = 0
+        PositionMicroseconds = 0
+        SampledMicroseconds = 0
+        ArtUrl = ""
+    }
+}
+
+fn trackLength(metadata singularity.Variant) i64 {
+    match metadata.Lookup("mpris:length") {
+        Some(value): {
+            if value.Is("x") return value.Int64()
+            if value.Is("t") {
+                const length = i64.From(value.Uint64()) else {
+                    return 0
+                }
+                return length
+            }
+            0
+        }
+        None: 0
+    }
+}
+
+fn trackArtist(metadata singularity.Variant) String {
+    match metadata.Lookup("xesam:artist") {
+        Some(value): {
+            if value.Is("as") return texts.Join(value.Strings(), ", ")
+            if value.Is("s") return value.Text()
+            ""
+        }
+        None: ""
+    }
+}
+
+// Reads the player properties, an a{sv}, into what is playing.
+fn NowPlayingOf(
+    player String,
+    appId String,
+    values singularity.Variant
+) NowPlaying {
+    var state = NothingPlaying()
+    state.Player = text.Copy(player)
+    state.AppId = text.Copy(appId)
+    state.Playing = TextOf(values, "PlaybackStatus", "") == "Playing"
+    state.PositionMicroseconds = Int64Of(values, "Position", 0)
+    state.SampledMicroseconds = glib.GetMonotonicTime()
+    match values.Lookup("Metadata") {
+        Some(metadata): {
+            state.LengthMicroseconds = trackLength(metadata)
+            state.Title = TextOf(metadata, "xesam:title", "")
+            state.Artist = trackArtist(metadata)
+            state.ArtUrl = TextOf(metadata, "mpris:artUrl", "")
+        }
+        None: {}
+    }
+    state
+}
+
+fn playerPlays(bus singularity.Bus, name String) bool {
+    const reply = bus.CallSync(
+        name,
+        mprisPath(),
+        propertiesInterface(),
+        "Get",
+        singularity.VariantTuple2(
+            singularity.VariantText(mprisPlayer()),
+            singularity.VariantText("PlaybackStatus")
+        ),
+        500
+    ) else {
+        return false
+    }
+    reply.At(0).Unboxed().Text() == "Playing"
+}
+
+// Picks the media player to follow: the first that plays, else the first
+// one on the bus; an empty text when there is none.
+fn PickMediaPlayer(bus singularity.Bus) String {
+    const reply = bus.CallSync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListNames",
+        singularity.VariantTuple0(),
+        1000
+    ) else {
+        return ""
+    }
+    const names = reply.At(0).Strings()
+    var best = ""
+    var index = 0
+    while index < names.Len() {
+        const name = names.At(index)
+        index += 1
+        if !text.StartsWith(name, mprisPrefix()) continue
+        if best == "" {
+            best = text.Copy(name)
+        }
+        if playerPlays(bus, name) return text.Copy(name)
+    }
+    best
+}
+
+// Reads the desktop entry a media player names.
+fn MediaPlayerAppId(bus singularity.Bus, name String) String {
+    const reply = bus.CallSync(
+        name,
+        mprisPath(),
+        propertiesInterface(),
+        "Get",
+        singularity.VariantTuple2(
+            singularity.VariantText("org.mpris.MediaPlayer2"),
+            singularity.VariantText("DesktopEntry")
+        ),
+        1000
+    ) else {
+        return ""
+    }
+    const value = reply.At(0).Unboxed()
+    if !value.Is("s") return ""
+    value.Text()
+}
+
+// Reads what a media player plays; done gets nothing when it does not
+// answer.
+fn ReadNowPlaying(
+    bus singularity.Bus,
+    player String,
+    appId String,
+    $done fn(Option<NowPlaying>) void
+) void {
+    const name = text.Copy(player)
+    const app = text.Copy(appId)
+    GetAllProperties(
+        bus,
+        MediaPlayerRemote(player),
+        fn(values Option<singularity.Variant>) void capture($done, name, app) {
+            match values {
+                Some(found): done(.Some(NowPlayingOf(name, app, found)))
+                None: done(.None)
+            }
+        }
+    )
+}
+
+// Reports changes of what a media player plays.
+fn WatchNowPlaying(
+    bus singularity.Bus,
+    player String,
+    $changed fn() void
+) u32 {
+    WatchProperties(
+        bus,
+        MediaPlayerRemote(player),
+        fn(values singularity.Variant, names texts.List) void capture(
+            $changed
+        ) {
+            discard values
+            discard names
+            changed()
+        }
+    )
+}
+
+// Reports media players that appear, with true, or leave, with false.
+fn WatchMediaPlayers(bus singularity.Bus, $changed fn(String, bool) void) u32 {
+    bus.Subscribe(
+        "org.freedesktop.DBus",
+        "org.freedesktop.DBus",
+        "NameOwnerChanged",
+        "/org/freedesktop/DBus",
+        "",
+        fn(sender String, parameters singularity.Variant) void capture(
+            $changed
+        ) {
+            discard sender
+            const name = parameters.At(0).Text()
+            if !text.StartsWith(name, mprisPrefix()) return
+            changed(name, parameters.At(2).Text() != "")
+        }
+    )
+}
+
+// Sends PlayPause, Next or Previous to a media player.
+fn ControlMediaPlayer(bus singularity.Bus, player String, method String) void {
+    CallMethod(
+        bus,
+        MediaPlayerRemote(player),
+        method,
+        singularity.VariantTuple0(),
+        fn(reply Option<singularity.Variant>, failure String) void {
+            discard reply
+            discard failure
+        }
+    )
+}
+
+// Returns where the cover of the playing track is kept.
+fn CoverCachePath() String {
+    xdg.CacheHome() + "/singularity/now-playing-cover"
+}
+
+// Names where the cover of a track comes from.
+enum CoverSource {
+    // There is no cover.
+    Missing
+    // The cover is a local file, copied to the cache.
+    Local
+    // The cover must be fetched over the network with FetchCover.
+    Remote
+}
+
+// Tells where a cover address points.
+fn CoverSourceOf(url String) CoverSource {
+    if text.StartsWith(url, "file://") return .Local
+    if text.StartsWith(url, "http://") || text.StartsWith(url, "https://") {
+        return .Remote
+    }
+    .Missing
+}
+
+// Removes the cached cover.
+fn ClearCover() void {
+    fs.RemoveFile(CoverCachePath()) else {
+        return
+    }
+}
+
+// Copies a local cover, a file:// address, into the cache; tells whether
+// the cache now holds it.
+fn CacheLocalCover(url String) bool {
+    const escaped = texts.Slice(url, 7, text.ByteLen(url))
+    const source = texts.UnescapeURLPath(escaped) else {
+        ClearCover()
+        return false
+    }
+    discard system.EnsureDirectory(xdg.CacheHome() + "/singularity")
+    fs.CopyFile(source, CoverCachePath()) else {
+        ClearCover()
+        return false
+    }
+    true
+}
+
+// Fetches a remote cover, an http or https address, into the cache;
+// tells whether the cache now holds it. Run it off the main loop.
+task FetchCover($url String) bool {
+    discard system.EnsureDirectory(xdg.CacheHome() + "/singularity")
+    const target = CoverCachePath()
+    const fetching = spawn download.FetchTo($url, $target)
+    const outcome = $fetching.wait()
+    const size = outcome else error {
+        discard download.Describe(error)
+        ClearCover()
+        return false
+    }
+    size > 0
+}

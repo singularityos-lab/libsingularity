@@ -1,0 +1,424 @@
+package singularity.vector
+
+import singularity.collections as col
+import singularity.numeric as num
+
+// How two filled shapes are combined.
+enum BoolOp {
+    // Keeps what is inside either.
+    Union
+    // Keeps what is inside the first and not the second.
+    Subtract
+    // Keeps what is inside both.
+    Intersect
+    // Keeps what is inside exactly one.
+    Exclude
+}
+
+fn boolEps() f64 {
+    0.0000001
+}
+
+fn closedPolys(p Path) Polygons {
+    var list = NewPolygons()
+    const polys = p.Flatten(0.25)
+    var i = 0
+    while i < polys.Len() {
+        if polys.CountOf(i) >= 3 {
+            list.PushPoints(polys.PointsAt(i), true)
+        }
+        i += 1
+    }
+    list
+}
+
+fn polyWinding(polys Polygons, px f64, py f64) i32 {
+    var count = windingCount { Winding = 0 Crossings = 0 }
+    var index = 0
+    while index < polys.Len() {
+        const n = polys.CountOf(index)
+        var i = 0
+        while i < n {
+            count = count.Add(
+                polys.PointOf(index, i),
+                polys.PointOf(index, (i + 1) % n),
+                px,
+                py
+            )
+            i += 1
+        }
+        index += 1
+    }
+    count.Winding
+}
+
+fn resultIn(op BoolOp, inA bool, inB bool) bool {
+    match op {
+        Union: inA || inB
+        Subtract: inA && !inB
+        Intersect: inA && inB
+        Exclude: inA != inB
+    }
+}
+
+struct flatEdges {
+    data num.Numbers
+
+    fn Len(self) i32 {
+        self.data.Len() / 5
+    }
+
+    fn A(self, i i32) Point {
+        Pt(self.data.At(i * 5), self.data.At(i * 5 + 1))
+    }
+
+    fn B(self, i i32) Point {
+        Pt(self.data.At(i * 5 + 2), self.data.At(i * 5 + 3))
+    }
+
+    fn FromA(self, i i32) bool {
+        self.data.At(i * 5 + 4) != 0.0
+    }
+
+    fn Push(&self, a Point, b Point, fromA bool) void {
+        self.data.Push2(a.X, a.Y)
+        self.data.Push2(b.X, b.Y)
+        self.data.Push(1.0 if fromA else 0.0)
+    }
+}
+
+fn newFlatEdges() flatEdges {
+    flatEdges { data = num.NewNumbers() }
+}
+
+fn edgesOf(polys Polygons, fromA bool) flatEdges {
+    var list = newFlatEdges()
+    var index = 0
+    while index < polys.Len() {
+        const n = polys.CountOf(index)
+        var i = 0
+        while i < n {
+            const a = polys.PointOf(index, i)
+            const b = polys.PointOf(index, (i + 1) % n)
+            if a.Distance(b) >= 0.000000001 {
+                list.Push(a, b, fromA)
+            }
+            i += 1
+        }
+        index += 1
+    }
+    list
+}
+
+fn project(a Point, b Point, p Point) f64 {
+    const dx = b.X - a.X
+    const dy = b.Y - a.Y
+    const l2 = dx * dx + dy * dy
+    if l2 < 0.000000000000000001 return -1.0
+    ((p.X - a.X) * dx + (p.Y - a.Y) * dy) / l2
+}
+
+fn crossesWithin(a Point, b Point, c Point, d Point) Option<Crossing> {
+    match SegmentIntersection(a, b, c, d) {
+        Some(hit): {
+            const e = boolEps()
+            if hit.T >= 0.0 - e && hit.T <= 1.0 + e && hit.U >= 0.0 - e &&
+                hit.U <= 1.0 + e {
+                return .Some(hit)
+            }
+            .None
+        }
+        None: .None
+    }
+}
+
+fn addTouch(&ts num.Numbers, a Point, b Point, q Point) void {
+    const tt = project(a, b, q)
+    if tt <= boolEps() || tt >= 1.0 - boolEps() return
+    const p = Lerp(a, b, tt)
+    if p.Distance(q) < 0.000001 {
+        ts.Push(tt)
+    }
+}
+
+fn cutsOn(edges flatEdges, e i32, others flatEdges) num.Numbers {
+    const a = edges.A(e)
+    const b = edges.B(e)
+    var ts = num.NewNumbers()
+    var o = 0
+    while o < others.Len() {
+        match crossesWithin(a, b, others.A(o), others.B(o)) {
+            Some(hit): {
+                if hit.T > boolEps() && hit.T < 1.0 - boolEps() {
+                    ts.Push(hit.T)
+                }
+            }
+            None: {
+                addTouch(&ts, a, b, others.A(o))
+                addTouch(&ts, a, b, others.B(o))
+            }
+        }
+        o += 1
+    }
+    ts.Sort()
+    ts
+}
+
+fn splitEdges(edges flatEdges, others flatEdges) flatEdges {
+    var result = newFlatEdges()
+    var e = 0
+    while e < edges.Len() {
+        const a = edges.A(e)
+        const b = edges.B(e)
+        const ts = cutsOn(edges, e, others)
+        var before = a
+        var lastT = 0.0
+        var i = 0
+        while i < ts.Len() {
+            const t = ts.At(i)
+            if t - lastT >= boolEps() {
+                const p = Lerp(a, b, t)
+                result.Push(before, p, edges.FromA(e))
+                before = p
+                lastT = t
+            }
+            i += 1
+        }
+        result.Push(before, b, edges.FromA(e))
+        e += 1
+    }
+    result
+}
+
+fn edgeKey(a Point, b Point) String {
+    Fmt(a.X, 4) + ":" + Fmt(a.Y, 4) + ":" + Fmt(b.X, 4) + ":" + Fmt(b.Y, 4)
+}
+
+fn pointKey(p Point) String {
+    Fmt(p.X, 3) + ":" + Fmt(p.Y, 3)
+}
+
+// Combines two filled paths after flattening them into polygons; the
+// result is made of straight lines.
+fn PolygonBoolean(pa Path, pb Path, op BoolOp) Path {
+    const a = closedPolys(pa)
+    const b = closedPolys(pb)
+    const ea = edgesOf(a, true)
+    const eb = edgesOf(b, false)
+    var all = splitEdges(ea, eb)
+    all.data.Append(splitEdges(eb, ea).data)
+    const bounds = pa.ControlBounds().Union(pb.ControlBounds())
+    const off = num.Max(bounds.W, bounds.H) * 0.00001 + 0.0001
+    var kept = newFlatEdges()
+    var seen = col.NewMap<bool>()
+    var i = 0
+    while i < all.Len() {
+        keepBoundary(
+            &kept,
+            &seen,
+            all.A(i),
+            all.B(i),
+            all.FromA(i),
+            a,
+            b,
+            op,
+            off
+        )
+        i += 1
+    }
+    chainEdges(kept)
+}
+
+fn keepBoundary(
+    &kept flatEdges,
+    &seen col.Map<bool>,
+    ea Point,
+    eb Point,
+    fromA bool,
+    a Polygons,
+    b Polygons,
+    op BoolOp,
+    off f64
+) void {
+    const mx = (ea.X + eb.X) / 2.0
+    const my = (ea.Y + eb.Y) / 2.0
+    const dx = eb.X - ea.X
+    const dy = eb.Y - ea.Y
+    const length = num.Hypot(dx, dy)
+    if length < 0.000000001 return
+    const nx = (0.0 - dy) / length * off
+    const ny = dx / length * off
+    const leftIn = resultIn(
+        op,
+        polyWinding(a, mx + nx, my + ny) != 0,
+        polyWinding(b, mx + nx, my + ny) != 0
+    )
+    const rightIn = resultIn(
+        op,
+        polyWinding(a, mx - nx, my - ny) != 0,
+        polyWinding(b, mx - nx, my - ny) != 0
+    )
+    if leftIn == rightIn return
+    var from = eb
+    var to = ea
+    if leftIn {
+        from = ea
+        to = eb
+    }
+    const key = edgeKey(from, to)
+    if seen.Has(key) return
+    seen.Set(key, true)
+    kept.Push(from, to, fromA)
+}
+
+fn chainEdges(edges flatEdges) Path {
+    var byStart = col.NewMap<num.Numbers>()
+    var i = 0
+    while i < edges.Len() {
+        const key = pointKey(edges.A(i))
+        if !byStart.Has(key) {
+            byStart.Set(key, num.NewNumbers())
+        }
+        const index = num.Real(i)
+        discard byStart.Edit(
+            key,
+            fn(&list num.Numbers) void capture(index) {
+                list.Push(index)
+            }
+        )
+        i += 1
+    }
+    chainAll(edges, byStart)
+}
+
+fn chainAll(edges flatEdges, byStart col.Map<num.Numbers>) Path {
+    var used = num.NewNumbers()
+    var i = 0
+    while i < edges.Len() {
+        used.Push(0.0)
+        i += 1
+    }
+    var result = NewPath()
+    i = 0
+    while i < edges.Len() {
+        if used.At(i) == 0.0 {
+            const poly = chainFrom(edges, byStart, &used, i)
+            var pts = NewPoints()
+            if poly.Len() >= 3 {
+                pts = dropStraight(poly)
+            }
+            if pts.Len() >= 3 {
+                result.AddPolygon(pts, true)
+            }
+        }
+        i += 1
+    }
+    result
+}
+
+fn chainFrom(
+    edges flatEdges,
+    byStart col.Map<num.Numbers>,
+    &used num.Numbers,
+    start i32
+) Points {
+    var poly = NewPolygon(true)
+    var current = start
+    const startKey = pointKey(edges.A(start))
+    var guard = 0
+    while current >= 0 && guard < edges.Len() + 2 {
+        guard += 1
+        used.Set(current, 1.0)
+        const a = edges.A(current)
+        poly.Add(a.X, a.Y)
+        const key = pointKey(edges.B(current))
+        if key == startKey {
+            current = -1
+        } else {
+            current = nextEdge(edges, byStart, used, current, key)
+        }
+    }
+    poly.Pts.Copy()
+}
+
+fn nextEdge(
+    edges flatEdges,
+    byStart col.Map<num.Numbers>,
+    used num.Numbers,
+    current i32,
+    key String
+) i32 {
+    var candidates = num.NewNumbers()
+    discard byStart.Visit(
+        key,
+        fn(list num.Numbers) void capture(&candidates) {
+            candidates.Append(list)
+        }
+    )
+    const angleIn = num.Atan2(
+        edges.B(current).Y - edges.A(current).Y,
+        edges.B(current).X - edges.A(current).X
+    )
+    var best = num.Infinity()
+    var next = -1
+    var i = 0
+    while i < candidates.Len() {
+        const c = num.Int(candidates.At(i))
+        if used.At(c) == 0.0 {
+            const angleOut = num.Atan2(
+                edges.B(c).Y - edges.A(c).Y,
+                edges.B(c).X - edges.A(c).X
+            )
+            const score = 0.0 - wrapAngle(angleOut - angleIn)
+            if score < best {
+                best = score
+                next = c
+            }
+        }
+        i += 1
+    }
+    next
+}
+
+fn wrapAngle(angle f64) f64 {
+    var turn = angle
+    while turn <= 0.0 - num.Pi() {
+        turn += 2.0 * num.Pi()
+    }
+    while turn > num.Pi() {
+        turn -= 2.0 * num.Pi()
+    }
+    turn
+}
+
+fn dropStraight(pts Points) Points {
+    var result = NewPoints()
+    const n = pts.Len()
+    var i = 0
+    while i < n {
+        const before = pts.At((i + n - 1) % n)
+        const cur = pts.At(i)
+        const next = pts.At((i + 1) % n)
+        const cr = (cur.X - before.X) * (next.Y - cur.Y) - (cur.Y - before.Y) *
+            (next.X - cur.X)
+        const scale = num.Hypot(cur.X - before.X, cur.Y - before.Y) *
+            num.Hypot(next.X - cur.X, next.Y - cur.Y)
+        if !(scale > 0.0 && num.Abs(cr / scale) < 0.000000001) {
+            result.Push(cur)
+        }
+        i += 1
+    }
+    result
+}
+
+// Returns the filled area of a path, from a flattening.
+fn PathArea(p Path) f64 {
+    var total = 0.0
+    const polys = p.Flatten(0.25)
+    var i = 0
+    while i < polys.Len() {
+        total += SignedArea(polys.PointsAt(i))
+        i += 1
+    }
+    num.Abs(total)
+}

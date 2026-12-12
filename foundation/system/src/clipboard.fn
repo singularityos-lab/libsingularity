@@ -1,0 +1,78 @@
+package singularity.system
+
+import std.bytes
+import sit.glib
+import texts
+
+extern c fn clipboardSet(
+    data *const u8,
+    size usize,
+    mimes *const *const u8,
+    count usize,
+    primary bool,
+    holder **void
+) i32 as sinty_clipboard_set
+
+extern c fn holderActive(holder *void) bool as sinty_clipboard_holder_active
+
+extern c fn holderFree(holder *void) void as sinty_clipboard_holder_free
+
+// Holds clipboard content the process offers to other programs.
+//
+// The offer ends when the holder is dropped.
+struct ClipboardHolder {
+    holder *void
+
+    // Tells whether the offer still owns the clipboard.
+    fn Active(self) bool {
+        // SAFETY: the holder is alive while this value lives.
+        unsafe {
+            return holderActive(self.holder)
+        }
+    }
+
+    fn drop(&self) void {
+        // SAFETY: the holder was created once and is released once.
+        unsafe {
+            holderFree(self.holder)
+        }
+    }
+}
+
+// Offers data on the clipboard, or the primary selection, as some types.
+fn SetClipboard(
+    data bytes.Bytes,
+    mimeTypes texts.List,
+    primary bool
+) Result<ClipboardHolder, String> {
+    const size = data.Len() else {
+        return .Err("unreadable data")
+    }
+    const mimes = newCTextArray(mimeTypes)
+    // SAFETY: the copy, the type texts and the slot outlive the call.
+    unsafe {
+        const storage = zeroedBytes(usizeOf(size) + 1)
+        data.CopyToRaw(storage, size + 1) else {
+            releaseBytes(pointerCast<*void>(storage))
+            return .Err("unreadable data")
+        }
+        const slot = pointerCast<**void>(zeroedBytes(8))
+        const code = clipboardSet(
+            storage,
+            usizeOf(size),
+            mimes.texts(),
+            mimes.count,
+            primary,
+            slot
+        )
+        const holder = *slot
+        releaseBytes(pointerCast<*void>(slot))
+        releaseBytes(pointerCast<*void>(storage))
+        if code < 0 return .Err(ErrnoText(code))
+        return .Ok(ClipboardHolder { holder = holder })
+    }
+}
+
+fn usizeOf(value u64) usize {
+    usize.From(value)
+}

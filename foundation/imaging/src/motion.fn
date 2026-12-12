@@ -1,0 +1,669 @@
+package singularity.imaging
+
+import singularity.numeric as num
+
+fn swapRows(&m num.Numbers, width i32, a i32, b i32) void {
+    var c = 0
+    while c < width {
+        const t = m.At(a * width + c)
+        m.Set(a * width + c, m.At(b * width + c))
+        m.Set(b * width + c, t)
+        c += 1
+    }
+}
+
+fn pivotRow(m num.Numbers, n i32, column i32) i32 {
+    const width = n + 1
+    var piv = column
+    var r = column + 1
+    while r < n {
+        const here = num.Abs(m.At(r * width + column))
+        if here > num.Abs(m.At(piv * width + column)) {
+            piv = r
+        }
+        r += 1
+    }
+    piv
+}
+
+fn eliminate(&m num.Numbers, n i32, column i32) void {
+    const width = n + 1
+    var r = 0
+    while r < n {
+        const f = m.At(r * width + column) / m.At(column * width + column)
+        if r != column && f != 0.0 {
+            var c = column
+            while c <= n {
+                m.Set(
+                    r * width + c,
+                    m.At(r * width + c) - f * m.At(column * width + c)
+                )
+                c += 1
+            }
+        }
+        r += 1
+    }
+}
+
+fn solve(a num.Numbers, b num.Numbers, n i32) Option<num.Numbers> {
+    const width = n + 1
+    var m = num.NewNumbers()
+    var r = 0
+    while r < n {
+        m.AppendRange(a, r * n, r * n + n)
+        m.Push(b.At(r))
+        r += 1
+    }
+    var column = 0
+    while column < n {
+        const piv = pivotRow(m, n, column)
+        if num.Abs(m.At(piv * width + column)) < 0.00000000000001 return .None
+        if piv != column {
+            swapRows(&m, width, column, piv)
+        }
+        eliminate(&m, n, column)
+        column += 1
+    }
+    var x = num.NewNumbers()
+    r = 0
+    while r < n {
+        x.Push(m.At(r * width + n) / m.At(r * width + r))
+        r += 1
+    }
+    .Some(x)
+}
+
+fn allIndices(count i32) num.Numbers {
+    var list = num.NewNumbers()
+    var i = 0
+    while i < count {
+        list.Push(num.Real(i))
+        i += 1
+    }
+    list
+}
+
+fn fitTranslation(
+    src num.Numbers,
+    dst num.Numbers,
+    subset num.Numbers
+) num.Numbers {
+    const n = subset.Len()
+    var tx = 0.0
+    var ty = 0.0
+    var k = 0
+    while k < n {
+        const i = num.Int(subset.At(k))
+        tx += dst.At(i * 2) - src.At(i * 2)
+        ty += dst.At(i * 2 + 1) - src.At(i * 2 + 1)
+        k += 1
+    }
+    const count = num.Real(n)
+    num.NumbersOf([1.0, 0.0, tx / count, 0.0, 1.0, ty / count, 0.0, 0.0, 1.0])
+}
+
+struct centroid {
+    Sx f64
+    Sy f64
+    Dx f64
+    Dy f64
+}
+
+fn centroids(src num.Numbers, dst num.Numbers, subset num.Numbers) centroid {
+    const n = subset.Len()
+    var c = centroid { Sx = 0.0 Sy = 0.0 Dx = 0.0 Dy = 0.0 }
+    var k = 0
+    while k < n {
+        const i = num.Int(subset.At(k))
+        c.Sx += src.At(i * 2)
+        c.Sy += src.At(i * 2 + 1)
+        c.Dx += dst.At(i * 2)
+        c.Dy += dst.At(i * 2 + 1)
+        k += 1
+    }
+    const count = num.Real(n)
+    centroid {
+        Sx = c.Sx / count
+        Sy = c.Sy / count
+        Dx = c.Dx / count
+        Dy = c.Dy / count
+    }
+}
+
+fn fitSimilarity(
+    src num.Numbers,
+    dst num.Numbers,
+    subset num.Numbers
+) Option<num.Numbers> {
+    if subset.Len() < 2 return .None
+    const c = centroids(src, dst, subset)
+    var a = 0.0
+    var b = 0.0
+    var den = 0.0
+    var k = 0
+    while k < subset.Len() {
+        const i = num.Int(subset.At(k))
+        const px = src.At(i * 2) - c.Sx
+        const py = src.At(i * 2 + 1) - c.Sy
+        const qx = dst.At(i * 2) - c.Dx
+        const qy = dst.At(i * 2 + 1) - c.Dy
+        a += px * qx + py * qy
+        b += px * qy - py * qx
+        den += px * px + py * py
+        k += 1
+    }
+    if den < 0.000000000001 return .None
+    a /= den
+    b /= den
+    .Some(num.NumbersOf([
+                a,
+                -b,
+                c.Dx - (a * c.Sx - b * c.Sy),
+                b,
+                a,
+                c.Dy - (b * c.Sx + a * c.Sy),
+                0.0,
+                0.0,
+                1.0
+            ]))
+}
+
+fn accumulate(
+    &ata num.Numbers,
+    &atb num.Numbers,
+    r0 num.Numbers,
+    r1 num.Numbers,
+    u f64,
+    v f64
+) void {
+    const size = r0.Len()
+    var p = 0
+    while p < size {
+        var q = 0
+        while q < size {
+            const at = p * size + q
+            ata.Set(at, ata.At(at) + r0.At(p) * r0.At(q) + r1.At(p) * r1.At(q))
+            q += 1
+        }
+        atb.Set(p, atb.At(p) + r0.At(p) * u + r1.At(p) * v)
+        p += 1
+    }
+}
+
+fn zeros(count i32) num.Numbers {
+    var list = num.NewNumbers()
+    var i = 0
+    while i < count {
+        list.Push(0.0)
+        i += 1
+    }
+    list
+}
+
+fn fitAffine(
+    src num.Numbers,
+    dst num.Numbers,
+    subset num.Numbers
+) Option<num.Numbers> {
+    if subset.Len() < 3 return .None
+    var ata = zeros(36)
+    var atb = zeros(6)
+    var k = 0
+    while k < subset.Len() {
+        const i = num.Int(subset.At(k))
+        const x = src.At(i * 2)
+        const y = src.At(i * 2 + 1)
+        const r0 = num.NumbersOf([x, y, 1.0, 0.0, 0.0, 0.0])
+        const r1 = num.NumbersOf([0.0, 0.0, 0.0, x, y, 1.0])
+        accumulate(&ata, &atb, r0, r1, dst.At(i * 2), dst.At(i * 2 + 1))
+        k += 1
+    }
+    const solved = solve(ata, atb, 6)
+    match solved {
+        Some(sol): {
+            var m = sol.Copy()
+            m.Push(0.0)
+            m.Push(0.0)
+            m.Push(1.0)
+            .Some(m)
+        }
+        None: .None
+    }
+}
+
+struct spread {
+    Fs f64
+    Fd f64
+}
+
+fn spreads(
+    src num.Numbers,
+    dst num.Numbers,
+    subset num.Numbers,
+    c centroid
+) spread {
+    var ss = 0.0
+    var ds = 0.0
+    var k = 0
+    while k < subset.Len() {
+        const i = num.Int(subset.At(k))
+        ss += num.Hypot(src.At(i * 2) - c.Sx, src.At(i * 2 + 1) - c.Sy)
+        ds += num.Hypot(dst.At(i * 2) - c.Dx, dst.At(i * 2 + 1) - c.Dy)
+        k += 1
+    }
+    const root2 = num.Sqrt(2.0) * num.Real(subset.Len())
+    var fs = 1.0
+    var fd = 1.0
+    if ss > 0.0 {
+        fs = root2 / ss
+    }
+    if ds > 0.0 {
+        fd = root2 / ds
+    }
+    spread { Fs = fs Fd = fd }
+}
+
+fn fitHomography(
+    src num.Numbers,
+    dst num.Numbers,
+    subset num.Numbers
+) Option<num.Numbers> {
+    if subset.Len() < 4 return .None
+    const c = centroids(src, dst, subset)
+    const f = spreads(src, dst, subset, c)
+    var ata = zeros(64)
+    var atb = zeros(8)
+    var k = 0
+    while k < subset.Len() {
+        const i = num.Int(subset.At(k))
+        const x = (src.At(i * 2) - c.Sx) * f.Fs
+        const y = (src.At(i * 2 + 1) - c.Sy) * f.Fs
+        const u = (dst.At(i * 2) - c.Dx) * f.Fd
+        const v = (dst.At(i * 2 + 1) - c.Dy) * f.Fd
+        const r0 = num.NumbersOf([x, y, 1.0, 0.0, 0.0, 0.0, -u * x, -u * y])
+        const r1 = num.NumbersOf([0.0, 0.0, 0.0, x, y, 1.0, -v * x, -v * y])
+        accumulate(&ata, &atb, r0, r1, u, v)
+        k += 1
+    }
+    const solved = solve(ata, atb, 8)
+    match solved {
+        Some(sol): .Some(denormalize(sol, c, f))
+        None: .None
+    }
+}
+
+fn denormalize(sol num.Numbers, c centroid, f spread) num.Numbers {
+    var hn = sol.Copy()
+    hn.Push(1.0)
+    const ts = num.NumbersOf([
+            f.Fs,
+            0.0,
+            -c.Sx * f.Fs,
+            0.0,
+            f.Fs,
+            -c.Sy * f.Fs,
+            0.0,
+            0.0,
+            1.0
+        ])
+    const tdInv = num.NumbersOf([
+            1.0 / f.Fd,
+            0.0,
+            c.Dx,
+            0.0,
+            1.0 / f.Fd,
+            c.Dy,
+            0.0,
+            0.0,
+            1.0
+        ])
+    var hm = Matrix3Multiply(tdInv, Matrix3Multiply(hn, ts))
+    var s = 1.0
+    if num.Abs(hm.At(8)) > 0.000000000001 {
+        s = hm.At(8)
+    }
+    var i = 0
+    while i < 9 {
+        hm.Set(i, hm.At(i) / s)
+        i += 1
+    }
+    hm
+}
+
+// Fits a motion to the points at some positions of two lists of x and y
+// pairs, or nothing when there are too few or they are degenerate.
+fn FitSubset(
+    motion MotionModel,
+    src num.Numbers,
+    dst num.Numbers,
+    subset num.Numbers
+) Option<num.Numbers> {
+    if subset.Len() == 0 return .None
+    match motion {
+        Translation: .Some(fitTranslation(src, dst, subset))
+        Similarity: fitSimilarity(src, dst, subset)
+        Affine: fitAffine(src, dst, subset)
+        Homography: fitHomography(src, dst, subset)
+    }
+}
+
+// Fits a motion taking one list of x and y pairs onto another.
+fn Fit(
+    motion MotionModel,
+    src num.Numbers,
+    dst num.Numbers
+) Option<num.Numbers> {
+    FitSubset(motion, src, dst, allIndices(src.Len() / 2))
+}
+
+// Counts the point pairs a motion needs.
+fn MinimalPoints(motion MotionModel) i32 {
+    match motion {
+        Translation: 1
+        Similarity: 2
+        Affine: 3
+        Homography: 4
+    }
+}
+
+// A motion fitted to noisy pairs and which pairs agree with it.
+struct RobustFit {
+    // Tells whether a motion was found.
+    Found bool
+    // Holds the 3 by 3 matrix, empty when none was found.
+    Matrix num.Numbers
+    // Holds 1 for every pair that agrees within the threshold, else 0.
+    Inliers num.Numbers
+}
+
+fn contains(list num.Numbers, value i32) bool {
+    var i = 0
+    while i < list.Len() {
+        if list.At(i) == num.Real(value) return true
+        i += 1
+    }
+    false
+}
+
+fn randomSubset(&rng num.Random, n i32, need i32) num.Numbers {
+    var subset = num.NewNumbers()
+    var k = 0
+    while k < need {
+        var pick = rng.IntRange(0, n)
+        while n > need && contains(subset, pick) {
+            pick = rng.IntRange(0, n)
+        }
+        subset.Push(num.Real(pick))
+        k += 1
+    }
+    subset
+}
+
+fn countInliers(m num.Numbers, src num.Numbers, dst num.Numbers, t2 f64) i32 {
+    var count = 0
+    var i = 0
+    while i < src.Len() / 2 {
+        if agrees(m, src, dst, i, t2) {
+            count += 1
+        }
+        i += 1
+    }
+    count
+}
+
+fn agrees(m num.Numbers, src num.Numbers, dst num.Numbers, i i32, t2 f64) bool {
+    const p = MotionApply(m, src.At(i * 2), src.At(i * 2 + 1))
+    const ex = p.X - dst.At(i * 2)
+    const ey = p.Y - dst.At(i * 2 + 1)
+    ex * ex + ey * ey <= t2
+}
+
+fn noInliers(n i32) num.Numbers {
+    var list = num.NewNumbers()
+    var i = 0
+    while i < n {
+        list.Push(0.0)
+        i += 1
+    }
+    list
+}
+
+// Fits a motion robustly by random sampling, then refits on the pairs
+// that agree within a distance; the seed makes runs repeatable.
+fn Ransac(
+    motion MotionModel,
+    src num.Numbers,
+    dst num.Numbers,
+    threshold f64,
+    iterations i32,
+    seed u32
+) RobustFit {
+    const n = src.Len() / 2
+    const need = MinimalPoints(motion)
+    if n < need return RobustFit {
+        Found = false
+        Matrix = num.NewNumbers()
+        Inliers = noInliers(n)
+    }
+    var rng = num.NewRandom(seed)
+    var best = num.NewNumbers()
+    var found = false
+    var bestCount = -1
+    const t2 = threshold * threshold
+    var it = 0
+    while it < iterations {
+        const subset = randomSubset(&rng, n, need)
+        const fitted = FitSubset(motion, src, dst, subset)
+        match fitted {
+            Some(m): {
+                const count = countInliers(m, src, dst, t2)
+                if count > bestCount {
+                    bestCount = count
+                    best = m.Copy()
+                    found = true
+                }
+                if count == n {
+                    it = iterations
+                }
+            }
+            None: {}
+        }
+        it += 1
+    }
+    if !found return RobustFit {
+        Found = false
+        Matrix = num.NewNumbers()
+        Inliers = noInliers(n)
+    }
+    refine(motion, src, dst, best, t2)
+}
+
+fn refine(
+    motion MotionModel,
+    src num.Numbers,
+    dst num.Numbers,
+    best num.Numbers,
+    t2 f64
+) RobustFit {
+    const n = src.Len() / 2
+    var inliers = num.NewNumbers()
+    var idx = num.NewNumbers()
+    var i = 0
+    while i < n {
+        const good = agrees(best, src, dst, i, t2)
+        inliers.Push(flag(good))
+        if good {
+            idx.Push(num.Real(i))
+        }
+        i += 1
+    }
+    var result = best.Copy()
+    if idx.Len() >= MinimalPoints(motion) {
+        const refined = FitSubset(motion, src, dst, idx)
+        match refined {
+            Some(m): {
+                result = m.Copy()
+            }
+            None: {}
+        }
+    }
+    RobustFit { Found = true Matrix = result Inliers = inliers }
+}
+
+// Smooths a sequence with a Gaussian of a deviation, holding the ends.
+fn Smooth(values num.Numbers, sigma f64) num.Numbers {
+    const n = values.Len()
+    if sigma <= 0.01 return values.Copy()
+    var r = num.NewNumbers()
+    const radius = num.CeilInt(sigma * 3.0)
+    var i = 0
+    while i < n {
+        var acc = 0.0
+        var wsum = 0.0
+        var k = -radius
+        while k <= radius {
+            const j = num.ClampInt(i + k, 0, n - 1)
+            const w = num.Exp(-num.Real(k * k) / (2.0 * sigma * sigma))
+            acc += values.At(j) * w
+            wsum += w
+            k += 1
+        }
+        r.Push(acc / wsum)
+        i += 1
+    }
+    r
+}
+
+// The parts of a similarity motion.
+struct SimilarityParts {
+    // Holds the horizontal move.
+    Tx f64
+    // Holds the vertical move.
+    Ty f64
+    // Holds the scale factor.
+    Scale f64
+    // Holds the turn in radians.
+    Angle f64
+}
+
+// Splits a similarity matrix into move, scale and turn.
+fn DecomposeSimilarity(m num.Numbers) SimilarityParts {
+    SimilarityParts {
+        Tx = m.At(2)
+        Ty = m.At(5)
+        Scale = num.Sqrt(m.At(0) * m.At(0) + m.At(3) * m.At(3))
+        Angle = num.Atan2(m.At(3), m.At(0))
+    }
+}
+
+// Builds a similarity matrix from move, scale and turn.
+fn ComposeSimilarity(parts SimilarityParts) num.Numbers {
+    const c = num.Cos(parts.Angle) * parts.Scale
+    const s = num.Sin(parts.Angle) * parts.Scale
+    num.NumbersOf([c, -s, parts.Tx, s, c, parts.Ty, 0.0, 0.0, 1.0])
+}
+
+// Points followed from one frame to the next.
+struct Tracked {
+    // Holds the new x and y pairs.
+    Points num.Numbers
+    // Holds 1 for every point followed both ways, else 0.
+    Good num.Numbers
+}
+
+fn followed(
+    a Pyramid,
+    b Pyramid,
+    x f64,
+    y f64,
+    windowSize i32,
+    maxError f64
+) Flow {
+    const there = LucasKanade(a, b, x, y, x, y, windowSize)
+    if !there.Found || there.Error > maxError {
+        return Flow {
+            Found = false
+            X = there.X
+            Y = there.Y
+            Error = there.Error
+        }
+    }
+    const back = LucasKanade(b, a, there.X, there.Y, x, y, windowSize)
+    const drift = num.Hypot(back.X - x, back.Y - y)
+    Flow {
+        Found = back.Found && drift <= 1.0
+        X = there.X
+        Y = there.Y
+        Error = there.Error
+    }
+}
+
+// Follows points from one pyramid to another, keeping those that come
+// back within a pixel when followed in reverse.
+fn TrackFeatures(
+    a Pyramid,
+    b Pyramid,
+    points num.Numbers,
+    windowSize i32,
+    maxError f64
+) Tracked {
+    var moved = num.NewNumbers()
+    var good = num.NewNumbers()
+    var i = 0
+    while i < points.Len() / 2 {
+        const x = points.At(i * 2)
+        const y = points.At(i * 2 + 1)
+        const flow = followed(a, b, x, y, windowSize, maxError)
+        good.Push(flag(flow.Found))
+        moved.Push(flow.X)
+        moved.Push(flow.Y)
+        i += 1
+    }
+    Tracked { Points = moved Good = good }
+}
+
+fn flag(value bool) f64 {
+    if value return 1.0
+    0.0
+}
+
+fn flagAt(list num.Numbers, index i32) bool {
+    list.At(index) != 0.0
+}
+
+// Estimates the motion between two frames from tracked corners.
+fn FrameMotion(
+    a Pyramid,
+    b Pyramid,
+    motion MotionModel,
+    maxFeatures i32,
+    threshold f64
+) Option<num.Numbers> {
+    const base = a.Level(0)
+    const feats = GoodFeatures(base, maxFeatures, 8.0, 0.01, num.NewNumbers())
+    if feats.Len() < MinimalPoints(motion) * 2 return .None
+    const tracked = TrackFeatures(a, b, feats, 15, 0.2)
+    var s = num.NewNumbers()
+    var d = num.NewNumbers()
+    var i = 0
+    while i < tracked.Good.Len() {
+        if flagAt(tracked.Good, i) {
+            s.Push2(feats.At(i * 2), feats.At(i * 2 + 1))
+            d.Push2(tracked.Points.At(i * 2), tracked.Points.At(i * 2 + 1))
+        }
+        i += 1
+    }
+    const fit = Ransac(motion, s, d, threshold, 300, 7)
+    if !fit.Found return .None
+    .Some(fit.Matrix.Copy())
+}
+
+// Tells whether a pair agrees with a robust fit.
+fn IsInlier(fit RobustFit, index i32) bool {
+    flagAt(fit.Inliers, index)
+}
+
+// Tells whether a point was followed.
+fn IsTracked(tracked Tracked, index i32) bool {
+    flagAt(tracked.Good, index)
+}

@@ -1,0 +1,194 @@
+package singularity.services
+
+import std.text
+import singularity
+import texts
+
+// Returns the address of the device management agent on the system bus.
+fn OrganizationRemote() Remote {
+    NewRemote("dev.sinty.ITAgent1", "/dev/sinty/ITAgent1", "dev.sinty.ITAgent1")
+}
+
+// Describes the organization that manages this device.
+struct OrganizationState {
+    // Tells whether the agent is installed.
+    Available bool
+    // Tells whether the device is enrolled.
+    Enrolled bool
+    // Holds the address of the management server.
+    Server String
+    // Holds the device name the server knows.
+    Device String
+    // Holds the group the device belongs to.
+    Group String
+}
+
+// Returns the state of a device without management.
+fn NoOrganization() OrganizationState {
+    OrganizationState {
+        Available = false
+        Enrolled = false
+        Server = ""
+        Device = ""
+        Group = ""
+    }
+}
+
+// Returns the host of a server address, without scheme and path.
+fn ServerHost(server String) String {
+    var uri = text.Copy(server)
+    const scheme = texts.Cut(uri, "://")
+    if scheme.Found {
+        uri = text.Copy(scheme.After)
+    }
+    const host = texts.Cut(uri, "/")
+    text.Copy(host.Before)
+}
+
+// Names why the agent refused a request.
+enum OrganizationProblem {
+    // The agent is not installed.
+    NotAvailable
+    // The request was malformed.
+    Invalid
+    // The organization did not accept the enrollment code.
+    Refused
+    // The user may not change management.
+    Denied
+    // Anything else.
+    Failed
+}
+
+// Sorts an agent error into a problem.
+fn OrganizationProblemOf(failure String) OrganizationProblem {
+    const name = RemoteErrorName(failure)
+    if name == "org.freedesktop.DBus.Error.AccessDenied" return .Denied
+    if name == "dev.sinty.ITAgent1.Error.Refused" return .Refused
+    if name == "dev.sinty.ITAgent1.Error.Invalid" return .Invalid
+    if text.StartsWith(name, "org.freedesktop.DBus.Error.ServiceUnknown") {
+        return .NotAvailable
+    }
+    .Failed
+}
+
+fn organizationPresent(bus singularity.Bus) bool {
+    if bus.HasOwner("dev.sinty.ITAgent1") return true
+    const reply = bus.CallSync(
+        "org.freedesktop.DBus",
+        "/org/freedesktop/DBus",
+        "org.freedesktop.DBus",
+        "ListActivatableNames",
+        singularity.VariantTuple0(),
+        2000
+    ) else {
+        return false
+    }
+    namesHold(reply, "dev.sinty.ITAgent1")
+}
+
+// Reads the management state of the device from the system bus.
+fn ReadOrganization(
+    bus singularity.Bus,
+    $done fn(OrganizationState) void
+) void {
+    if !organizationPresent(bus) {
+        done(NoOrganization())
+        return
+    }
+    CallMethod(
+        bus,
+        OrganizationRemote(),
+        "Status",
+        singularity.VariantTuple0(),
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            discard failure
+            var state = NoOrganization()
+            state.Available = true
+            match reply {
+                Some(value): {
+                    state.Enrolled = value.At(0).Bool()
+                    state.Server = value.At(1).Text()
+                    state.Device = value.At(2).Text()
+                    state.Group = value.At(3).Text()
+                }
+                None: {}
+            }
+            done(state)
+        }
+    )
+}
+
+// Reports changes of the management state.
+fn WatchOrganization(bus singularity.Bus, $changed fn() void) u32 {
+    WatchSignal(
+        bus,
+        OrganizationRemote(),
+        "Changed",
+        fn(parameters singularity.Variant) void capture($changed) {
+            discard parameters
+            changed()
+        }
+    )
+}
+
+fn organizationCall(
+    bus singularity.Bus,
+    method String,
+    parameters singularity.Variant,
+    $done fn(Option<OrganizationProblem>, String) void
+) void {
+    bus.Call(
+        "dev.sinty.ITAgent1",
+        "/dev/sinty/ITAgent1",
+        "dev.sinty.ITAgent1",
+        method,
+        parameters,
+        120000,
+        fn(reply Option<singularity.Variant>, failure String) void capture(
+            $done
+        ) {
+            match reply {
+                Some(value): {
+                    discard value
+                    done(.None, "")
+                }
+                None: done(
+                    .Some(OrganizationProblemOf(failure)),
+                    StripRemoteError(failure)
+                )
+            }
+        }
+    )
+}
+
+// Enrolls the device with a server, an enrollment code and a device name.
+//
+// Done gets nothing on success, else the problem and the agent message.
+fn EnrollOrganization(
+    bus singularity.Bus,
+    server String,
+    token String,
+    name String,
+    $done fn(Option<OrganizationProblem>, String) void
+) void {
+    organizationCall(
+        bus,
+        "Enroll",
+        singularity.VariantTuple3(
+            singularity.VariantText(server),
+            singularity.VariantText(token),
+            singularity.VariantText(name)
+        ),
+        $done
+    )
+}
+
+// Removes the device from its organization, as EnrollOrganization reports.
+fn LeaveOrganization(
+    bus singularity.Bus,
+    $done fn(Option<OrganizationProblem>, String) void
+) void {
+    organizationCall(bus, "Leave", singularity.VariantTuple0(), $done)
+}
