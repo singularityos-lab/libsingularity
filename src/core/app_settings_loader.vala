@@ -47,7 +47,8 @@ namespace Singularity.Core {
      * A single preference item inside an AppSettingsDescriptor.
      *
      * The `widget` field selects the UI control (`toggle`, `slider`,
-     * `combo`, `entry`, ..). Numeric `min`/`max` apply to sliders.
+     * `combo`, `entry`, `monospace-font-selector`, ..). Numeric `min`/`max`
+     * apply to sliders.
      */
     public class AppSettingItem : GLib.Object {
         /** GSettings key this item controls. */
@@ -62,7 +63,13 @@ namespace Singularity.Core {
         /** GSettings value type (`"boolean"`, `"int"`, `"string"`, ..). */
         public string setting_type { get; set; }
 
-        /** Widget type hint (`"toggle"`, `"slider"`, `"combo"`, `"entry"`, `"color-scheme-selector"`, ..). */
+        /**
+         * Widget type hint (`"toggle"`, `"slider"`, `"combo"`, `"entry"`,
+         * `"color-scheme-selector"`, `"monospace-font-selector"`, ..).
+         *
+         * `"monospace-font-selector"` applies to a string key and stores the
+         * chosen font family name.
+         */
         public string widget { get; set; }
 
         /**
@@ -140,7 +147,8 @@ namespace Singularity.Core {
      *     { "key": "enable-feature", "label": "Enable feature", "subtitle": "Optional hint", "type": "boolean", "widget": "toggle", "profile": true },
      *     { "key": "font-size", "label": "Font size", "type": "int", "widget": "slider", "min": 8, "max": 32 },
      *     { "key": "mode", "label": "Mode", "type": "string", "widget": "combo",
-     *       "options": [ { "id": "a", "label": "A", "subtitle": "Optional hint" } ] }
+     *       "options": [ { "id": "a", "label": "A", "subtitle": "Optional hint" } ] },
+     *     { "key": "font-family", "label": "Font family", "type": "string", "widget": "monospace-font-selector" }
      *   ]
      * }
      * }}}
