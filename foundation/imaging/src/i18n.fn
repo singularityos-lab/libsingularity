@@ -1,7 +1,0 @@
-package singularity.imaging
-
-import sit.glib as glib
-
-fn tr(message String) String {
-    glib.Dgettext("libsingularity", message)
-}
